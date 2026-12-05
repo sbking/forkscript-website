@@ -1,0 +1,21 @@
+{
+  "name": "ForkScript",
+  "short_name": "ForkScript",
+  "description": "An independent, MIT-licensed fork of PsychoScript adding swappable algebraic effect handlers and isolated multi-shot branching in TypeScript and pure Rust.",
+  "start_url": "/",
+  "display": "standalone",
+  "background_color": "#121417",
+  "theme_color": "#121417",
+  "icons": [
+    {
+      "src": "/apple-touch-icon.png",
+      "sizes": "180x180",
+      "type": "image/png"
+    },
+    {
+      "src": "/favicon.ico",
+      "sizes": "32x32 16x16",
+      "type": "image/x-icon"
+    }
+  ]
+}

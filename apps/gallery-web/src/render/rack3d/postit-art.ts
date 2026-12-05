@@ -255,7 +255,7 @@ const NoteHitZones: readonly (readonly PostitHitZone[])[] = [
     },
     {
       id: "copy-cargo",
-      label: 'Copy forkscript = "0.1.0-alpha.2"',
+      label: 'Copy forkscript = "0.2.0-alpha.1"',
       u0: 0.05,
       v0: 0.595,
       u1: 0.93,
@@ -1801,7 +1801,7 @@ const drawInstallNote = (
   const cargoFont = `700 ${Math.round(42 * scale)}px ${CodeHandFont}`
 
   if (cargoCopied) {
-    const estCargoW = measureLineWidth(ctx, cargoFont, 'forkscript = "0.1.0-alpha.2"')
+    const estCargoW = measureLineWidth(ctx, cargoFont, 'forkscript = "0.2.0-alpha.1"')
     drawHighlighterSwipe(
       ctx,
       cargoTextX + 4 * scale,
@@ -1814,7 +1814,7 @@ const drawInstallNote = (
     )
   }
 
-  const cargoWidth = drawHandLine(ctx, 'forkscript = "0.1.0-alpha.2"', cargoTextX, cargoTextY, cargoRng, {
+  const cargoWidth = drawHandLine(ctx, 'forkscript = "0.2.0-alpha.1"', cargoTextX, cargoTextY, cargoRng, {
     font: cargoFont,
     ink: inks.primary,
     tiltRad: cargoTilt,

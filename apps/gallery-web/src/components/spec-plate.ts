@@ -9,7 +9,7 @@ type H = Html.H<AppMessageType>
 
 export const NpmInstallCommand = "npm install forkscript@alpha"
 
-export const CargoInstallCommand = 'forkscript = "0.1.0-alpha.2"'
+export const CargoInstallCommand = 'forkscript = "0.2.0-alpha.1"'
 
 const MountCopyButton = Mount.makeStream(
   "MountCopyButton",

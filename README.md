@@ -70,7 +70,13 @@ pnpm test
 node scripts/serve-ssr.mjs
 ```
 
-Set `HOST` and `PORT` to override the bind address of `scripts/serve-ssr.mjs`.
+Set `HOST`, `PORT`, and `PUBLIC_ORIGIN` (default `https://forkscript.dev`) to override the bind address or canonical origin of `scripts/serve-ssr.mjs`.
+
+## Deploy (Fly.io)
+
+Build and deploy the multi-stage Node 24 container with [fly.toml](./fly.toml) and [Dockerfile](./Dockerfile):
+- Before `forkscript` is published to npm (while `packages/forkscript-runtime` links `../forkscript`), pass the sibling checkout as a BuildKit context: `docker build --build-context forkscript=../forkscript -t forkscript-website .`
+- Once `forkscript@0.2.0-alpha.1` is published and referenced from npm, run `fly deploy` directly (override `PUBLIC_ORIGIN` in `fly.toml` or via `fly secrets`/`--env` for staging domains).
 
 ## License
 
