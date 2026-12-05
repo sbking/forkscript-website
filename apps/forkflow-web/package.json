@@ -1,0 +1,39 @@
+{
+  "name": "@forkscript-website/forkflow-web",
+  "version": "0.0.0",
+  "private": true,
+  "type": "module",
+  "sideEffects": [
+    "*.css"
+  ],
+  "imports": {
+    "#components/*": "./src/components/*.ts",
+    "#domain/*": "./src/domain/*.ts",
+    "#queries/*": "./src/queries/*.ts"
+  },
+  "scripts": {
+    "dev": "vite",
+    "build": "node scripts/build-guest.ts --check && vite build",
+    "start": "node src/server.ts",
+    "typecheck": "effect-tsgo tsc --noEmit -p tsconfig.json",
+    "test": "vitest run",
+    "build:guest": "node scripts/build-guest.ts",
+    "check:guest": "node scripts/build-guest.ts --check"
+  },
+  "dependencies": {
+    "@effect/platform-node": "4.1.7",
+    "@effect/ui": "https://pkg.pr.new/Effect-TS/ui/@effect/ui@d4a95d4",
+    "@effect/ui-kit": "https://pkg.pr.new/Effect-TS/ui/@effect/ui-kit@d4a95d4",
+    "@forkscript-website/forkscript-runtime": "workspace:*",
+    "effect": "4.1.7"
+  },
+  "devDependencies": {
+    "@effect/ui-devtools": "https://pkg.pr.new/Effect-TS/ui/@effect/ui-devtools@d4a95d4",
+    "@effect/vitest": "4.1.7",
+    "@types/node": "26.6.11",
+    "happy-dom": "^21.0.4",
+    "typescript": "7.0.2",
+    "vite": "8.4.0",
+    "vitest": "5.1.2"
+  }
+}

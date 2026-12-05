@@ -1,0 +1,40 @@
+{
+  "name": "forkscript-website",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "typecheck": "tsc --noEmit -p tsconfig.json && pnpm --recursive --sort typecheck && pnpm typecheck:effect",
+    "typecheck:effect": "effect-tsgo tsc --noEmit -p tsconfig.json && pnpm --recursive --sort exec effect-tsgo tsc --noEmit -p tsconfig.json",
+    "build": "pnpm --recursive --sort build",
+    "build:rust": "pnpm build:rust:forkcheck && pnpm build:rust:forksim",
+    "build:rust:forkcheck": "cargo build --release --locked --manifest-path forkcheck/rust-runner/Cargo.toml",
+    "build:rust:forksim": "pnpm --filter @forkscript-website/forksim-web build:rust",
+    "test": "pnpm build:rust && FORKCHECK_REQUIRE_RUST=1 vitest run",
+    "check:guest": "pnpm --recursive --if-present check:guest",
+    "test:unit": "vitest run",
+    "forkcheck": "node packages/forkcheck-core/src/cli.ts",
+    "fmt": "oxfmt apps packages scripts package.json pnpm-workspace.yaml tsconfig.base.json tsconfig.json vitest.config.ts oxfmt.config.ts oxlint.config.ts",
+    "fmt:check": "oxfmt --check apps packages scripts package.json pnpm-workspace.yaml tsconfig.base.json tsconfig.json vitest.config.ts oxfmt.config.ts oxlint.config.ts",
+    "lint": "oxlint -c oxlint.config.ts apps packages scripts vitest.config.ts oxfmt.config.ts oxlint.config.ts",
+    "lint:fix": "oxlint -c oxlint.config.ts --fix apps packages scripts vitest.config.ts oxfmt.config.ts oxlint.config.ts",
+    "check": "pnpm run fmt:check && pnpm run lint && pnpm run typecheck && pnpm run check:guest"
+  },
+  "devDependencies": {
+    "@effect/tsgo": "0.74.1",
+    "@effect/vitest": "4.1.7",
+    "@oxlint/plugins": "1.93.0",
+    "@types/node": "26.6.11",
+    "effect": "4.1.7",
+    "oxfmt": "0.78.0",
+    "oxlint": "1.93.0",
+    "oxlint-tsgolint": "7.0.2009",
+    "typescript": "7.0.2",
+    "ultracite": "8.2.0",
+    "vite": "8.4.0",
+    "vitest": "5.1.2"
+  },
+  "engines": {
+    "node": ">=24"
+  },
+  "packageManager": "pnpm@12.23.0"
+}

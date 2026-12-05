@@ -1,0 +1,3726 @@
+/*
+ * forkparse — a Swiss modernist specimen poster. Museum-stock ground, carbon ink, hairline rules, one bold rule per
+ * section, and three functional accents: cobalt for forks, crimson for aborts, sage for committed tokens.
+ */
+
+:root {
+  --ground: #fbfaf6;
+  --well: #f2efe7;
+  --hair: #d6d3c8;
+  --ink: #141413;
+  --slate: #4b4a45;
+  --cobalt: #1b4bc7;
+  --cobalt-tint: #e6ecfa;
+  --crimson: #c82333;
+  --crimson-tint: #fbe7e8;
+  --sage: #1f6f4a;
+  --sage-tint: #e2efe7;
+  /* Shifting POS accents: WCAG AA >= 5.4:1 on both their tint and museum-stock ground. */
+  --pos-adj: #8a4300;
+  --pos-adj-tint: #fbf0de;
+  --pos-noun: var(--sage);
+  --pos-noun-tint: var(--sage-tint);
+  --pos-verb: var(--cobalt);
+  --pos-verb-tint: var(--cobalt-tint);
+  --pos-other: #6f2c8c;
+  --pos-other-tint: #f3e9f8;
+  /* Code: high-contrast light-mode inks, each at least 4.5:1 on white, the ground and the cobalt tint. */
+  --code-keyword: #7c2d9c;
+  --code-string: #643300;
+  --code-comment: #5a5953;
+  --code-number: #0b5f6e;
+  --code-punctuation: #57564f;
+  --code-size: 13px;
+  --code-leading: 1.5;
+  --sans: Inter, "Helvetica Neue", Helvetica, Arial, system-ui, sans-serif;
+  --mono: "JetBrains Mono", "IBM Plex Mono", ui-monospace, "SFMono-Regular", Menlo, Consolas, monospace;
+  --rule: 2px solid var(--ink);
+  --hairline: 1px solid var(--hair);
+  /* Vertical rhythm: sections stand apart three times as far as the controls inside one. */
+  --macro: 24px;
+  --micro: 8px;
+  /* One readings-ledger row: a 32px pick and its hairline. */
+  --ledger-row: 31px;
+  color-scheme: light;
+}
+
+*,
+*::before,
+*::after {
+  box-sizing: border-box;
+}
+
+html {
+  background: var(--ground);
+  -webkit-text-size-adjust: 100%;
+}
+
+body {
+  margin: 0;
+  background: var(--ground);
+  color: var(--ink);
+  font-family: var(--sans);
+  font-size: 15px;
+  line-height: 1.45;
+  font-feature-settings:
+    "tnum" 1,
+    "ss01" 1;
+  font-variant-numeric: tabular-nums;
+  -webkit-font-smoothing: antialiased;
+}
+
+button,
+input,
+textarea {
+  font: inherit;
+  color: inherit;
+}
+
+button {
+  cursor: pointer;
+}
+
+button:disabled {
+  cursor: default;
+}
+
+:focus-visible {
+  outline: 2px solid var(--cobalt);
+  outline-offset: 2px;
+}
+
+.mono,
+code,
+pre {
+  font-family: var(--mono);
+}
+
+.micro {
+  margin: 0;
+  font-size: 11.5px;
+  font-weight: 700;
+  letter-spacing: 0.12em;
+  text-transform: uppercase;
+  color: var(--slate);
+}
+
+.page {
+  min-height: 100vh;
+}
+
+.visually-hidden {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  padding: 0;
+  margin: -1px;
+  overflow: hidden;
+  clip: rect(0 0 0 0);
+  white-space: nowrap;
+  border: 0;
+}
+
+.atlas {
+  display: flex;
+  flex-direction: column;
+  min-height: 100vh;
+  max-width: 1480px;
+  margin: 0 auto;
+  padding: 0 32px;
+}
+
+/* ------------------------------------------------------------- masthead */
+
+.masthead {
+  display: flex;
+  align-items: flex-end;
+  gap: 28px;
+  padding: 14px 0 0;
+  border-bottom: var(--rule);
+}
+
+.brand {
+  display: flex;
+  align-items: baseline;
+  gap: 16px;
+  padding-bottom: 9px;
+}
+
+/* The way back to the other demos: present, never louder than the wordmark. */
+.back-demos {
+  display: inline-flex;
+  align-items: center;
+  min-height: 32px;
+  font-size: 13px;
+  font-weight: 600;
+  color: var(--slate);
+  text-decoration: none;
+  white-space: nowrap;
+}
+
+.back-demos:hover {
+  color: var(--cobalt);
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
+
+.wordmark {
+  margin: 0;
+  font-size: 40px;
+  line-height: 0.9;
+  font-weight: 900;
+  letter-spacing: -0.035em;
+}
+
+.specimen-tabs {
+  position: relative;
+  flex: 1 1 auto;
+  min-width: 0;
+  display: flex;
+  gap: 6px;
+}
+
+.specimen-tabs > button {
+  position: relative;
+  min-height: 42px;
+  padding: 9px 16px 10px;
+  border: 1px solid var(--ink);
+  border-bottom: 0;
+  background: var(--ground);
+  font-size: 16px;
+  font-weight: 600;
+  letter-spacing: -0.005em;
+  white-space: nowrap;
+}
+
+.specimen-tabs > button:hover {
+  background: var(--well);
+}
+
+.specimen-tabs > button[data-active] {
+  background: var(--ink);
+  color: var(--ground);
+}
+
+/* The active specimen tab is solid carbon ink on the masthead rule: no cobalt sliver inside its black edge. */
+.specimen-tab-indicator {
+  display: none;
+}
+
+.plate-tab-indicator {
+  position: absolute;
+  left: var(--active-tab-left);
+  width: var(--active-tab-width);
+  bottom: -2px;
+  height: 3px;
+  background: var(--cobalt);
+  transition:
+    left 180ms ease,
+    width 180ms ease;
+}
+
+/* Masthead right-side actions: ? Explain toggle and How it works sit together on the masthead rule. */
+.masthead-actions {
+  display: flex;
+  align-items: flex-end;
+  gap: 6px;
+  flex: none;
+  margin-left: auto;
+}
+
+.masthead-actions .explain-toggle {
+  min-height: 42px;
+  padding: 9px 14px 10px;
+  border: 1px solid var(--ink);
+  border-bottom: 0;
+  gap: 6px;
+}
+
+.masthead-actions .explain-toggle:hover:not(:disabled) {
+  background: var(--well);
+}
+
+.masthead-actions .explain-toggle.is-on,
+.masthead-actions .explain-toggle.is-on:hover:not(:disabled) {
+  background: var(--cobalt);
+  border-color: var(--cobalt);
+  color: #fff;
+}
+
+.explain-toggle-q {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 18px;
+  height: 18px;
+  border: 1px solid currentColor;
+  font-family: var(--mono);
+  font-size: 11.5px;
+  font-weight: 800;
+  line-height: 1;
+}
+
+/* How it works sits on the masthead rule beside the specimen tabs, a quiet tab of its own. */
+.dialog-host {
+  align-self: flex-end;
+}
+
+.dialog-host .btn-quiet {
+  min-height: 42px;
+  padding: 9px 16px 10px;
+  border: 1px solid var(--ink);
+  border-bottom: 0;
+}
+
+.dialog-host .btn-quiet:hover:not(:disabled) {
+  background: var(--well);
+}
+
+/* --------------------------------------------------------------- buttons */
+
+.btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  min-height: 40px;
+  padding: 8px 16px;
+  border: 1px solid var(--ink);
+  border-radius: 0;
+  background: var(--ground);
+  font-size: 14px;
+  font-weight: 600;
+  white-space: nowrap;
+}
+
+.btn:hover:not(:disabled) {
+  background: var(--well);
+}
+
+/*
+ * Disabled until the input changes: a muted solid rule on the well, the same crisp hairline system as every enabled
+ * control but quieter than its ink border. Ink and abort buttons take the same treatment; the sage "Linear" badge keeps
+ * its own.
+ */
+.btn:disabled {
+  background: var(--well);
+  color: #57554f;
+  border: 1px solid #cbc8be;
+}
+
+.btn-ink {
+  background: var(--ink);
+  color: var(--ground);
+}
+
+.btn-ink:hover:not(:disabled) {
+  background: #2c2c2a;
+}
+
+/* The masthead's one way into the engine: a hairline button, not a slab. */
+.btn-quiet {
+  border-color: var(--hair);
+  color: var(--ink);
+  font-weight: 650;
+}
+
+.btn-quiet:hover:not(:disabled) {
+  border-color: var(--ink);
+  background: var(--ground);
+}
+
+/* A text button: a link's weight with a button's semantics. */
+.btn-text {
+  display: inline-flex;
+  align-items: center;
+  min-height: 32px;
+  padding: 4px 2px;
+  border: 0;
+  background: none;
+  color: var(--cobalt);
+  font-size: 13px;
+  font-weight: 650;
+  white-space: nowrap;
+}
+
+.btn-text:hover:not(:disabled) {
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
+
+.btn-text:disabled {
+  color: var(--slate);
+}
+
+.btn-text[aria-pressed="true"] {
+  color: var(--ink);
+}
+
+.btn-sage {
+  min-height: 48px;
+  padding: 10px 20px;
+  border: 0;
+  background: var(--sage);
+  color: #fff;
+  font-family: var(--mono);
+  font-size: 15px;
+  font-weight: 700;
+}
+
+.btn-sage:hover:not(:disabled) {
+  background: #185a3c;
+}
+
+.btn-sage:disabled {
+  border: 0;
+  background: var(--sage-tint);
+  color: var(--sage);
+}
+
+.btn-square {
+  min-width: 40px;
+  padding: 6px 0;
+  font-size: 18px;
+}
+
+.btn-compare.is-on {
+  border-color: var(--cobalt);
+  color: var(--cobalt);
+  background: var(--cobalt-tint);
+}
+
+.chip {
+  min-height: 40px;
+  padding: 8px 14px;
+  border: 1px solid var(--ink);
+  background: var(--ground);
+  font-size: 14.5px;
+  font-weight: 600;
+}
+
+.chip:hover:not(:disabled) {
+  background: var(--well);
+}
+
+.chip:disabled {
+  border-color: var(--hair);
+  color: var(--slate);
+}
+
+/* The chosen preset: solid ink, like the pressed buttons of Plates 03 and 04. */
+.chip.is-on,
+.chip.is-on:hover:not(:disabled) {
+  border-color: var(--ink);
+  background: var(--ink);
+  color: var(--ground);
+}
+
+.chip-mult {
+  font-family: var(--mono);
+  font-size: 0.86em;
+  font-weight: 700;
+  opacity: 0.72;
+}
+
+.chip.is-on .chip-mult {
+  opacity: 0.88;
+}
+
+/* The telescope's phrases: unmistakably clickable, cobalt like the forks they cause. */
+.chip-phrase {
+  border-color: var(--cobalt);
+  background: var(--cobalt-tint);
+  color: var(--cobalt);
+  font-weight: 650;
+  transition:
+    background 120ms ease,
+    color 120ms ease,
+    box-shadow 120ms ease;
+}
+
+.chip-phrase:hover:not(:disabled) {
+  background: #d4defa;
+  box-shadow: inset 0 -2px 0 var(--cobalt);
+}
+
+.chip-phrase:disabled {
+  border-color: var(--hair);
+  background: var(--ground);
+  color: var(--slate);
+}
+
+/* An applied phrase: solid deep cobalt in every state (white on it is 7.3:1, 10:1 hovered), a pressed toggle. */
+.chip-phrase.is-applied,
+.chip-phrase.is-applied:focus-visible {
+  border-color: var(--cobalt);
+  background: var(--cobalt);
+  color: #fff;
+  font-weight: 700;
+  box-shadow: none;
+  /* Applied lands at once: no fade through the pale unapplied tint. */
+  transition: none;
+}
+
+.chip-phrase.is-applied:hover:not(:disabled) {
+  border-color: #14399b;
+  background: #14399b;
+  color: #fff;
+  box-shadow: none;
+}
+
+.chip-quiet {
+  border-color: transparent;
+  background: none;
+  color: var(--slate);
+  font-weight: 600;
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
+
+.chip-quiet:hover:not(:disabled) {
+  background: none;
+  color: var(--ink);
+}
+
+.segmented {
+  display: inline-flex;
+  flex-wrap: wrap;
+  border: 1px solid var(--ink);
+}
+
+.segmented > button {
+  min-height: 40px;
+  min-width: 44px;
+  padding: 8px 14px;
+  border: 0;
+  border-right: 1px solid var(--hair);
+  background: var(--ground);
+  font-size: 14px;
+  font-weight: 600;
+}
+
+.segmented > button:last-child {
+  border-right: 0;
+}
+
+.segmented > button:hover {
+  background: var(--well);
+}
+
+.segmented > button[data-pressed] {
+  background: var(--ink);
+  color: var(--ground);
+}
+
+.badge {
+  display: inline-block;
+  padding: 2px 8px;
+  border: 1px solid currentColor;
+  font-size: 12px;
+  font-weight: 700;
+  letter-spacing: 0.01em;
+}
+
+.badge-dirty {
+  color: var(--cobalt);
+}
+
+.badge-clean {
+  color: var(--slate);
+  font-weight: 500;
+}
+
+/* The editor's status: quiet words beside the file name, never a box that competes with Reset. */
+.editor-status {
+  font-size: 12.5px;
+  font-weight: 700;
+  letter-spacing: 0.01em;
+  color: var(--slate);
+}
+
+.editor-status.is-edited {
+  color: var(--cobalt);
+}
+
+.editor-status.is-failed {
+  color: var(--crimson);
+}
+
+/* "Default preset" is secondary status, not a label to click: slate at a text weight. */
+.editor-status.is-bundled {
+  color: var(--slate);
+  font-weight: 500;
+}
+
+/* ---------------------------------------------------------------- sheet */
+
+/*
+ * Two columns on a two-row grid. The plate head and the thesis band are the first row's two cells, so the hairlines
+ * under them are one line across the spine; the plate and the ledger fill the second row, and the sheet fills the
+ * window, so the spine between the columns runs to the bottom.
+ */
+.sheet {
+  flex: 1 0 auto;
+  display: grid;
+  grid-template-columns: minmax(0, 58fr) minmax(0, 42fr);
+  grid-template-rows: auto 1fr;
+  gap: 0;
+}
+
+.sheet[hidden] {
+  display: none;
+}
+
+.plate-primary {
+  grid-column: 1;
+  grid-row: 2;
+  display: grid;
+  align-content: start;
+  min-width: 0;
+  padding: 0 32px 40px 0;
+  border-right: var(--rule);
+}
+
+.plate-primary[data-waiting="true"] .plate-stack {
+  opacity: 0.72;
+  transition: opacity 160ms ease 120ms;
+}
+
+.plate-stack {
+  display: flex;
+  flex-direction: column;
+  gap: var(--macro);
+  min-width: 0;
+  padding-top: var(--macro);
+}
+
+.plate-stack > *,
+.ledger-column > * {
+  min-width: 0;
+}
+
+.tree-figure,
+.redos-figures,
+.flame,
+.scaling,
+.inspector,
+.companion,
+.editor {
+  grid-template-columns: minmax(0, 1fr);
+}
+
+.code,
+.code-pre {
+  min-width: 0;
+  max-width: 100%;
+}
+
+.plate-head {
+  grid-column: 1;
+  grid-row: 1;
+  display: grid;
+  align-content: start;
+  gap: 4px;
+  min-width: 0;
+  padding: 16px 32px 12px 0;
+  border-right: var(--rule);
+  border-bottom: var(--hairline);
+}
+
+.plate-head-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  min-width: 0;
+}
+
+.plate-kicker {
+  margin: 0;
+  font-size: 17px;
+  font-weight: 600;
+  letter-spacing: -0.01em;
+  line-height: 1.3;
+}
+
+.control-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--micro) 16px;
+}
+
+.control-group {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--micro) 10px;
+}
+
+.chip-row {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--micro);
+}
+
+/* The count as Swiss display type: a large tabular numeral, its words tracked beside it. */
+.parse-count {
+  display: flex;
+  align-items: baseline;
+  gap: 8px;
+  margin: 0;
+  white-space: nowrap;
+}
+
+.parse-num {
+  font-size: 40px;
+  font-weight: 900;
+  line-height: 0.9;
+  letter-spacing: -0.03em;
+  font-variant-numeric: tabular-nums;
+}
+
+.parse-label {
+  font-size: 13px;
+  font-weight: 700;
+  letter-spacing: 0.08em;
+  color: var(--slate);
+}
+
+.parse-count.is-none .parse-num {
+  color: var(--crimson);
+}
+
+/* Cut short by the cap or the depth limit: a lower bound, not a verdict. */
+.parse-count.is-capped .parse-label {
+  color: var(--crimson);
+}
+
+/* Token strip: no rule of its own, so the header hairline across the spine stays the plate's one line. */
+.token-strip {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px 14px;
+  margin: 0;
+  padding: 6px 0 8px;
+  list-style: none;
+}
+
+.token {
+  display: grid;
+  justify-items: center;
+  gap: 2px;
+  min-width: 44px;
+}
+
+.token-word {
+  display: block;
+  width: 100%;
+  padding: 2px 2px 3px;
+  border-bottom: 2px solid transparent;
+  font-size: 19px;
+  font-weight: 650;
+  letter-spacing: -0.01em;
+  text-align: center;
+}
+
+.token-tag {
+  font-family: var(--mono);
+  font-size: 11px;
+  line-height: 1.2;
+  color: var(--slate);
+}
+
+/* A word whose part of speech shifts across the readings gets a color-coded tag pill and matching underline. */
+.token.is-shift .token-tag {
+  padding: 1px 6px;
+  border-radius: 2px;
+  background: var(--cobalt-tint);
+  color: var(--cobalt);
+  font-weight: 700;
+}
+
+.token.is-shift[data-pos="adj"] .token-word {
+  border-bottom-color: var(--pos-adj);
+}
+
+.token.is-shift[data-pos="adj"] .token-tag {
+  background: var(--pos-adj-tint);
+  color: var(--pos-adj);
+}
+
+.token.is-shift[data-pos="noun"] .token-word {
+  border-bottom-color: var(--pos-noun);
+}
+
+.token.is-shift[data-pos="noun"] .token-tag {
+  background: var(--pos-noun-tint);
+  color: var(--pos-noun);
+}
+
+.token.is-shift[data-pos="verb"] .token-word {
+  border-bottom-color: var(--pos-verb);
+}
+
+.token.is-shift[data-pos="verb"] .token-tag {
+  background: var(--pos-verb-tint);
+  color: var(--pos-verb);
+}
+
+.token.is-shift[data-pos="prep"] .token-word,
+.token.is-shift[data-pos="gerund"] .token-word {
+  border-bottom-color: var(--pos-other);
+}
+
+.token.is-shift[data-pos="prep"] .token-tag,
+.token.is-shift[data-pos="gerund"] .token-tag {
+  background: var(--pos-other-tint);
+  color: var(--pos-other);
+}
+
+.token.is-unknown .token-word {
+  border-bottom: 2px dashed var(--hair);
+}
+
+/* Input bar */
+
+.input-bar {
+  display: grid;
+  gap: var(--micro);
+}
+
+.input-row {
+  display: flex;
+  gap: 8px;
+}
+
+.text-input {
+  flex: 1 1 auto;
+  min-width: 0;
+  min-height: 42px;
+  padding: 8px 12px;
+  border: 1px solid var(--ink);
+  border-radius: 0;
+  background: #fff;
+  font-family: var(--mono);
+  font-size: 15px;
+}
+
+/* The telescope's sentence: big editorial type on a ruled line, edited in place. */
+/* The rule belongs to the sentence alone; Parse sits beside it, its bottom edge on the rule's. */
+.sentence-bar {
+  display: flex;
+  align-items: flex-end;
+  gap: 14px;
+  min-width: 0;
+}
+
+.sentence-input {
+  flex: 1 1 auto;
+  min-width: 0;
+  min-height: 52px;
+  padding: 6px 0 4px;
+  border: 0;
+  border-bottom: 2px solid var(--ink);
+  border-radius: 0;
+  background: transparent;
+  font-family: var(--sans);
+  font-size: 26px;
+  font-weight: 650;
+  letter-spacing: -0.02em;
+  color: var(--ink);
+}
+
+.sentence-input:focus {
+  outline: none;
+}
+
+.sentence-input:focus {
+  border-bottom-color: var(--cobalt);
+}
+
+.sentence-submit {
+  flex: none;
+  border-color: var(--hair);
+  color: var(--slate);
+}
+
+/* Edited: the same solid carbon ink as every plate's Parse and Match. */
+.sentence-submit.btn-ink {
+  border-color: var(--ink);
+  background: var(--ink);
+  color: var(--ground);
+}
+
+.sentence-submit.btn-ink:hover:not(:disabled) {
+  background: #2c2c2a;
+}
+
+/* Tree */
+
+.tree-figure {
+  margin: 0;
+  display: grid;
+  gap: var(--micro);
+}
+
+/* The English plates: the parse count, then the toolbar that walks the readings it counts. */
+.reading-bar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--micro) 20px;
+  min-width: 0;
+}
+
+.reading-bar .reading-nav {
+  flex: 1 1 auto;
+}
+
+/* Precedence's values ride the reading bar's right end. */
+.reading-bar .value-strip {
+  margin-left: auto;
+}
+
+.reading-nav {
+  display: flex;
+  flex-wrap: nowrap;
+  align-items: center;
+  gap: 6px;
+  min-width: 0;
+}
+
+.reading-index {
+  min-width: 56px;
+  margin: 0 4px;
+  font-size: 15px;
+  font-weight: 800;
+  text-align: center;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+
+.btn-compare {
+  margin-left: auto;
+}
+
+.tree-scroll,
+.flame-scroll,
+.matrix-scroll {
+  overflow-x: auto;
+  scrollbar-width: thin;
+}
+
+.syntax-tree {
+  display: block;
+  width: 100%;
+  height: auto;
+  margin: 0 auto;
+  font-family: var(--sans);
+}
+
+.edge line {
+  stroke: var(--ink);
+  stroke-width: 1.8;
+  fill: none;
+}
+
+.edge.is-divergent line {
+  stroke: var(--cobalt);
+  stroke-width: 2.3;
+}
+
+.phrase-label {
+  font-size: 15px;
+  font-weight: 800;
+  fill: var(--ink);
+}
+
+.phrase.is-divergent .phrase-label {
+  fill: var(--cobalt);
+}
+
+.phrase.is-fork .phrase-label {
+  fill: #fff;
+}
+
+.fork-pill {
+  fill: var(--cobalt);
+}
+
+.fork-halo {
+  fill: var(--ground);
+  stroke: var(--cobalt);
+  stroke-width: 1.2;
+}
+
+.fork-note {
+  font-family: var(--mono);
+  font-size: 10.5px;
+  font-weight: 700;
+  fill: var(--cobalt);
+}
+
+.root-pill {
+  fill: #fff;
+  stroke: var(--ink);
+  stroke-width: 1.6;
+}
+
+.root-value {
+  font-family: var(--mono);
+  font-size: 14px;
+  font-weight: 800;
+  fill: var(--ink);
+}
+
+.leaf-pill {
+  fill: var(--sage);
+}
+
+.leaf-word {
+  font-size: 15px;
+  font-weight: 600;
+  fill: #fff;
+}
+
+.leaf-tag {
+  font-family: var(--mono);
+  font-size: 11.5px;
+  fill: var(--slate);
+}
+
+.leaf.is-shifted .leaf-tag {
+  fill: var(--cobalt);
+  font-weight: 800;
+}
+
+.leaf.is-shifted .leaf-pill {
+  stroke: var(--cobalt);
+  stroke-width: 3;
+}
+
+.leaf.is-shifted[data-pos="adj"] .leaf-tag {
+  fill: var(--pos-adj);
+}
+
+.leaf.is-shifted[data-pos="adj"] .leaf-pill {
+  fill: var(--pos-adj);
+  stroke: var(--pos-adj);
+  stroke-width: 2;
+}
+
+.leaf.is-shifted[data-pos="noun"] .leaf-tag {
+  fill: var(--pos-noun);
+}
+
+.leaf.is-shifted[data-pos="noun"] .leaf-pill {
+  fill: var(--pos-noun);
+  stroke: var(--pos-noun);
+  stroke-width: 2;
+}
+
+.leaf.is-shifted[data-pos="verb"] .leaf-tag {
+  fill: var(--pos-verb);
+}
+
+.leaf.is-shifted[data-pos="verb"] .leaf-pill {
+  fill: var(--pos-verb);
+  stroke: var(--pos-verb);
+  stroke-width: 2;
+}
+
+.leaf.is-shifted[data-pos="prep"] .leaf-tag,
+.leaf.is-shifted[data-pos="gerund"] .leaf-tag {
+  fill: var(--pos-other);
+}
+
+.leaf.is-shifted[data-pos="prep"] .leaf-pill,
+.leaf.is-shifted[data-pos="gerund"] .leaf-pill {
+  fill: var(--pos-other);
+  stroke: var(--pos-other);
+  stroke-width: 2;
+}
+
+.compare-arc path {
+  fill: none;
+  stroke: var(--slate);
+  stroke-width: 1.6;
+  stroke-dasharray: 5 5;
+}
+
+.compare-arc circle {
+  fill: var(--slate);
+}
+
+.tree-key,
+.legend {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px 16px;
+  margin: 0;
+  font-size: 12.5px;
+  color: var(--slate);
+}
+
+.tree-key-explain {
+  margin-left: auto;
+  display: inline-flex;
+  align-items: center;
+}
+
+.key::before {
+  content: "";
+  display: inline-block;
+  width: 14px;
+  height: 10px;
+  margin-right: 6px;
+  vertical-align: -1px;
+}
+
+.key-divergent::before {
+  background: var(--cobalt);
+}
+
+.key-leaf::before {
+  background: var(--sage);
+}
+
+/* Compare with nothing to draw: a plain note where the dashed key would be. */
+.compare-note {
+  font-style: italic;
+}
+
+.key-arc::before {
+  height: 0;
+  border-top: 2px dashed var(--slate);
+  vertical-align: 3px;
+}
+
+.key-active::before {
+  background: var(--ink);
+}
+
+.key-bar::before {
+  background: var(--crimson);
+}
+
+.key-fork::before {
+  width: 3px;
+  background: var(--cobalt);
+}
+
+.key-rewind::before {
+  height: 8px;
+  border: 1.5px solid var(--crimson);
+  border-top: 0;
+  border-right: 0;
+  border-radius: 0 0 0 8px;
+}
+
+.key-tick::before {
+  width: 3px;
+  background: var(--crimson);
+}
+
+.key-prefix::before {
+  height: 0;
+  border-top: 1px solid var(--slate);
+  vertical-align: 3px;
+}
+
+/* The reading in words: editorial copy on a cobalt rule, its index set apart. */
+.gloss {
+  display: grid;
+  grid-template-columns: auto 1fr;
+  gap: 10px;
+  margin: 0;
+  padding: 2px 0 2px 14px;
+  border-left: 3px solid var(--cobalt);
+  font-size: 18px;
+  font-weight: 650;
+  line-height: 1.35;
+  letter-spacing: -0.01em;
+}
+
+.gloss-index {
+  color: var(--cobalt);
+  font-weight: 800;
+  font-variant-numeric: tabular-nums;
+}
+
+.plate-empty {
+  margin: 0;
+  padding: 28px 18px;
+  background: var(--well);
+  color: var(--slate);
+  font-size: 15px;
+}
+
+.plate-empty.is-failed,
+.failure-band {
+  color: var(--crimson);
+}
+
+.plate-empty.is-capped {
+  border: 2px dashed var(--crimson);
+  color: var(--ink);
+}
+
+.failure-band {
+  margin: 0;
+  padding: 10px 14px;
+  border: 1px solid var(--crimson);
+  background: var(--crimson-tint);
+  font-size: 14px;
+  font-weight: 600;
+}
+
+.failure-band .micro {
+  color: var(--crimson);
+}
+
+.failure-band.is-note {
+  border-color: var(--ink);
+  background: var(--well);
+  color: var(--ink);
+}
+
+.failure-band.is-note .micro {
+  color: var(--ink);
+}
+
+/* POS matrix */
+
+.pos-matrix {
+  width: 100%;
+  border-collapse: collapse;
+  font-family: var(--mono);
+  font-size: 13px;
+}
+
+.pos-matrix caption {
+  padding-bottom: 6px;
+  text-align: left;
+}
+
+.matrix-caption-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+}
+
+.pos-matrix th,
+.pos-matrix td {
+  padding: 6px 8px;
+  border-bottom: var(--hairline);
+  text-align: center;
+  white-space: nowrap;
+}
+
+.pos-matrix thead th {
+  border-bottom: var(--rule);
+  font-family: var(--sans);
+  font-size: 15px;
+  font-weight: 700;
+}
+
+.pos-matrix td.is-shift {
+  color: var(--cobalt);
+  font-weight: 700;
+}
+
+.pos-pill {
+  display: inline-block;
+  padding: 1px 6px;
+  border-radius: 2px;
+  font-weight: 700;
+  line-height: 1.3;
+}
+
+.pos-pill[data-pos="adj"] {
+  background: var(--pos-adj-tint);
+  color: var(--pos-adj);
+}
+
+.pos-pill[data-pos="noun"] {
+  background: var(--pos-noun-tint);
+  color: var(--pos-noun);
+}
+
+.pos-pill[data-pos="verb"] {
+  background: var(--pos-verb-tint);
+  color: var(--pos-verb);
+}
+
+.pos-pill[data-pos="prep"],
+.pos-pill[data-pos="gerund"] {
+  background: var(--pos-other-tint);
+  color: var(--pos-other);
+}
+
+.pos-matrix tr.is-selected td,
+.pos-matrix tr.is-selected th {
+  background: var(--cobalt-tint);
+}
+
+.pos-matrix tr.is-selected .pos-pill {
+  box-shadow: inset 0 0 0 1px rgba(20, 20, 19, 0.14);
+}
+
+.matrix-pick {
+  min-width: 40px;
+  min-height: 40px;
+  border: 1px solid var(--hair);
+  background: var(--ground);
+  font-family: var(--mono);
+  font-weight: 700;
+}
+
+/*
+ * Plate 02 stacks the token strip, presets, tree, its own-sentence bar and the reading matrix: on a desktop the whole
+ * stack, all four matrix rows included, fits above a 900px fold, on a tighter rhythm and ~30px matrix rows. A hairline
+ * sets the tree, your own sentence and the matrix apart as three stages.
+ */
+.plate-stack.is-compact > .input-bar,
+.plate-stack.is-compact > .matrix-scroll {
+  border-top: var(--hairline);
+}
+
+@media (min-width: 641px) {
+  .plate-stack.is-compact {
+    gap: 10px;
+    padding-top: 12px;
+  }
+
+  .plate-stack.is-compact > .input-bar,
+  .plate-stack.is-compact > .matrix-scroll {
+    padding-top: 12px;
+  }
+
+  /* No rule under the strip, so no padding to hold one off: the stack's gap alone spaces it from the presets. */
+  .plate-stack.is-compact .token-strip {
+    padding: 0;
+  }
+
+  /* Four Plate 02 presets sit cleanly on one balanced row on desktop. */
+  .preset-sentences > .chip {
+    min-height: 36px;
+    padding: 6px 11px;
+    font-size: 13.5px;
+  }
+
+  .plate-stack.is-compact .tree-figure {
+    gap: 6px;
+  }
+
+  .plate-stack.is-compact .input-bar {
+    gap: 6px;
+  }
+
+  .plate-stack.is-compact .pos-matrix caption {
+    padding-bottom: 4px;
+  }
+
+  .plate-stack.is-compact .pos-matrix th,
+  .plate-stack.is-compact .pos-matrix td {
+    padding: 2px 8px;
+  }
+
+  .plate-stack.is-compact .pos-matrix thead th {
+    padding-top: 0;
+    padding-bottom: 4px;
+  }
+
+  .plate-stack.is-compact .matrix-pick {
+    min-height: 26px;
+  }
+}
+
+/* Precedence */
+
+.value-strip {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+  margin: 0;
+}
+
+.value-chip {
+  min-width: 48px;
+  min-height: 40px;
+  padding: 6px 10px;
+  border: 1px solid var(--ink);
+  background: var(--ground);
+  font-family: var(--mono);
+  font-size: 16px;
+  font-weight: 700;
+}
+
+.value-chip.is-on {
+  background: var(--cobalt);
+  border-color: var(--cobalt);
+  color: #fff;
+}
+
+/* ReDoS */
+
+/* PATTERN and SUBJECT hang from one top rail, whatever their sizes; the action button centres on the strip. */
+.specimen-strip {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-start;
+  gap: 10px 28px;
+  padding: 8px 14px;
+  background: var(--well);
+  border: var(--hairline);
+}
+
+.strip-cell {
+  display: grid;
+  gap: 2px;
+  min-width: 0;
+}
+
+.pattern {
+  margin: 0;
+  font-family: var(--mono);
+  font-size: 28px;
+  font-weight: 800;
+  letter-spacing: -0.02em;
+}
+
+.subject {
+  margin: 0;
+  font-family: var(--mono);
+  font-size: 20px;
+  font-weight: 700;
+  white-space: pre-wrap;
+  word-break: break-all;
+}
+
+.subject-n {
+  font-size: 13px;
+  font-weight: 600;
+  color: var(--slate);
+}
+
+.specimen-strip .btn-sage,
+.specimen-strip .btn-load {
+  align-self: center;
+  margin-left: auto;
+}
+
+/* Swapping a typed pattern for the linear preset: a secondary action, not the plate's sage "fix". */
+.btn-load {
+  min-height: 48px;
+  padding: 10px 20px;
+  border-color: var(--ink);
+  background: var(--ground);
+  color: var(--ink);
+  font-family: var(--mono);
+  font-size: 15px;
+  font-weight: 700;
+}
+
+.btn-load:hover:not(:disabled) {
+  background: var(--well);
+}
+
+.redos-figures {
+  display: grid;
+  gap: 12px;
+}
+
+.verdict {
+  margin: 0;
+  padding: 7px 12px;
+  border-left: 6px solid var(--crimson);
+  background: var(--crimson-tint);
+  font-size: 15px;
+  font-weight: 700;
+}
+
+.verdict.is-match {
+  border-left-color: var(--sage);
+  background: var(--sage-tint);
+}
+
+.flame,
+.scaling {
+  position: relative;
+  margin: 0;
+  display: grid;
+  gap: 8px;
+}
+
+.fig-caption {
+  font-size: 12px;
+  font-weight: 700;
+  letter-spacing: 0.1em;
+  color: var(--ink);
+}
+
+.fig-num {
+  color: var(--slate);
+}
+
+/* Caption and explain trigger share one clean row; never clip descriptions with an ellipsis. */
+.flame-head,
+.scaling-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px 12px;
+  min-width: 0;
+}
+
+.flame-head .fig-caption,
+.scaling-head .fig-caption {
+  min-width: 0;
+  white-space: normal;
+  overflow: visible;
+}
+
+.flame-svg,
+.scaling-svg {
+  display: block;
+  width: 100%;
+  min-width: 0;
+  height: auto;
+}
+
+.flame-note {
+  margin: 0;
+  font-size: 12px;
+  color: var(--slate);
+  text-wrap: pretty;
+}
+
+.cell rect {
+  fill: var(--ground);
+  stroke: var(--hair);
+}
+
+.cell text {
+  font-family: var(--mono);
+  font-size: 26px;
+  font-weight: 600;
+  fill: var(--ink);
+}
+
+.cell-reached rect,
+.cell-matched rect {
+  fill: var(--sage-tint);
+  stroke: var(--sage);
+}
+
+.cell-mismatch rect {
+  fill: var(--crimson-tint);
+  stroke: var(--crimson);
+}
+
+.cell-mismatch text {
+  fill: var(--crimson);
+  font-weight: 800;
+}
+
+.flame-bar {
+  fill: var(--crimson);
+}
+
+.flame-path.is-match .flame-bar {
+  fill: var(--sage);
+}
+
+/* The current step's row: a solid carbon bar, full row height, on a cobalt band, with a heavier fork tick. */
+.flame-active-bg {
+  fill: #d8e4fc;
+}
+
+.flame-path.is-active .flame-bar {
+  fill: #141413;
+}
+
+.flame-fork {
+  fill: var(--cobalt);
+}
+
+.flame-prefix {
+  stroke: var(--slate);
+  stroke-width: 0.8;
+  opacity: 0.55;
+}
+
+.flame-rewind {
+  fill: none;
+  stroke: var(--crimson);
+  stroke-width: 1;
+  opacity: 0.75;
+}
+
+.flame-tick {
+  fill: var(--crimson);
+}
+
+.flame-cursor {
+  stroke: var(--cobalt);
+  stroke-width: 2;
+  stroke-dasharray: 4 3;
+}
+
+.grid line {
+  stroke: var(--hair);
+}
+
+.axis-label {
+  font-family: var(--mono);
+  font-size: 12px;
+  fill: var(--slate);
+}
+
+.axis-label.is-current {
+  fill: var(--ink);
+  font-weight: 800;
+}
+
+.cap-rule {
+  stroke: var(--crimson);
+  stroke-dasharray: 6 4;
+}
+
+.n-rule {
+  stroke: var(--cobalt);
+  stroke-dasharray: 3 3;
+}
+
+.series {
+  fill: none;
+  stroke-width: 2.5;
+}
+
+.series-active {
+  stroke: var(--crimson);
+}
+
+.series-linear {
+  stroke: var(--sage);
+}
+
+.dot-active {
+  fill: var(--crimson);
+}
+
+.dot-active.is-capped {
+  fill: var(--ground);
+  stroke: var(--crimson);
+  stroke-width: 2;
+}
+
+.dot-linear {
+  fill: var(--sage);
+}
+
+.series-label {
+  font-family: var(--mono);
+  font-size: 12.5px;
+  font-weight: 700;
+}
+
+.series-label-active {
+  fill: var(--crimson);
+}
+
+.series-label-linear {
+  fill: var(--sage);
+}
+
+/* A pattern that shares a+$'s curve: shared counts, not a complexity claim. */
+.series-note {
+  font-family: var(--mono);
+  font-size: 9.5px;
+  fill: var(--slate);
+}
+
+/* ------------------------------------------------------------- ledger */
+
+.ledger-column {
+  grid-column: 2;
+  grid-row: 2;
+  display: grid;
+  align-content: start;
+  min-width: 0;
+  padding: 0 0 40px 28px;
+}
+
+/* The thesis, the plate head's neighbour in the first row: its hairline continues the plate head's across the spine. */
+.thesis-band {
+  grid-column: 2;
+  grid-row: 1;
+  min-width: 0;
+  padding: 16px 0 12px 28px;
+  border-bottom: var(--hairline);
+}
+
+.ledger-stack {
+  display: flex;
+  flex-direction: column;
+  gap: var(--macro);
+  min-width: 0;
+}
+
+.ledger-stack > * {
+  min-width: 0;
+}
+
+/*
+ * Plates 01–03: the companion tabs hang 18px under the run's hairline (the stack's gap plus the tab's own top padding
+ * would leave ~36px), as close as Plate 04's step scrubber sits.
+ */
+.ledger-stack > .telemetry-row + .companion,
+.ledger-stack > .stat-strip + .companion {
+  margin-top: -18px;
+}
+
+/* The thesis over the run: what kind of parser this plate runs. */
+.thesis {
+  margin: 0;
+  font-size: 16px;
+  font-weight: 650;
+  line-height: 1.38;
+  letter-spacing: -0.01em;
+}
+
+/* A wide tree's scroll affordance, shown on phones. */
+.scroll-hint {
+  display: none;
+  font-family: var(--mono);
+  font-size: 11.5px;
+  font-weight: 700;
+  color: var(--slate);
+}
+
+/* What the run did, on one line hung from the thesis hairline, with its inline ? explain button. */
+.telemetry-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  padding: 8px 0;
+  border-bottom: var(--hairline);
+}
+
+.telemetry-row > .stat-strip {
+  flex: 1 1 auto;
+  min-width: 0;
+  padding: 0;
+  border-bottom: 0;
+}
+
+.stat-strip {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 4px 12px;
+  padding: 8px 0;
+  border-bottom: var(--hairline);
+}
+
+.stat-line {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 2px 8px;
+  margin: 0;
+  min-height: 22px;
+  font-size: 15px;
+  font-weight: 550;
+}
+
+.stat-line:empty {
+  display: none;
+}
+
+.stat-value {
+  font-weight: 800;
+  font-variant-numeric: tabular-nums;
+}
+
+.stat.tone-cobalt .stat-value,
+.stat.tone-cobalt {
+  color: var(--cobalt);
+}
+
+.stat.tone-crimson .stat-value {
+  color: var(--crimson);
+}
+
+.stat.tone-crimson {
+  color: var(--ink);
+}
+
+.stat-verdict {
+  font-weight: 800;
+}
+
+.stat-verdict.tone-crimson {
+  color: var(--crimson);
+}
+
+.stat-verdict.tone-sage {
+  color: var(--sage);
+}
+
+.stat-cap {
+  color: var(--crimson);
+  font-weight: 700;
+}
+
+.stat-sep {
+  color: var(--hair);
+  font-weight: 700;
+}
+
+.run-status {
+  font-size: 13px;
+  font-weight: 700;
+  color: var(--cobalt);
+}
+
+.run-status:empty {
+  display: none;
+}
+
+.status-failed {
+  color: var(--crimson);
+}
+
+.stat-strip[data-waiting="true"] .stat-line {
+  opacity: 0.55;
+  transition: opacity 160ms ease 120ms;
+}
+
+/* Step inspector */
+
+.inspector {
+  display: grid;
+  gap: 8px;
+  padding: 14px;
+  background: var(--well);
+  border-top: 2px solid var(--ink);
+}
+
+.inspector-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.inspector h3 {
+  margin: 0;
+}
+
+.scrub-row {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.scrubber {
+  flex: 1 1 auto;
+  min-width: 0;
+  min-height: 40px;
+  accent-color: var(--ink);
+}
+
+.btn-abort {
+  padding: 6px 10px;
+  border-color: var(--crimson);
+  color: var(--crimson);
+  font-family: var(--mono);
+  font-size: 12.5px;
+  font-weight: 700;
+}
+
+.step-count {
+  margin: 0;
+  font-size: 13px;
+  font-weight: 800;
+  letter-spacing: 0.06em;
+  text-align: left;
+}
+
+/* One Swiss card: the path inspector sits under a hairline inside the scrubber's well, never a second box. */
+.frame {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr);
+  gap: 6px 12px;
+  margin: 0;
+  padding: 10px 0 0;
+  border-top: var(--hairline);
+}
+
+.frame dt {
+  font-size: 11.5px;
+  font-weight: 800;
+  letter-spacing: 0.1em;
+}
+
+.frame dd {
+  margin: 0;
+  font-size: 13.5px;
+  overflow-wrap: anywhere;
+}
+
+/* A captured run of spaces stays a run: `a  b` shows two spaces, not one. */
+.frame dd.partition-text {
+  white-space: pre-wrap;
+}
+
+.action-resume {
+  color: var(--cobalt);
+}
+
+.action-abort,
+.action-cut {
+  color: var(--crimson);
+}
+
+.action-match {
+  color: var(--sage);
+}
+
+/* Companion tabs */
+
+.companion {
+  position: relative;
+  display: grid;
+  align-content: start;
+  gap: var(--micro);
+  min-width: 0;
+}
+
+.plate-tabs {
+  position: relative;
+  display: flex;
+  gap: 18px;
+  border-bottom: var(--hairline);
+}
+
+.plate-tabs > button {
+  min-height: 44px;
+  padding: 8px 0;
+  border: 0;
+  background: none;
+  font-size: 16px;
+  font-weight: 650;
+  color: var(--slate);
+  white-space: nowrap;
+}
+
+.plate-tabs > button[data-active] {
+  color: var(--cobalt);
+}
+
+.plate-tabs > button:hover {
+  color: var(--ink);
+}
+
+.plate-panel {
+  min-width: 0;
+}
+
+.plate-panel[hidden] {
+  display: none;
+}
+
+.readings {
+  display: grid;
+  gap: var(--micro);
+  min-width: 0;
+}
+
+/*
+ * The parser sits a section's breath below the companion panel, Readings or Live Grammar alike: it stays anchored while
+ * the tabs swap the list for the editor.
+ */
+.companion > .reading-code {
+  margin-top: 12px;
+}
+
+/* Show brackets and the inline ? trigger ride at the right end of the companion tabs' row. */
+.readings-head {
+  position: absolute;
+  top: 0;
+  right: 0;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  height: 44px;
+}
+
+.ledger {
+  display: grid;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  border-top: var(--hairline);
+}
+
+/*
+ * Five readings show whole. Past five the list scrolls in a short window (about three two-line readings), short
+ * enough that the whole parser excerpt beneath it stays above a 900px fold even at 14 or 42 readings; the last row
+ * fades under a footer that says the list scrolls.
+ */
+.ledger-frame {
+  display: grid;
+}
+
+.ledger-frame .ledger {
+  max-height: 144px;
+  overflow-y: auto;
+  scrollbar-width: thin;
+}
+
+.ledger-cue {
+  position: relative;
+  margin: 0;
+  padding: 6px 10px 0 15px;
+  font-size: 12.5px;
+  font-weight: 600;
+  color: var(--slate);
+}
+
+.ledger-cue::before {
+  content: "";
+  position: absolute;
+  left: 0;
+  right: 0;
+  bottom: 100%;
+  height: 34px;
+  background: linear-gradient(to bottom, transparent, var(--ground));
+  pointer-events: none;
+}
+
+/*
+ * Scrolled to the last reading (`data-overflow`, measured on the page): no fade over it and no cue, but the cue keeps
+ * its line so nothing below moves. A list that turns out to fit drops the cue altogether.
+ */
+.ledger-frame:not([data-overflow="true"]) .ledger-cue {
+  display: none;
+}
+
+.ledger-frame[data-scrolls="true"]:not([data-overflow="true"]) .ledger-cue {
+  display: block;
+  visibility: hidden;
+}
+
+.ledger-row {
+  border-bottom: var(--hairline);
+}
+
+.ledger-pick {
+  display: grid;
+  grid-template-columns: 30px minmax(0, 1fr);
+  align-items: baseline;
+  gap: 8px;
+  width: 100%;
+  min-height: 30px;
+  padding: 4px 10px;
+  border: 0;
+  border-left: 5px solid transparent;
+  background: none;
+  text-align: left;
+}
+
+.ledger-pick:hover {
+  background: var(--well);
+}
+
+.ledger-row.is-selected .ledger-pick {
+  border-left-color: var(--cobalt);
+  background: var(--well);
+}
+
+.ledger-num {
+  font-size: 14px;
+  font-weight: 800;
+  color: var(--slate);
+  font-variant-numeric: tabular-nums;
+}
+
+.ledger-row.is-selected .ledger-num {
+  color: var(--cobalt);
+}
+
+.ledger-body {
+  display: grid;
+  gap: 6px;
+  min-width: 0;
+}
+
+.ledger-bracket {
+  font-size: 12.5px;
+  line-height: 1.5;
+  color: var(--slate);
+  overflow-wrap: anywhere;
+}
+
+.ledger-gloss {
+  font-size: 15px;
+  font-weight: 600;
+  line-height: 1.35;
+}
+
+.ledger-more {
+  padding: 10px 12px;
+  color: var(--slate);
+  font-size: 13px;
+}
+
+/*
+ * The trace and its footer, framed to end above the screen's bottom edge, so the current row (kept in view) is never
+ * cut by it. While rows still sit below the box (`data-overflow`, measured on the page), the last visible rows fade
+ * out to solid ground under a footer that says the trace scrolls, as Plate 01's readings do; a trace that fits shows
+ * neither.
+ */
+.trace-wrap {
+  position: relative;
+  display: grid;
+}
+
+.trace-wrap[data-overflow="true"]::after {
+  content: "";
+  position: absolute;
+  left: 0;
+  right: 0;
+  bottom: 27px;
+  height: 44px;
+  background: linear-gradient(to bottom, rgb(251 250 246 / 0) 0%, var(--ground) 72%, var(--ground) 100%);
+  pointer-events: none;
+}
+
+.trace-wrap:not([data-overflow="true"]) .trace-cue {
+  display: none;
+}
+
+/* Scrolled to the end of a long trace: no fade, no cue, but the cue's line stays so nothing below moves. */
+.trace-wrap[data-scrolls="true"]:not([data-overflow="true"]) .trace-cue {
+  display: block;
+  visibility: hidden;
+}
+
+.trace-cue {
+  height: 26px;
+  margin: 0;
+  padding: 6px 10px 0 15px;
+  font-size: 12.5px;
+  font-weight: 600;
+  line-height: 20px;
+  color: var(--slate);
+}
+
+.trace {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  /* Stacked under the plate (tablet, phone): up to 256px. A side-by-side desktop sets a shorter box below. */
+  max-height: clamp(214px, calc(100vh - 610px), 256px);
+  border-bottom: var(--hairline);
+  overflow-y: auto;
+  scrollbar-width: thin;
+  font-family: var(--mono);
+  font-size: 12.5px;
+  border-top: var(--hairline);
+}
+
+.trace-row {
+  border-bottom: 1px solid #ebe8de;
+}
+
+.trace-pick {
+  display: grid;
+  grid-template-columns: 44px 92px 52px minmax(0, 1fr);
+  gap: 8px;
+  width: 100%;
+  min-height: 28px;
+  padding: 4px 8px;
+  border: 0;
+  background: transparent;
+  font: inherit;
+  text-align: left;
+}
+
+.trace-pick:hover {
+  background: var(--well);
+}
+
+.trace-step {
+  color: var(--slate);
+}
+
+.trace-resume .trace-op {
+  color: var(--cobalt);
+  font-weight: 700;
+}
+
+.trace-abort .trace-op,
+.trace-cut .trace-op {
+  color: var(--crimson);
+  font-weight: 700;
+}
+
+.trace-match .trace-op {
+  color: var(--sage);
+  font-weight: 700;
+}
+
+.trace-note {
+  overflow-wrap: anywhere;
+  /* Keeps a captured run of spaces, and still wraps a long note as before. */
+  white-space: pre-wrap;
+}
+
+.trace-row.is-current {
+  background: var(--cobalt-tint);
+  box-shadow: inset 4px 0 0 var(--cobalt);
+}
+
+/* Editor */
+
+.editor-shell {
+  position: relative;
+}
+
+.editor-shell .editor-head {
+  padding-right: 32px;
+  min-height: 24px;
+}
+
+.editor-explain-slot {
+  position: absolute;
+  top: 0;
+  right: 0;
+  z-index: 2;
+  display: inline-flex;
+  align-items: center;
+}
+
+.editor {
+  display: grid;
+  gap: 10px;
+}
+
+.editor-head {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 8px;
+}
+
+.editor-file {
+  font-family: var(--mono);
+  font-size: 13px;
+  font-weight: 700;
+}
+
+.editor-error {
+  padding: 8px 12px;
+  border: 1px solid var(--crimson);
+  background: var(--crimson-tint);
+  color: var(--crimson);
+  font-size: 13.5px;
+  font-weight: 600;
+}
+
+.editor-error-line {
+  font-family: var(--mono);
+  font-weight: 800;
+}
+
+/*
+ * A resting height in proportion to a short grammar (it grows with the rules, then scrolls), framed in ink like the
+ * parser excerpt beside it.
+ */
+.editor-scroll {
+  display: flex;
+  align-items: stretch;
+  min-height: 124px;
+  max-height: 460px;
+  overflow: auto;
+  border: 1px solid var(--ink);
+  background: #fff;
+}
+
+.editor-gutter {
+  flex: none;
+  position: sticky;
+  left: 0;
+  z-index: 1;
+  min-width: 34px;
+  min-height: 100%;
+  padding: 10px 8px;
+  border-right: var(--hairline);
+  background: #fff;
+  font-family: var(--mono);
+  font-size: var(--code-size);
+  line-height: var(--code-leading);
+  color: var(--slate);
+  text-align: right;
+  user-select: none;
+  -webkit-user-select: none;
+}
+
+.editor-num.is-error {
+  margin: 0 -8px;
+  padding: 0 8px;
+  color: #fff;
+  background: var(--crimson);
+}
+
+/* The highlighted copy and the field share one grid cell, font, padding and white-space: character for character. */
+.editor-field {
+  display: grid;
+  flex: 1 1 auto;
+  min-width: 0;
+}
+
+.editor-highlight,
+.editor-input {
+  grid-area: 1 / 1;
+  margin: 0;
+  padding: 10px 12px;
+  border: 0;
+  font-family: var(--mono);
+  font-size: var(--code-size);
+  font-weight: 400;
+  line-height: var(--code-leading);
+  letter-spacing: 0;
+  tab-size: 2;
+  white-space: pre;
+  overflow-wrap: normal;
+}
+
+.editor-highlight {
+  min-width: 100%;
+  color: var(--ink);
+  pointer-events: none;
+}
+
+.editor-input {
+  width: 100%;
+  height: 100%;
+  min-height: 0;
+  resize: none;
+  overflow: hidden;
+  background: transparent;
+  color: transparent;
+  caret-color: var(--ink);
+  -webkit-text-fill-color: transparent;
+}
+
+.editor-input::selection {
+  background: rgba(27, 75, 199, 0.22);
+}
+
+.editor-input:focus {
+  outline: none;
+}
+
+/* One clean focus border: the frame itself turns cobalt, nothing drawn inside it. */
+.editor-scroll:focus-within {
+  border-color: var(--cobalt);
+  box-shadow: 0 0 0 1px var(--cobalt);
+}
+
+.editor-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+}
+
+/* The keyboard hint, quiet at the action row's right end. */
+.editor-keys {
+  margin-left: auto;
+  font-size: 12px;
+  color: var(--slate);
+}
+
+/* The editor's footnote: one full-width line under the actions, in the dialog's footnote type. */
+.editor-note {
+  margin: 0;
+  font-size: 13.5px;
+  line-height: 1.4;
+  color: var(--slate);
+}
+
+/* Code */
+
+.code {
+  position: relative;
+  margin: 0;
+  border: 1px solid var(--ink);
+  background: #fff;
+}
+
+.code-title {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 10px;
+  min-height: 32px;
+  padding: 2px 10px;
+  white-space: nowrap;
+  border-bottom: var(--hairline);
+  background: var(--well);
+  font-size: 12.5px;
+  font-weight: 700;
+}
+
+.code-title-meta {
+  display: inline-flex;
+  align-items: center;
+  gap: 10px;
+  flex: none;
+}
+
+.code-scroll-cue {
+  display: none;
+  font-family: var(--mono);
+  font-size: 11px;
+  font-weight: 600;
+  color: var(--slate);
+}
+
+.code-scroll-cue::after {
+  content: " ·";
+  color: var(--hair);
+}
+
+.code-where {
+  font-family: var(--mono);
+  font-weight: 500;
+  color: var(--slate);
+}
+
+.code-title > .code-where {
+  white-space: nowrap;
+}
+
+.code-pre {
+  display: grid;
+  grid-template-columns: minmax(max-content, 1fr);
+  margin: 0;
+  padding: 6px 0;
+  max-height: 420px;
+  overflow: auto;
+  font-size: var(--code-size);
+  line-height: var(--code-leading);
+  color: var(--ink);
+  scrollbar-width: thin;
+}
+
+.code-line {
+  display: block;
+  padding-right: 14px;
+  border-left: 3px solid transparent;
+  white-space: pre;
+}
+
+/* Numbered blocks carry the 3px cobalt accent on their sticky `.code-num` so it stays visible while scrolling right. */
+.code-pre:not(.is-gutterless) .code-line {
+  border-left: 0;
+}
+
+/* A line where the parser forks: cobalt rule, cobalt tint. */
+.code-line.is-fork {
+  border-left-color: var(--cobalt);
+  background: var(--cobalt-tint);
+}
+
+/* Beside the readings, only the choose() behind the shown reading's cobalt fork is lit; the others keep their ink. */
+.reading-code .code-line.is-fork {
+  border-left-color: transparent;
+  background: none;
+}
+
+.reading-code .code-line.is-fork.is-active {
+  border-left-color: var(--cobalt);
+  background: var(--cobalt-tint);
+}
+
+/* The next function starts under a hairline. */
+.code-line.is-segment {
+  margin-top: 4px;
+  padding-top: 4px;
+  border-top: var(--hairline);
+}
+
+/* A companion pane's excerpt has no gutter: its stacked functions would each restart at 1. */
+.code-pre.is-gutterless .code-line {
+  padding-left: 11px;
+}
+
+/* Under a pane's code: why nothing in it is lit for this run. */
+.code-note {
+  margin: 0;
+  padding: 6px 12px;
+  border-top: var(--hairline);
+  font-size: 13px;
+  color: var(--slate);
+}
+
+.code-num {
+  position: sticky;
+  left: 0;
+  z-index: 1;
+  display: inline-block;
+  width: 44px;
+  margin-right: 12px;
+  padding: 0 8px 0 6px;
+  border-left: 3px solid transparent;
+  border-right: var(--hairline);
+  background: #fff;
+  color: var(--slate);
+  text-align: right;
+  user-select: none;
+  -webkit-user-select: none;
+}
+
+.code-line.is-fork .code-num {
+  border-left-color: var(--cobalt);
+  background: var(--cobalt-tint);
+}
+
+.reading-code .code-line.is-fork:not(.is-active) .code-num {
+  border-left-color: transparent;
+  background: #fff;
+}
+
+.tok-keyword,
+.tok-tag {
+  color: var(--code-keyword);
+  font-weight: 600;
+}
+
+.tok-string {
+  color: var(--code-string);
+}
+
+.tok-interp {
+  color: var(--code-number);
+  font-weight: 700;
+}
+
+.tok-comment {
+  color: var(--code-comment);
+  font-style: italic;
+}
+
+.tok-number {
+  color: var(--code-number);
+}
+
+.tok-function,
+.tok-rule {
+  color: var(--ink);
+  font-weight: 700;
+}
+
+.tok-punctuation {
+  color: var(--code-punctuation);
+}
+
+.tok-core {
+  color: var(--ink);
+  font-weight: 800;
+}
+
+.tok-fork {
+  color: var(--cobalt);
+  font-weight: 800;
+}
+
+.tok-abort {
+  color: var(--crimson);
+  font-weight: 800;
+}
+
+/* The readings' parser: short enough to show whole, so it never scrolls inside itself. */
+/* Set tight enough that the readings and the whole excerpt share one 1440 × 900 screen, 20px apart. */
+.reading-code .code-pre {
+  max-height: none;
+  padding: 2px 0;
+  line-height: 1.3;
+}
+
+.reading-code .code-line.is-segment {
+  margin-top: 3px;
+  padding-top: 3px;
+}
+
+.code-title-text {
+  min-width: 0;
+}
+
+.code-action {
+  flex: none;
+}
+
+/* Dialog */
+
+.dialog-backdrop {
+  position: fixed;
+  inset: 0;
+  background: rgba(20, 20, 19, 0.42);
+}
+
+.dialog-viewport {
+  position: fixed;
+  inset: 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 12px 24px;
+  overflow: hidden;
+}
+
+.dialog-popup {
+  display: flex;
+  flex-direction: column;
+  width: min(1040px, 100%);
+  max-height: calc(100vh - 24px);
+  max-height: calc(100dvh - 24px);
+  overflow: hidden;
+  border: 2px solid var(--ink);
+  background: var(--ground);
+}
+
+.dialog-head {
+  flex: none;
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 12px;
+  padding: 10px 22px;
+  border-bottom: var(--rule);
+}
+
+.dialog-title {
+  margin: 0;
+  font-size: 24px;
+  font-weight: 900;
+  letter-spacing: -0.02em;
+}
+
+/*
+ * The engine scrolls inside the dialog. Its last 16px fade into the ground, so a code block that runs on below is never
+ * cut flush against the dialog's border; the 24px of padding past the last block means the fade never hides code.
+ * The intro is compact enough that the whole handler (01) sits unscrolled above the fade at 1440 × 900.
+ */
+.dialog-body {
+  flex: 1 1 auto;
+  min-height: 0;
+  overflow-y: auto;
+  padding: 12px 22px 24px;
+  scrollbar-width: thin;
+  -webkit-mask-image: linear-gradient(to bottom, #000 calc(100% - 16px), transparent);
+  mask-image: linear-gradient(to bottom, #000 calc(100% - 16px), transparent);
+}
+
+.dialog-desc,
+.dialog-text,
+.dialog-note {
+  margin: 0 0 8px;
+  max-width: none;
+  font-size: 14.5px;
+  line-height: 1.4;
+}
+
+.dialog-note {
+  color: var(--slate);
+  font-size: 13.5px;
+}
+
+.dialog-body code {
+  font-size: 14px;
+}
+
+.dialog-sub {
+  margin: 8px 0 4px;
+}
+
+.run-proof {
+  display: grid;
+  grid-template-columns: repeat(6, minmax(0, 1fr));
+  margin: 0 0 8px;
+  border-top: 2px solid var(--ink);
+  border-bottom: var(--hairline);
+}
+
+.proof-cell {
+  display: grid;
+  align-content: space-between;
+  gap: 2px;
+  padding: 6px 10px 6px 0;
+}
+
+.proof-cell dt {
+  font-size: 12px;
+  color: var(--slate);
+}
+
+.proof-cell dd {
+  margin: 0;
+  font-size: 20px;
+  font-weight: 800;
+  font-variant-numeric: tabular-nums;
+}
+
+.tone-cobalt {
+  color: var(--cobalt);
+}
+
+.tone-crimson {
+  color: var(--crimson);
+}
+
+.tone-sage {
+  color: var(--sage);
+}
+
+/* A jump index, not tabs: a micro label, then quiet slate links that turn cobalt and underline under the pointer. */
+.dialog-jumps {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 4px 16px;
+  margin-bottom: 10px;
+  padding: 6px 0;
+  border-top: var(--hairline);
+  border-bottom: var(--hairline);
+  font-size: 13px;
+  font-weight: 600;
+}
+
+.dialog-jumps-label {
+  font-family: var(--mono);
+  font-size: 11px;
+  font-weight: 700;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  color: var(--slate);
+}
+
+.dialog-jump {
+  color: #4b4a45;
+  text-decoration: underline;
+  text-decoration-color: var(--hair);
+  text-underline-offset: 3px;
+}
+
+.dialog-jump:hover,
+.dialog-jump:focus-visible {
+  color: var(--cobalt);
+  text-decoration-color: var(--cobalt);
+}
+
+.dialog-code .code {
+  scroll-margin-top: 12px;
+}
+
+.dialog-code {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 16px;
+}
+
+.dialog-code .code-pre {
+  max-height: none;
+  padding: 4px 0;
+  line-height: 1.4;
+}
+
+/* ------------------------------------------------------------- Explain This */
+
+.explain-btn {
+  flex: none;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 24px;
+  height: 24px;
+  padding: 0;
+  border: 1px solid var(--hair);
+  border-radius: 0;
+  background: var(--ground);
+  color: var(--slate);
+  font-family: var(--mono);
+  font-size: 12px;
+  font-weight: 800;
+  line-height: 1;
+  transition:
+    background 120ms ease,
+    border-color 120ms ease,
+    color 120ms ease;
+}
+
+.explain-btn.is-compact {
+  width: 19px;
+  height: 19px;
+  font-size: 11px;
+}
+
+.explain-btn:hover {
+  border-color: var(--ink);
+  background: var(--well);
+  color: var(--ink);
+}
+
+.atlas.is-explaining .explain-btn {
+  border-color: var(--cobalt);
+  background: var(--cobalt-tint);
+  color: var(--cobalt);
+}
+
+.explain-btn.is-open,
+.atlas.is-explaining .explain-btn.is-open,
+.explain-btn.is-open:hover {
+  border-color: var(--cobalt);
+  background: var(--cobalt);
+  color: #fff;
+}
+
+/* Global ? Explain guide bar beneath the masthead. */
+.explain-guide {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px 16px;
+  padding: 10px 14px;
+  margin-top: 12px;
+  border: 1px solid var(--cobalt);
+  border-left: 4px solid var(--cobalt);
+  background: var(--cobalt-tint);
+}
+
+.explain-guide-lead {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px 10px;
+  min-width: 0;
+}
+
+.explain-guide-badge {
+  display: inline-block;
+  padding: 2px 7px;
+  background: var(--cobalt);
+  color: #fff;
+  font-family: var(--mono);
+  font-size: 11px;
+  font-weight: 800;
+  letter-spacing: 0.08em;
+}
+
+.explain-guide-text {
+  font-size: 13.5px;
+  font-weight: 600;
+  color: var(--ink);
+  line-height: 1.35;
+}
+
+.explain-guide-close {
+  min-height: 32px;
+  padding: 4px 12px;
+  border-color: var(--cobalt);
+  background: var(--ground);
+  color: var(--cobalt);
+  font-size: 13px;
+  font-weight: 700;
+}
+
+.explain-guide-close:hover {
+  background: var(--cobalt);
+  color: #fff;
+}
+
+/* Docked, non-overlapping region callout cards when global ? Explain is active. */
+.xray-card {
+  display: grid;
+  gap: 5px;
+  padding: 9px 12px;
+  border: 1px solid var(--cobalt);
+  border-left: 4px solid var(--cobalt);
+  background: #f4f7fe;
+}
+
+.xray-head {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+}
+
+.xray-num {
+  flex: none;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  padding: 1px 6px;
+  background: var(--cobalt);
+  color: #fff;
+  font-family: var(--mono);
+  font-size: 11px;
+  font-weight: 800;
+  letter-spacing: 0.04em;
+}
+
+.xray-title {
+  font-size: 13.5px;
+  font-weight: 800;
+  color: var(--ink);
+  min-width: 0;
+}
+
+.xray-more {
+  margin-left: auto;
+  flex: none;
+  padding: 2px 4px;
+  border: 0;
+  background: none;
+  color: var(--cobalt);
+  font-size: 12.5px;
+  font-weight: 750;
+  white-space: nowrap;
+}
+
+.xray-more:hover {
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
+
+.xray-body {
+  margin: 0;
+  font-size: 13px;
+  line-height: 1.42;
+  color: var(--ink);
+}
+
+/* Anchored, viewport-clamped inline explainer popover. */
+.explain-layer {
+  position: fixed;
+  inset: 0;
+  z-index: 80;
+  pointer-events: none;
+}
+
+.explain-backdrop {
+  position: fixed;
+  inset: 0;
+  background: rgba(20, 20, 19, 0.14);
+  pointer-events: auto;
+}
+
+.explain-popover {
+  position: fixed;
+  z-index: 81;
+  width: min(416px, calc(100vw - 24px));
+  display: flex;
+  flex-direction: column;
+  border: 2px solid var(--ink);
+  background: var(--ground);
+  box-shadow: 0 16px 38px rgba(20, 20, 19, 0.24);
+  pointer-events: auto;
+  overflow: visible;
+}
+
+.explain-popover[data-placement="bottom"]::before,
+.explain-popover[data-placement="bottom"]::after {
+  content: "";
+  position: absolute;
+  left: var(--arrow-x, 28px);
+  transform: translateX(-50%);
+  width: 0;
+  height: 0;
+  border-style: solid;
+}
+
+.explain-popover[data-placement="bottom"]::before {
+  top: -10px;
+  border-width: 0 9px 10px 9px;
+  border-color: transparent transparent var(--ink) transparent;
+}
+
+.explain-popover[data-placement="bottom"]::after {
+  top: -7px;
+  border-width: 0 7px 8px 7px;
+  border-color: transparent transparent var(--well) transparent;
+}
+
+.explain-popover[data-placement="top"]::before,
+.explain-popover[data-placement="top"]::after {
+  content: "";
+  position: absolute;
+  left: var(--arrow-x, 28px);
+  transform: translateX(-50%);
+  width: 0;
+  height: 0;
+  border-style: solid;
+}
+
+.explain-popover[data-placement="top"]::before {
+  bottom: -10px;
+  border-width: 10px 9px 0 9px;
+  border-color: var(--ink) transparent transparent transparent;
+}
+
+.explain-popover[data-placement="top"]::after {
+  bottom: -7px;
+  border-width: 8px 7px 0 7px;
+  border-color: var(--cobalt-tint) transparent transparent transparent;
+}
+
+.explain-pop-head {
+  flex: none;
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 12px 14px 10px;
+  border-bottom: 2px solid var(--ink);
+  background: var(--well);
+}
+
+.explain-pop-titles {
+  display: grid;
+  gap: 2px;
+  min-width: 0;
+}
+
+.explain-pop-eyebrow {
+  margin: 0;
+  font-family: var(--mono);
+  font-size: 10.5px;
+  font-weight: 800;
+  letter-spacing: 0.1em;
+  text-transform: uppercase;
+  color: var(--cobalt);
+}
+
+.explain-pop-title {
+  margin: 0;
+  font-size: 16.5px;
+  font-weight: 850;
+  line-height: 1.25;
+  letter-spacing: -0.015em;
+  color: var(--ink);
+}
+
+.explain-pop-close {
+  flex: none;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 30px;
+  height: 30px;
+  padding: 0;
+  border: 1px solid var(--ink);
+  background: var(--ground);
+  color: var(--ink);
+  font-size: 19px;
+  font-weight: 600;
+  line-height: 1;
+}
+
+.explain-pop-close:hover {
+  background: var(--ink);
+  color: var(--ground);
+}
+
+.explain-pop-body {
+  flex: 1 1 auto;
+  min-height: 0;
+  overflow-y: auto;
+  display: grid;
+  gap: 0;
+}
+
+.explain-pop-section {
+  display: grid;
+  gap: 4px;
+  padding: 11px 14px;
+  border-bottom: var(--hairline);
+}
+
+.explain-pop-section:last-child {
+  border-bottom: 0;
+}
+
+.explain-pop-section.is-try {
+  background: var(--cobalt-tint);
+  border-left: 3px solid var(--cobalt);
+}
+
+.explain-pop-label {
+  margin: 0;
+  font-family: var(--mono);
+  font-size: 10.5px;
+  font-weight: 800;
+  letter-spacing: 0.1em;
+  text-transform: uppercase;
+  color: var(--slate);
+}
+
+.explain-pop-section.is-try .explain-pop-label {
+  color: var(--cobalt);
+}
+
+.explain-pop-text {
+  margin: 0;
+  font-size: 13.5px;
+  line-height: 1.48;
+  color: var(--ink);
+}
+
+.explain-inline-code {
+  padding: 0 4px;
+  border: 1px solid var(--hair);
+  background: var(--well);
+  color: var(--ink);
+  font-size: 12.5px;
+  font-weight: 600;
+}
+
+.explain-pop-section.is-try .explain-inline-code {
+  border-color: rgba(27, 75, 199, 0.28);
+  background: #fff;
+  color: var(--cobalt);
+}
+
+/* 404 */
+
+.not-found {
+  max-width: 680px;
+  margin: 14vh auto;
+  padding: 0 24px;
+  border-top: var(--rule);
+}
+
+.not-found h1 {
+  margin: 12px 0 8px;
+  font-size: 56px;
+  font-weight: 900;
+  letter-spacing: -0.03em;
+}
+
+.not-found a {
+  color: var(--cobalt);
+  font-weight: 700;
+}
+
+/* --------------------------------------------------------------- narrow */
+
+/*
+ * Side by side on a desktop, Plate 04's ledger fits one 1440 × 900 screen with its matcher pinned whole below the
+ * tabs: the inspector sets PATH and CURSOR on one row, and the trace holds four or five rows around the current one.
+ */
+@media (min-width: 1081px) {
+  /* The tabs hang 18px under the inspector's well, as Plates 01–03's hang under the run's hairline. */
+  .ledger-stack > .inspector + .companion {
+    margin-top: -18px;
+  }
+
+  .inspector {
+    gap: 5px;
+    padding: 12px 14px;
+  }
+
+  .frame {
+    grid-template-columns: auto minmax(0, 1fr) auto minmax(0, 1fr);
+    gap: 5px 12px;
+    padding-top: 8px;
+  }
+
+  /* PARTITION and ACTION run the full width under the PATH · CURSOR row. */
+  .frame dd:nth-of-type(n + 3) {
+    grid-column: 2 / -1;
+  }
+
+  .trace {
+    max-height: clamp(132px, calc(100vh - 750px), 150px);
+  }
+}
+
+@media (max-width: 1360px) {
+  .atlas {
+    padding: 0 24px;
+  }
+
+  .masthead {
+    gap: 18px;
+  }
+
+  .wordmark {
+    font-size: 40px;
+  }
+
+  .specimen-tabs > button {
+    padding: 10px 12px 11px;
+    font-size: 15px;
+  }
+}
+
+@media (max-width: 1080px) {
+  .masthead {
+    flex-wrap: wrap;
+    row-gap: 6px;
+  }
+
+  .specimen-tabs {
+    order: 3;
+    flex-basis: 100%;
+  }
+
+  /*
+   * One column, in reading order: the plate head, then the thesis (so ForkScript and choose() are named before the
+   * controls), the plate, then the ledger. The head and the thesis read as one block over one hairline.
+   */
+  .sheet {
+    grid-template-columns: minmax(0, 1fr);
+    grid-template-rows: none;
+  }
+
+  .plate-head,
+  .thesis-band,
+  .plate-primary,
+  .ledger-column {
+    grid-column: 1;
+    grid-row: auto;
+  }
+
+  .plate-head {
+    padding-right: 0;
+    padding-bottom: 6px;
+    border-right: 0;
+    border-bottom: 0;
+  }
+
+  .thesis-band {
+    padding: 0 0 10px;
+  }
+
+  .thesis-band .thesis {
+    font-size: 15px;
+    font-weight: 600;
+    color: var(--slate);
+  }
+
+  .plate-primary {
+    padding-right: 0;
+    padding-bottom: 28px;
+    border-right: 0;
+    border-bottom: var(--rule);
+  }
+
+  .ledger-column {
+    padding-top: 16px;
+    padding-left: 0;
+  }
+}
+
+@media (max-width: 640px) {
+  :root {
+    --macro: 18px;
+    --micro: 6px;
+  }
+
+  .atlas {
+    padding: 0 14px;
+  }
+
+  .wide-only {
+    display: none;
+  }
+
+  .masthead {
+    align-items: center;
+    flex-wrap: wrap;
+    justify-content: space-between;
+    gap: 5px 6px;
+    padding-top: 8px;
+  }
+
+  .brand {
+    gap: 6px;
+    padding-bottom: 0;
+  }
+
+  .wordmark {
+    font-size: 18px;
+  }
+
+  .back-demos {
+    min-height: 40px;
+    font-size: 11px;
+  }
+
+  .masthead-actions {
+    align-self: center;
+    gap: 4px;
+    margin-left: auto;
+  }
+
+  .masthead-actions .explain-toggle {
+    min-height: 40px;
+    padding: 6px 7px;
+    border-bottom: 1px solid var(--ink);
+    font-size: 11.5px;
+    gap: 4px;
+  }
+
+  .explain-toggle-q {
+    width: 15px;
+    height: 15px;
+    font-size: 10px;
+  }
+
+  .masthead-actions .explain-toggle.is-on {
+    border-bottom-color: var(--cobalt);
+  }
+
+  .dialog-host {
+    align-self: center;
+    margin-left: 0;
+  }
+
+  .dialog-host .btn-quiet {
+    min-height: 40px;
+    padding: 6px 7px;
+    border-bottom: 1px solid var(--ink);
+    font-size: 11.5px;
+  }
+
+  .explain-btn,
+  .explain-btn.is-compact {
+    min-width: 40px;
+    min-height: 40px;
+    width: 40px;
+    height: 40px;
+    font-size: 14px;
+  }
+
+  .editor-shell .editor-head {
+    padding-right: 48px;
+    min-height: 40px;
+  }
+
+  .explain-guide {
+    padding: 10px 12px;
+  }
+
+  .explain-guide-close {
+    min-height: 40px;
+    width: 100%;
+  }
+
+  .xray-more {
+    min-height: 40px;
+    display: inline-flex;
+    align-items: center;
+  }
+
+  .explain-popover {
+    width: calc(100vw - 20px);
+  }
+
+  .explain-pop-close {
+    min-width: 40px;
+    min-height: 40px;
+    width: 40px;
+    height: 40px;
+  }
+
+  /* Four tabs in one ~44px row: number over name. */
+  .specimen-tabs {
+    display: grid;
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+    gap: 3px;
+    padding-bottom: 6px;
+  }
+
+  .specimen-tabs > button {
+    border-bottom: 1px solid var(--ink);
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    gap: 0;
+    min-height: 44px;
+    padding: 3px 4px;
+    font-size: 12px;
+    line-height: 1.15;
+  }
+
+  .specimen-tab-indicator {
+    display: none;
+  }
+
+  .plate-kicker {
+    font-size: 14px;
+    font-weight: 600;
+  }
+
+  /* The sentence and its shifting tags, compact above the presets. */
+  .token-strip {
+    gap: 2px 10px;
+    padding: 0 0 6px;
+  }
+
+  .token {
+    min-width: 0;
+  }
+
+  .token-word {
+    padding: 0 2px 2px;
+    font-size: 16px;
+  }
+
+  .token-tag {
+    font-size: 10.5px;
+  }
+
+  .pattern {
+    font-size: 22px;
+  }
+
+  .specimen-strip .btn-sage,
+  .specimen-strip .btn-load {
+    margin-left: 0;
+    width: 100%;
+    min-height: 44px;
+    padding: 8px 12px;
+    font-size: 14px;
+  }
+
+  .stat-line {
+    font-size: 14px;
+  }
+
+  .thesis-band {
+    padding-bottom: 8px;
+  }
+
+  .thesis-band .thesis {
+    font-size: 13.5px;
+    line-height: 1.35;
+  }
+
+  .run-proof {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+  }
+
+  .proof-cell dd {
+    font-size: 18px;
+  }
+
+  .btn-text {
+    min-height: 40px;
+  }
+
+  .plate-tabs {
+    gap: 14px;
+    overflow-x: auto;
+  }
+
+  .plate-tabs > button {
+    font-size: 14.5px;
+  }
+
+  .dialog-viewport {
+    padding: 10px;
+  }
+
+  .dialog-popup {
+    max-height: calc(100dvh - 20px);
+  }
+
+  .dialog-head {
+    padding: 10px 14px;
+  }
+
+  .dialog-title {
+    font-size: 20px;
+  }
+
+  .dialog-body {
+    padding: 10px 14px 20px;
+  }
+
+  .code::after {
+    content: "";
+    position: absolute;
+    top: 33px;
+    right: 0;
+    bottom: 0;
+    width: 24px;
+    background: linear-gradient(to right, rgba(255, 255, 255, 0), rgba(255, 255, 255, 0.94));
+    pointer-events: none;
+    z-index: 2;
+  }
+
+  .code-scroll-cue {
+    display: inline;
+  }
+
+  .code-pre {
+    font-size: 11.5px;
+    line-height: 1.48;
+  }
+
+  .code-num {
+    width: 38px;
+    margin-right: 12px;
+    padding: 0 8px 0 4px;
+    box-shadow:
+      1px 0 0 var(--hair),
+      8px 0 12px -4px rgba(20, 20, 19, 0.24);
+  }
+
+  .code-line {
+    padding-right: 26px;
+  }
+
+  .code-pre.is-gutterless .code-line {
+    padding-left: 9px;
+    padding-right: 26px;
+  }
+
+  .tab-num {
+    font-family: var(--mono);
+    font-size: 10.5px;
+    font-weight: 700;
+  }
+
+  .plate-head {
+    padding-top: 10px;
+    padding-bottom: 4px;
+  }
+
+  .plate-stack {
+    gap: 10px;
+  }
+
+  .plate-stack.is-compact > .input-bar,
+  .plate-stack.is-compact > .matrix-scroll {
+    margin-top: 8px;
+    padding-top: 18px;
+  }
+
+  .editor-keys {
+    flex: 1 1 100%;
+    margin-left: 0;
+  }
+
+  .chip {
+    min-height: 40px;
+    padding: 6px 10px;
+    font-size: 13.5px;
+  }
+
+  .parse-num {
+    font-size: 28px;
+  }
+
+  .parse-label {
+    font-size: 11.5px;
+    letter-spacing: 0.04em;
+  }
+
+  /* The count and the reading toolbar share one row on a phone. */
+  .reading-bar {
+    gap: var(--micro) 10px;
+  }
+
+  .reading-bar .parse-count {
+    gap: 5px;
+  }
+
+  .reading-bar .reading-nav {
+    gap: 4px;
+  }
+
+  .reading-bar .btn-compare {
+    padding: 6px 10px;
+  }
+
+  .sentence-bar {
+    gap: 8px;
+  }
+
+  .sentence-input {
+    min-height: 44px;
+    font-size: 17px;
+  }
+
+  .sentence-submit {
+    padding: 6px 10px;
+    font-size: 13px;
+  }
+
+  .gloss {
+    gap: 8px;
+    font-size: 15.5px;
+    padding-left: 10px;
+  }
+
+  /* Values wrap under the count on a phone: flush left, like everything else in the column. */
+  .reading-bar .value-strip {
+    flex-basis: 100%;
+    justify-content: flex-start;
+    margin-left: 0;
+  }
+
+  .reading-index {
+    min-width: 40px;
+    margin: 0;
+    font-size: 14px;
+  }
+
+  .btn-compare {
+    margin-left: auto;
+  }
+
+  .matrix-pick {
+    min-height: 44px;
+    min-width: 44px;
+  }
+
+  .tree-scroll.is-wide {
+    -webkit-mask-image: linear-gradient(to right, #000 86%, transparent);
+    mask-image: linear-gradient(to right, #000 86%, transparent);
+  }
+
+  .tree-scroll.is-wide + .tree-key .scroll-hint {
+    display: inline;
+  }
+
+  .specimen-strip {
+    gap: 6px 16px;
+    padding: 8px 10px;
+  }
+
+  .subject {
+    font-size: 16px;
+  }
+
+  .segmented > button {
+    padding: 6px 10px;
+  }
+
+  /* ReDoS: LENGTH and PRESET as two full-width bars of equal measure. */
+  .control-group {
+    flex: 1 1 100%;
+  }
+
+  #subject-length,
+  #regex-preset {
+    display: flex;
+    flex-wrap: nowrap;
+    width: 100%;
+  }
+
+  #subject-length > button,
+  #regex-preset > button {
+    flex: 1 1 auto;
+    min-width: 0;
+    padding: 6px 4px;
+  }
+
+  .ledger-pick {
+    min-height: 40px;
+  }
+
+  :root {
+    --ledger-row: 41px;
+  }
+
+  /* A phone stacks the parser below the fold anyway: the list keeps its taller six-row window. */
+  .ledger-frame .ledger {
+    max-height: calc(var(--ledger-row) * 6.6);
+  }
+
+  .verdict {
+    font-size: 13.5px;
+  }
+
+  .flame-head {
+    flex-wrap: wrap;
+    gap: 4px 10px;
+  }
+
+  .flame-head .fig-caption {
+    white-space: normal;
+  }
+
+  .trace-pick {
+    grid-template-columns: 40px 84px 48px minmax(0, 1fr);
+    gap: 4px;
+    min-height: 40px;
+  }
+
+  .scrub-row .btn-square {
+    min-width: 44px;
+    min-height: 44px;
+  }
+
+  .btn-abort {
+    min-height: 44px;
+  }
+
+  /* The four time-flies presets as a symmetric 2×2 grid on mobile. */
+  .preset-sentences {
+    display: grid;
+    flex: 1 1 100%;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+
+  .preset-sentences > .chip {
+    min-width: 0;
+    padding: 6px 8px;
+    line-height: 1.2;
+    text-align: center;
+  }
+
+  /* The four grammars as a 2×2 grid: hairlines only between cells. */
+  #variant {
+    display: grid;
+    flex: 1 1 100%;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+
+  #variant > button {
+    min-width: 0;
+    padding: 8px 10px;
+    border-right: 0;
+    border-bottom: 0;
+    font-size: 13.5px;
+  }
+
+  #variant > button:nth-child(odd) {
+    border-right: 1px solid var(--hair);
+  }
+
+  #variant > button:nth-child(-n + 2) {
+    border-bottom: 1px solid var(--hair);
+  }
+}

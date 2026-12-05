@@ -1,0 +1,56 @@
+# Dependencies and build output
+node_modules/
+dist/
+target/
+*.tsbuildinfo
+__pycache__/
+.DS_Store
+*.log
+
+# Secrets
+.env
+.env.*
+*.pem
+*.key
+
+# Remote job scratch space: pulled bundles, tarballs and per-run copies
+jobs/
+*.tgz
+*.tar
+*.tar.gz
+*.zip
+
+# Verification screenshots written by app test scripts
+.verify-shots*/
+
+# Raw render iterations
+gpu-renders/
+borges-renders/
+multiverse-renders/
+
+# Superseded site snapshots and archives
+site-backup-*/
+forkcheck-tla-archive/
+
+# Review and design process artefacts (bake-offs, judging, calibration, audits)
+.baseline-audit/
+calibration/
+judges/
+folio-bakeoff/
+wild-showdown/
+
+# Internal design notes, explorations, and legacy prototypes
+concepts/
+naming/
+borges-northstar/
+multiverse-northstar/
+line14/
+forkgame/
+PHILOSOPHY.md
+docs/
+content-mapper-spec.md
+fork-syntax-sugar-design.md
+
+# Local deployment scripts with private host configuration
+scripts/deploy-gallery-live.sh
+

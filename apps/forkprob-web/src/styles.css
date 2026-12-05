@@ -1,0 +1,3782 @@
+/*
+ * forkprob: a scientific monograph on archival paper, with a lab instrument's switches.
+ * Ultramarine is surviving probability; vermilion is eliminated paths, evidence and pings.
+ */
+:root {
+  --paper: #f6f2e8;
+  --plate: #fbf9f3;
+  --channel: #ede8db;
+  --rule: #d2cab8;
+  --rule-strong: #b8af9a;
+  /* Interactive outlines: about 3.4:1 against the paper (WCAG 1.4.11), where --rule-strong is only decoration. */
+  --control-border: #8c8472;
+  --ink: #171614;
+  --ink-2: #3d3932;
+  --blue: #1e45a8;
+  --blue-wash: rgba(30, 69, 168, 0.1);
+  --red: #b83217;
+  --red-2: #c93a1e;
+  --sage: #2f6b4b;
+  --ochre: #8f6410;
+  --graphite: #54514c;
+  /* Code on paper: every token at least 4.5:1 against --code and --plate. */
+  --code: #f2ede0;
+  --tk-ink: #171614;
+  --tk-keyword: #1a3e99;
+  --tk-prob: #a62b12;
+  --tk-string: #186b42;
+  --tk-number: #85550a;
+  --tk-comment: #4e4940;
+  --tk-type: #1d5c6b;
+  --serif: "Iowan Old Style", "Palatino Linotype", "Book Antiqua", Palatino, Georgia, serif;
+  --sans: "Avenir Next", "Avenir", "Futura", "Century Gothic", "Helvetica Neue", Arial, sans-serif;
+  --mono: "SF Mono", "JetBrains Mono", "IBM Plex Mono", Menlo, Consolas, "Liberation Mono", monospace;
+  color-scheme: light;
+}
+
+*,
+*::before,
+*::after {
+  box-sizing: border-box;
+}
+
+html {
+  background: var(--paper);
+  color: var(--ink);
+  -webkit-text-size-adjust: 100%;
+}
+
+body {
+  margin: 0;
+  min-width: 0;
+  background: linear-gradient(rgba(255, 255, 255, 0.18), rgba(255, 255, 255, 0)), var(--paper);
+  font-family: var(--sans);
+  font-size: 14px;
+  line-height: 1.45;
+  overflow-x: hidden;
+}
+
+button,
+input,
+textarea {
+  font: inherit;
+  color: inherit;
+}
+
+button {
+  cursor: pointer;
+}
+
+:focus-visible {
+  outline: 2px solid var(--blue);
+  outline-offset: 2px;
+}
+
+.page {
+  min-height: 100vh;
+}
+
+.lab {
+  max-width: 1440px;
+  margin: 0 auto;
+  padding: 0 32px 28px;
+}
+
+/* ---------------------------------------------------------------- masthead */
+
+.masthead {
+  display: grid;
+  grid-template-columns: auto 1fr auto;
+  align-items: end;
+  gap: 20px;
+  padding-top: 14px;
+  border-bottom: 1px solid var(--rule-strong);
+}
+
+.brand {
+  display: flex;
+  align-items: center;
+  gap: 11px;
+  padding-bottom: 10px;
+}
+
+/* The way back to all ten demos: quiet, left of the wordmark, behind a hairline. */
+.demos-link {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  height: 28px;
+  padding-right: 11px;
+  border-right: 1px solid var(--rule-strong);
+  color: var(--ink-2);
+  text-decoration: none;
+  white-space: nowrap;
+  font-size: 12.5px;
+  letter-spacing: 0.02em;
+}
+
+.demos-link:hover {
+  color: var(--blue);
+}
+
+.demos-link:hover .demos-long,
+.demos-link:hover .demos-short {
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
+
+.demos-short,
+.how-btn.how-top,
+.only-narrow {
+  display: none;
+}
+
+.wordmark {
+  margin: 0;
+  font-family: var(--serif);
+  font-weight: 400;
+  font-size: 36px;
+  line-height: 1;
+  letter-spacing: -0.012em;
+}
+
+.subtitle {
+  margin: 0;
+  padding-left: 11px;
+  border-left: 1px solid var(--rule-strong);
+  font-size: 9.5px;
+  font-weight: 500;
+  line-height: 1.35;
+  letter-spacing: 0.12em;
+  color: var(--ink-2);
+}
+
+.demo-nav {
+  min-width: 0;
+}
+
+.demo-tabs {
+  position: relative;
+  display: flex;
+  gap: 18px;
+  justify-content: center;
+  min-width: 0;
+}
+
+.demo-tabs > button {
+  border: 0;
+  border-bottom: 2px solid transparent;
+  margin-bottom: -1px;
+  background: none;
+  padding: 10px 2px 11px;
+  font-family: var(--serif);
+  font-size: 15.5px;
+  color: var(--ink-2);
+  white-space: nowrap;
+}
+
+/* The demo's number, set small in the margin's voice: the name carries the tab. */
+.tab-num {
+  margin-right: 7px;
+  font-family: var(--mono);
+  font-size: 11px;
+  letter-spacing: 0.04em;
+  color: var(--ink-2);
+}
+
+.tab-short {
+  display: none;
+}
+
+.demo-tabs > button[data-active] {
+  color: var(--ink);
+  border-bottom-color: var(--blue);
+}
+
+.demo-tabs > button:hover {
+  color: var(--ink);
+}
+
+/* Active underline is owned directly by [data-active] so SSR and direct URL loads never lag or desync. */
+.demo-tab-indicator,
+.plate-tab-indicator {
+  display: none;
+}
+
+.masthead-controls {
+  display: flex;
+  align-items: center;
+  align-self: center;
+  gap: 10px;
+}
+
+.engine-switch {
+  display: flex;
+  align-items: center;
+  align-self: center;
+  gap: 8px;
+}
+
+.engine-label {
+  font-size: 10px;
+  font-weight: 500;
+  letter-spacing: 0.16em;
+  color: var(--ink-2);
+}
+
+.braun {
+  display: inline-flex;
+  padding: 3px;
+  gap: 3px;
+  border: 1px solid var(--rule-strong);
+  border-radius: 5px;
+  background: var(--channel);
+  box-shadow: inset 0 1px 2px rgba(23, 22, 20, 0.12);
+}
+
+.braun > button {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-width: 68px;
+  border: 1px solid transparent;
+  border-radius: 3px;
+  background: transparent;
+  padding: 6px 10px;
+  font-size: 12.5px;
+  font-weight: 500;
+  letter-spacing: 0.02em;
+  color: var(--ink);
+  transition:
+    background-color 120ms ease,
+    border-color 120ms ease,
+    box-shadow 120ms ease;
+}
+
+/* An inactive segment rises to a paper key under the pointer: a detent that says it can be pressed. */
+.braun > button:not([data-pressed]):hover {
+  background: var(--plate);
+  border-color: var(--control-border);
+  box-shadow: 0 1px 0 rgba(23, 22, 20, 0.12);
+}
+
+.braun > button:not([data-pressed]):active {
+  box-shadow: inset 0 1px 2px rgba(23, 22, 20, 0.2);
+}
+
+.braun > button[data-pressed] {
+  background: var(--blue);
+  color: var(--plate);
+  border-color: #17378a;
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.18),
+    0 1px 1px rgba(23, 22, 20, 0.2);
+  cursor: default;
+}
+
+/* ----------------------------------------------------------------- premise */
+
+/* The page's premise in one band: the claim on the left, how it works in a comfortable measure on the right. */
+/* The page's premise as one editorial strip: the claim, then how it works, on one baseline. */
+.premise {
+  display: flex;
+  align-items: baseline;
+  gap: 14px;
+  padding: 9px 0;
+  border-bottom: 1px solid var(--rule);
+}
+
+.premise-lead {
+  flex: none;
+  margin: 0;
+  font-family: var(--serif);
+  font-size: 18px;
+  line-height: 1.3;
+  color: var(--ink);
+  white-space: nowrap;
+}
+
+.premise-text {
+  min-width: 0;
+  margin: 0;
+  font-family: var(--serif);
+  font-size: 14px;
+  line-height: 1.4;
+  color: var(--ink-2);
+}
+
+/* --------------------------------------------------------------- telemetry */
+
+/* A failed run: the readouts are the last good run's, dimmed so they never read as the latest. */
+.telemetry[data-status="failed"] .readout-value {
+  opacity: 0.65;
+}
+
+.telemetry {
+  display: grid;
+  grid-template-columns: auto auto auto auto minmax(0, 1fr) auto;
+  justify-content: space-between;
+  align-items: center;
+  gap: 8px 28px;
+  padding: 10px 0 9px;
+  border-bottom: 1px solid var(--rule);
+}
+
+.readout {
+  display: flex;
+  align-items: baseline;
+  gap: 10px;
+  min-width: 0;
+}
+
+.readout-label {
+  font-size: 10.5px;
+  font-weight: 500;
+  letter-spacing: 0.13em;
+  color: var(--ink-2);
+  white-space: nowrap;
+}
+
+.readout-value {
+  font-family: var(--mono);
+  font-variant-numeric: tabular-nums;
+  font-size: 17px;
+  white-space: nowrap;
+}
+
+.tone-blue {
+  color: var(--blue);
+}
+
+.tone-red {
+  color: var(--red);
+}
+
+/* The run's status, at the row's right end: silent when the figures are current, a word while they update or fail. */
+.telemetry-end {
+  justify-self: end;
+  display: flex;
+  align-items: baseline;
+  gap: 12px;
+  min-width: 0;
+}
+
+.telemetry-status {
+  font-family: var(--serif);
+  font-style: italic;
+  font-size: 14px;
+  color: var(--ink-2);
+  white-space: nowrap;
+}
+
+.telemetry-status:empty {
+  display: none;
+}
+
+/* A failed run reads in vermilion, with the way to the editor that shows why. */
+.telemetry-status.is-failed {
+  font-style: normal;
+  font-weight: 600;
+  color: var(--red);
+}
+
+/* A quiet text button: serif, ultramarine, underlined, in the monograph's voice. */
+.link-btn {
+  border: 0;
+  padding: 0;
+  background: none;
+  font-family: var(--serif);
+  font-size: 14px;
+  color: var(--blue);
+  text-decoration: underline;
+  text-decoration-thickness: 1px;
+  text-underline-offset: 3px;
+  white-space: nowrap;
+}
+
+.link-btn:hover {
+  color: #102a6d;
+  text-decoration-thickness: 2px;
+}
+
+.failure-link {
+  color: var(--red);
+}
+
+/* ------------------------------------------------------------------ plates */
+
+.plates {
+  display: grid;
+  grid-template-columns: minmax(0, 3fr) minmax(0, 2fr);
+}
+
+.plate-primary {
+  padding: 18px 30px 20px 0;
+  border-right: 1px solid var(--rule);
+  min-width: 0;
+}
+
+.plate-companion {
+  position: relative;
+  padding: 12px 0 20px 28px;
+  min-width: 0;
+}
+
+.plate[data-waiting="true"] .fig {
+  opacity: 0.86;
+  transition: opacity 160ms ease;
+}
+
+.fig-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  margin-bottom: 10px;
+}
+
+.fig-head .fig-caption {
+  margin: 0;
+}
+
+.fig-caption {
+  margin: 0 0 14px;
+  font-family: var(--serif);
+  font-weight: 400;
+  font-size: 17px;
+  letter-spacing: 0.04em;
+}
+
+.scenario-lead {
+  margin: 0 0 14px;
+  font-family: var(--serif);
+  font-size: 14.5px;
+  line-height: 1.45;
+  color: var(--ink-2);
+  max-width: 66ch;
+}
+
+.fig-num {
+  letter-spacing: 0.02em;
+}
+
+/* The companion plate's head: its tabs on the left, How it works on the right, over one hairline. */
+.plate-tabbar {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  border-bottom: 1px solid var(--rule);
+  margin-bottom: 14px;
+}
+
+.plate-tabs {
+  position: relative;
+  display: flex;
+  gap: 18px;
+  min-width: 0;
+}
+
+.plate-tabs > button {
+  border: 0;
+  border-bottom: 2px solid transparent;
+  margin-bottom: -1px;
+  background: none;
+  padding: 8px 2px 8px;
+  font-family: var(--serif);
+  font-size: 15.5px;
+  color: var(--ink-2);
+  white-space: nowrap;
+}
+
+.plate-tabs > button:hover,
+.plate-tabs > button[data-active] {
+  color: var(--ink);
+}
+
+.plate-tabs > button[data-active] {
+  border-bottom-color: var(--blue);
+}
+
+.plate-tabbar .dialog-host {
+  margin: 0 0 0 auto;
+}
+
+/* How it works: a quiet pill with a question mark, never louder than the tabs beside it. */
+.how-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  border: 1px solid var(--control-border);
+  border-radius: 999px;
+  background: transparent;
+  padding: 3px 11px 3px 4px;
+  font-size: 12.5px;
+  letter-spacing: 0.02em;
+  color: var(--ink);
+  white-space: nowrap;
+}
+
+.how-btn:hover {
+  border-color: var(--blue);
+  color: var(--blue);
+  background: var(--plate);
+}
+
+.how-icon {
+  display: inline-grid;
+  place-items: center;
+  width: 18px;
+  height: 18px;
+  border-radius: 50%;
+  background: var(--blue);
+  color: var(--plate);
+  font-family: var(--serif);
+  font-size: 12px;
+  font-style: italic;
+  line-height: 1;
+}
+
+.plate-empty {
+  color: var(--ink-2);
+  font-style: italic;
+  font-family: var(--serif);
+}
+
+.marginalia {
+  margin: 8px 0 0;
+  font-family: var(--serif);
+  font-size: 14.5px;
+  line-height: 1.45;
+  color: var(--ink);
+}
+
+.marginalia-block {
+  margin-top: 8px;
+  padding-top: 10px;
+  border-top: 1px solid var(--rule);
+}
+
+.marginalia-row {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  align-items: baseline;
+  gap: 4px 14px;
+}
+
+.marginalia-head {
+  font-size: 10px;
+  letter-spacing: 0.15em;
+  color: var(--ink-2);
+}
+
+.tree-legend {
+  display: inline-flex;
+  gap: 14px;
+  font-size: 11.5px;
+  color: var(--ink-2);
+  white-space: nowrap;
+}
+
+.legend-live,
+.legend-cut {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+}
+
+.legend-live::before,
+.legend-cut::before {
+  content: "";
+  width: 14px;
+  border-top: 2px solid var(--blue);
+}
+
+.legend-cut::before {
+  border-top-color: var(--red);
+}
+
+.muted {
+  color: var(--ink-2);
+}
+
+.colophon {
+  margin-top: 6px;
+  padding-top: 10px;
+  border-top: 1px solid var(--rule);
+  font-family: var(--serif);
+  font-size: 13.5px;
+  color: var(--ink-2);
+}
+
+.colophon-text {
+  margin: 0;
+  max-width: 110ch;
+}
+
+.colophon-how {
+  font-size: 13.5px;
+}
+
+/* ------------------------------------------------------- the model panel */
+
+/* The model under the figure, set off by a hairline: the code every solver runs, unchanged. */
+.model-panel {
+  margin-top: 18px;
+  padding-top: 12px;
+  border-top: 1px solid var(--rule);
+}
+
+.model-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  width: 100%;
+  gap: 6px 8px;
+  margin-bottom: 8px;
+}
+
+.model-title {
+  margin: 0;
+  font-size: 10px;
+  font-weight: 500;
+  letter-spacing: 0.1em;
+  color: var(--ink);
+  white-space: nowrap;
+}
+
+.model-title-sub {
+  font-weight: 400;
+  color: var(--ink-2);
+}
+
+/* The file's name keeps its own case: it names a file, not a section. */
+.model-file {
+  font-size: 11px;
+  letter-spacing: 0.02em;
+}
+
+/* The user's edit, named in the eyebrow in vermilion: the code below is theirs, not the bundled model. */
+.model-edited {
+  font-weight: 500;
+  color: var(--red);
+}
+
+/* A newer edit failed: the code shown is still the one that produced the figures, and this says so. */
+.model-failure {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 4px 10px;
+  margin: 0 0 8px;
+  padding: 6px 10px;
+  border-left: 3px solid var(--red);
+  background: rgba(184, 50, 23, 0.07);
+  font-family: var(--serif);
+  font-size: 14px;
+  color: var(--ink);
+}
+
+.model-failure-link {
+  color: var(--red);
+}
+
+.model-head-actions {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  margin-left: auto;
+}
+
+.model-edit {
+  font-size: 13.5px;
+}
+
+.code-pre.model-code {
+  max-height: none;
+  font-size: 13px;
+  line-height: 1.6;
+}
+
+/* ------------------------------------------------------------------ controls */
+
+.btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  border: 1px solid var(--control-border);
+  border-radius: 3px;
+  background: var(--plate);
+  padding: 6px 12px;
+  font-size: 12.5px;
+  letter-spacing: 0.02em;
+  color: var(--ink);
+  box-shadow: 0 1px 0 rgba(23, 22, 20, 0.06);
+}
+
+.btn:hover:not(:disabled) {
+  border-color: var(--ink-2);
+}
+
+.btn:disabled {
+  color: var(--ink-2);
+  background: var(--channel);
+  cursor: default;
+  opacity: 0.75;
+}
+
+.btn-primary {
+  background: var(--blue);
+  border-color: #17378a;
+  color: var(--plate);
+}
+
+.btn-primary:hover:not(:disabled) {
+  background: #193b92;
+  border-color: #102a6d;
+}
+
+/* A disabled primary action reads as unavailable: no blue fill, no blue rim. */
+.btn-primary:disabled {
+  background: var(--channel);
+  border-color: var(--rule-strong);
+  color: var(--ink-2);
+}
+
+.btn-quiet {
+  background: transparent;
+  border-color: var(--control-border);
+  box-shadow: none;
+}
+
+.btn-small {
+  padding: 3px 9px;
+  font-size: 12px;
+}
+
+.controls {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 10px 14px;
+  margin-top: 12px;
+}
+
+.slider {
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+  min-width: 150px;
+  font-size: 11.5px;
+  color: var(--ink-2);
+}
+
+.slider strong {
+  font-family: var(--mono);
+  font-variant-numeric: tabular-nums;
+  font-weight: 500;
+  color: var(--ink);
+}
+
+/* A Braun-style slider: an ink hairline track on paper, an ultramarine thumb ringed in ink. */
+.slider input[type="range"] {
+  width: 100%;
+  height: 20px;
+  margin: 0;
+  background: transparent;
+  -webkit-appearance: none;
+  appearance: none;
+}
+
+.slider input[type="range"]::-webkit-slider-runnable-track {
+  height: 3px;
+  border-radius: 2px;
+  background:
+    linear-gradient(var(--control-border), var(--control-border)) center / 100% 1px no-repeat,
+    var(--channel);
+  box-shadow: inset 0 0 0 1px var(--control-border);
+}
+
+.slider input[type="range"]::-moz-range-track {
+  height: 3px;
+  border-radius: 2px;
+  background: var(--channel);
+  box-shadow: inset 0 0 0 1px var(--control-border);
+}
+
+.slider input[type="range"]::-webkit-slider-thumb {
+  -webkit-appearance: none;
+  appearance: none;
+  width: 14px;
+  height: 14px;
+  margin-top: -5.5px;
+  border: 2px solid var(--ink);
+  border-radius: 50%;
+  background: var(--blue);
+  box-shadow: 0 1px 2px rgba(23, 22, 20, 0.3);
+}
+
+.slider input[type="range"]::-moz-range-thumb {
+  width: 10px;
+  height: 10px;
+  border: 2px solid var(--ink);
+  border-radius: 50%;
+  background: var(--blue);
+  box-shadow: 0 1px 2px rgba(23, 22, 20, 0.3);
+}
+
+.slider input[type="range"]:focus-visible {
+  outline: 2px solid var(--blue);
+  outline-offset: 2px;
+}
+
+.seg {
+  display: inline-flex;
+  width: fit-content;
+  align-self: flex-start;
+  justify-self: start;
+  padding: 2px;
+  gap: 2px;
+  border: 1px solid var(--control-border);
+  border-radius: 4px;
+  background: var(--channel);
+}
+
+.seg > button {
+  border: 0;
+  border-radius: 3px;
+  background: transparent;
+  padding: 5px 10px;
+  font-size: 12.5px;
+  color: var(--ink);
+}
+
+.seg > button[data-pressed] {
+  background: var(--plate);
+  box-shadow: 0 1px 2px rgba(23, 22, 20, 0.18);
+  color: var(--blue);
+}
+
+.switch {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  font-size: 12.5px;
+  cursor: pointer;
+}
+
+.switch-track {
+  position: relative;
+  width: 36px;
+  height: 20px;
+  border: 1px solid var(--control-border);
+  border-radius: 10px;
+  background: var(--channel);
+  padding: 0;
+}
+
+.switch-thumb {
+  position: absolute;
+  top: 2px;
+  left: 2px;
+  width: 14px;
+  height: 14px;
+  border-radius: 50%;
+  background: var(--plate);
+  box-shadow: 0 1px 2px rgba(23, 22, 20, 0.3);
+  transition: transform 140ms ease;
+}
+
+.switch-track[aria-checked="true"] {
+  background: var(--blue);
+  border-color: #17378a;
+}
+
+.switch-track[aria-checked="true"] .switch-thumb {
+  transform: translateX(16px);
+}
+
+/* -------------------------------------------------------------- 01 Wordle */
+
+.wordle-apparatus {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr);
+  gap: 22px;
+  align-items: start;
+}
+
+.wordle-controls {
+  display: flex;
+  flex-direction: column;
+  gap: 9px;
+  min-width: 0;
+}
+
+.wordle-secret-bar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px 8px;
+  padding-bottom: 8px;
+  border-bottom: 1px solid var(--rule);
+}
+
+.secret-label {
+  font-size: 10px;
+  font-weight: 500;
+  letter-spacing: 0.12em;
+  color: var(--ink-2);
+  white-space: nowrap;
+}
+
+.secret-select {
+  appearance: none;
+  -webkit-appearance: none;
+  flex: 0 1 178px;
+  min-width: 132px;
+  max-width: 100%;
+  height: 29px;
+  padding: 0 26px 0 9px;
+  border: 1px solid var(--control-border);
+  border-radius: 3px;
+  background-color: var(--plate);
+  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='10' height='6' viewBox='0 0 10 6'%3E%3Cpath d='M1 1l4 4 4-4' fill='none' stroke='%233d3932' stroke-width='1.35' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E");
+  background-repeat: no-repeat;
+  background-position: right 9px center;
+  font-family: var(--mono);
+  font-size: 13px;
+  font-weight: 500;
+  letter-spacing: 0.08em;
+  color: var(--ink);
+  box-shadow: 0 1px 0 rgba(23, 22, 20, 0.06);
+  cursor: pointer;
+}
+
+.secret-select:hover {
+  border-color: var(--ink-2);
+}
+
+.secret-select.is-manual {
+  font-family: var(--sans);
+  font-size: 12.5px;
+  font-weight: 400;
+  letter-spacing: 0.01em;
+  color: var(--ink-2);
+}
+
+.secret-masked {
+  display: inline-flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  flex: 0 1 178px;
+  min-width: 132px;
+  height: 29px;
+  padding: 0 10px;
+  border: 1px dashed var(--control-border);
+  border-radius: 3px;
+  background: var(--channel);
+  color: var(--ink-2);
+}
+
+.secret-dots {
+  font-family: var(--mono);
+  font-size: 13px;
+  letter-spacing: 0.22em;
+  color: var(--ink);
+}
+
+.secret-hidden-tag {
+  font-size: 10.5px;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  color: var(--ink-2);
+}
+
+.secret-note {
+  margin: -2px 0 0;
+  font-family: var(--sans);
+  font-size: 12px;
+  line-height: 1.35;
+  color: var(--ink-2);
+}
+
+.wordle-solved-badge {
+  display: inline-flex;
+  align-items: center;
+  align-self: flex-start;
+  gap: 6px;
+  margin: 0;
+  padding: 4px 10px;
+  border: 1px solid rgba(47, 107, 75, 0.45);
+  border-radius: 3px;
+  background: linear-gradient(90deg, rgba(47, 107, 75, 0.13), rgba(30, 69, 168, 0.09));
+  font-family: var(--sans);
+  font-size: 12.5px;
+  font-weight: 600;
+  letter-spacing: 0.02em;
+  color: var(--sage);
+}
+
+.wordle-solved-check {
+  display: inline-grid;
+  place-items: center;
+  width: 16px;
+  height: 16px;
+  border-radius: 50%;
+  background: var(--sage);
+  color: var(--plate);
+  font-size: 10.5px;
+  line-height: 1;
+}
+
+.tile-grid {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.tile-row {
+  display: flex;
+  gap: 6px;
+}
+
+.tile {
+  width: 48px;
+  height: 48px;
+  border: 1px solid rgba(23, 22, 20, 0.35);
+  border-radius: 2px;
+  font-family: var(--serif);
+  font-size: 26px;
+  line-height: 1;
+  color: var(--plate);
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.14),
+    inset 0 -2px 0 rgba(23, 22, 20, 0.22),
+    0 1px 1px rgba(23, 22, 20, 0.12);
+  transition: transform 80ms ease;
+}
+
+.tile:active {
+  transform: translateY(1px);
+}
+
+.tile-absent {
+  background: var(--graphite);
+}
+
+.tile-present {
+  background: var(--ochre);
+}
+
+.tile-exact {
+  background: var(--sage);
+}
+
+.tile-empty {
+  margin: 0;
+  max-width: 260px;
+  font-family: var(--serif);
+  color: var(--ink-2);
+}
+
+.guess-form {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  align-items: center;
+}
+
+.guess-input {
+  width: 11ch;
+  padding: 6px 8px;
+  border: 1px solid var(--control-border);
+  border-radius: 3px;
+  background: var(--plate);
+  font-family: var(--mono);
+  font-size: 15px;
+  letter-spacing: 0.18em;
+  text-transform: uppercase;
+}
+
+.guess-input::placeholder {
+  color: var(--ink-2);
+  opacity: 0.78;
+}
+
+/* A cold-start cue: what the reader can do here, in the monograph's voice. */
+.apparatus-hint {
+  margin: 0;
+  max-width: 40ch;
+  font-family: var(--serif);
+  font-style: italic;
+  font-size: 14px;
+  line-height: 1.4;
+  color: var(--ink-2);
+}
+
+.sonar-hint {
+  margin-bottom: 12px;
+  padding-bottom: 10px;
+  border-bottom: 1px solid var(--rule);
+  font-style: normal;
+  color: var(--ink);
+}
+
+.post-chart {
+  margin-top: 16px;
+  padding-top: 10px;
+  border-top: 1px solid var(--rule);
+}
+
+.post-head,
+.post-row {
+  display: grid;
+  grid-template-columns: 74px minmax(0, 1fr) 78px 86px;
+  align-items: center;
+  gap: 12px;
+}
+
+.post-head {
+  font-size: 10px;
+  letter-spacing: 0.13em;
+  color: var(--ink-2);
+  margin-bottom: 4px;
+}
+
+.post-head-label {
+  grid-column: 1 / 3;
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+}
+
+/* A header wider than its column grows leftwards, over the bar track, never past the plate's edge. */
+.post-head-col {
+  justify-self: end;
+  white-space: nowrap;
+}
+
+.post-row {
+  width: 100%;
+  border: 0;
+  border-bottom: 1px solid transparent;
+  background: none;
+  padding: 4px 0;
+  text-align: left;
+}
+
+.post-row:hover:not(:disabled):not(.is-static) {
+  border-bottom-color: var(--rule);
+}
+
+.post-row.is-static {
+  cursor: default;
+}
+
+/* A custom model's outcome can be any JSON: its name takes the room it needs and wraps rather than overlap. */
+.post-row.is-custom .post-word {
+  overflow-wrap: anywhere;
+  letter-spacing: 0;
+  font-size: 13px;
+}
+
+.post-custom {
+  margin: 4px 0 6px;
+  font-family: var(--serif);
+  font-size: 14px;
+  color: var(--ink-2);
+}
+
+.chip:disabled,
+.tile:disabled,
+.guess-input:disabled {
+  cursor: not-allowed;
+  opacity: 0.55;
+}
+
+/* At the clue limit a posterior row is still the answer it shows: its bar keeps full cobalt, only the pointer goes. */
+.post-row:disabled {
+  cursor: default;
+  opacity: 1;
+}
+
+/* The clue limit's notice sits right under the form it explains, not down by the last tile row. */
+.apparatus-hint.is-limit {
+  align-self: start;
+  font-style: normal;
+  color: var(--red);
+}
+
+.post-word {
+  font-family: var(--mono);
+  font-size: 15px;
+  letter-spacing: 0.06em;
+}
+
+.post-track {
+  position: relative;
+  height: 15px;
+  border-left: 1px solid var(--rule-strong);
+}
+
+.post-bar {
+  position: absolute;
+  left: 0;
+  top: 1px;
+  bottom: 1px;
+  background: var(--blue);
+}
+
+.post-pct,
+.post-gain {
+  font-family: var(--mono);
+  font-variant-numeric: tabular-nums;
+  font-size: 13px;
+}
+
+.post-pct {
+  text-align: right;
+  color: var(--blue);
+}
+
+/* Flush right, so each column's header and its figures share one right rail. */
+.post-gain {
+  text-align: right;
+  color: var(--ink-2);
+}
+
+.post-empty,
+.post-more {
+  margin: 6px 0 0;
+  font-family: var(--serif);
+  color: var(--ink-2);
+}
+
+.next-guess {
+  margin-top: 12px;
+}
+
+.next-note {
+  margin: 12px 0 0;
+  font-family: var(--serif);
+  font-size: 14px;
+  color: var(--ink-2);
+}
+
+.next-label {
+  font-size: 10px;
+  letter-spacing: 0.13em;
+  color: var(--ink-2);
+}
+
+.next-list {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  margin-top: 6px;
+}
+
+.chip {
+  display: inline-flex;
+  align-items: baseline;
+  gap: 7px;
+  border: 1px solid var(--rule-strong);
+  border-radius: 2px;
+  background: var(--plate);
+  padding: 4px 9px;
+}
+
+.chip:hover:not(:disabled) {
+  border-color: var(--blue);
+}
+
+.chip-word {
+  font-family: var(--mono);
+  letter-spacing: 0.06em;
+}
+
+.chip-bits {
+  font-family: var(--mono);
+  font-variant-numeric: tabular-nums;
+  font-size: 12px;
+  color: var(--ink-2);
+}
+
+.chip-candidate .chip-word {
+  color: var(--blue);
+}
+
+/* --------------------------------------------------------------- 02 Sonar */
+
+.sonar-layout {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 190px;
+  gap: 18px;
+  align-items: start;
+}
+
+.sonar-svg {
+  display: block;
+  width: 100%;
+  max-width: 470px;
+  height: auto;
+}
+
+.sonar-water {
+  fill: var(--plate);
+}
+
+.cell {
+  fill: var(--blue);
+  stroke: none;
+  cursor: crosshair;
+}
+
+.cell:hover,
+.cell:focus-visible {
+  stroke: var(--red);
+  stroke-width: 1.5;
+  outline: none;
+}
+
+/* Every ping used: the cells read the posterior but take no clicks, so they neither invite one nor answer it. */
+.cell.is-at-limit {
+  cursor: default;
+}
+
+.cell.is-at-limit:hover {
+  stroke: none;
+}
+
+/* Everything drawn over the cells lets a click through to the cell beneath: a ping's dot never swallows one. */
+.sonar-svg .pings,
+.sonar-svg .particles,
+.sonar-svg .ping-note,
+.sonar-svg .sub,
+.sonar-svg .grid-lines,
+.sonar-svg .ruler,
+.sonar-svg .axis-labels {
+  pointer-events: none;
+}
+
+.grid-lines {
+  stroke: var(--rule);
+  stroke-width: 1;
+  fill: none;
+}
+
+.ruler {
+  stroke: var(--rule-strong);
+  stroke-width: 1;
+  fill: none;
+}
+
+.axis-labels text {
+  font-family: var(--serif);
+  font-size: 14px;
+  fill: var(--ink-2);
+}
+
+.ping-ring {
+  fill: none;
+  stroke: var(--red);
+  stroke-width: 1.6;
+}
+
+.ping-ring-inner,
+.ping-ring-outer {
+  stroke-width: 0.9;
+  stroke-opacity: 0.55;
+}
+
+.ping-past .ping-ring {
+  stroke-dasharray: 3 3;
+  stroke-opacity: 0.5;
+}
+
+.ping-dot {
+  fill: var(--red);
+  stroke: var(--plate);
+  stroke-width: 1.5;
+}
+
+.particle {
+  fill: var(--plate);
+  stroke: var(--blue);
+  stroke-width: 1.2;
+}
+
+.ping-note line {
+  stroke: var(--ink);
+  stroke-width: 0.8;
+}
+
+.ping-note-badge {
+  fill: var(--plate);
+  fill-opacity: 0.94;
+  stroke: var(--control-border);
+  stroke-width: 1;
+}
+
+.ping-note text {
+  font-family: var(--mono);
+  font-size: 12.5px;
+  fill: var(--ink);
+  paint-order: stroke;
+  stroke: var(--plate);
+  stroke-width: 3px;
+}
+
+.sub-halo {
+  fill: none;
+  stroke: var(--ochre);
+  stroke-width: 2;
+}
+
+.sub-dot {
+  fill: var(--ochre);
+  stroke: var(--plate);
+  stroke-width: 1.5;
+}
+
+.sonar-facts {
+  display: grid;
+  grid-template-columns: 1fr;
+  margin: 0;
+}
+
+.sonar-facts dt,
+.sampler-facts dt,
+.peek-proof dt {
+  font-size: 10px;
+  letter-spacing: 0.13em;
+  color: var(--ink-2);
+}
+
+.sonar-facts dd {
+  margin: 1px 0 10px;
+  font-family: var(--mono);
+  font-variant-numeric: tabular-nums;
+  font-size: 15px;
+}
+
+/* ------------------------------------------------------- 03 Bayes & Monty */
+
+.bayes-controls {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+
+.control-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 12px 22px;
+  align-items: end;
+}
+
+.control-note {
+  margin: 0;
+  font-family: var(--serif);
+  color: var(--ink-2);
+}
+
+.bars {
+  margin-top: 18px;
+  padding-top: 10px;
+  border-top: 1px solid var(--rule);
+}
+
+.bars-head,
+.bar-row {
+  display: grid;
+  grid-template-columns: 92px minmax(0, 1fr) 150px;
+  gap: 14px;
+  align-items: center;
+}
+
+.bars-head {
+  white-space: nowrap;
+  font-size: 10px;
+  letter-spacing: 0.13em;
+  color: var(--ink-2);
+  margin-bottom: 6px;
+}
+
+.bar-row {
+  padding: 7px 0;
+}
+
+.bar-label {
+  font-family: var(--serif);
+  font-size: 16px;
+}
+
+.bar-track {
+  position: relative;
+  height: 22px;
+  border-left: 1px solid var(--rule-strong);
+}
+
+.bar-prior {
+  position: absolute;
+  left: 0;
+  top: 0;
+  bottom: 0;
+  border: 1px dashed var(--ink-2);
+  border-left: 0;
+  background: transparent;
+}
+
+.bar-post {
+  position: absolute;
+  left: 0;
+  top: 5px;
+  bottom: 5px;
+  background: var(--blue);
+}
+
+.bars-num {
+  font-family: var(--mono);
+  font-variant-numeric: tabular-nums;
+  font-size: 13px;
+  text-align: right;
+}
+
+.bars-num strong {
+  color: var(--blue);
+  font-weight: 600;
+}
+
+.check-line {
+  margin: 12px 0 0;
+  font-family: var(--serif);
+  font-size: 15px;
+}
+
+.bayes-disclaimer {
+  margin: 10px 0 0;
+  padding-top: 8px;
+  border-top: 1px solid var(--rule);
+  color: var(--ink-2);
+  font-size: 12px;
+  line-height: 1.45;
+}
+
+.check-ok {
+  color: var(--sage);
+}
+
+/* A figure waiting on its first run: calm, in the margin's voice, never a posterior of zeros. */
+.is-pending {
+  color: var(--ink-2);
+  font-style: italic;
+}
+
+/* ------------------------------------------------------------ 04 TrueSkill */
+
+.ledger {
+  display: flex;
+  flex-direction: column;
+  border-top: 1px solid var(--rule);
+}
+
+.ledger-row {
+  display: grid;
+  grid-template-columns: 28px minmax(0, 1fr) auto auto;
+  gap: 10px;
+  align-items: center;
+  padding: 6px 0;
+  border-bottom: 1px solid var(--rule);
+}
+
+.ledger-num {
+  font-family: var(--mono);
+  color: var(--ink-2);
+  font-size: 12px;
+}
+
+.ledger-text {
+  font-family: var(--serif);
+  font-size: 16px;
+}
+
+.ledger-text strong {
+  font-weight: 600;
+}
+
+.btn-margin {
+  min-width: 128px;
+  justify-content: space-between;
+}
+
+.margin-cue {
+  font-size: 9.5px;
+  letter-spacing: 0.14em;
+  text-transform: uppercase;
+  color: var(--ink-2);
+}
+
+.margin-toggle {
+  color: var(--ink-2);
+}
+
+.btn-decisive {
+  border-color: var(--blue);
+  color: var(--blue);
+  background: var(--blue-wash);
+  box-shadow: inset 0 1px 2px rgba(23, 22, 20, 0.12);
+}
+
+.ledger-actions {
+  display: flex;
+  gap: 8px;
+  padding-top: 8px;
+}
+
+.skills {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 16px 28px;
+  margin: 16px 0 0;
+  padding: 0;
+  list-style: none;
+}
+
+.skills-ranked > li {
+  min-width: 0;
+}
+
+.skill {
+  margin: 0;
+  min-width: 0;
+}
+
+.skill-svg {
+  display: block;
+  width: 100%;
+  height: auto;
+}
+
+.skill-axis,
+.skill-ticks {
+  stroke: var(--rule-strong);
+  fill: none;
+}
+
+.skill-tick {
+  font-family: var(--mono);
+  font-size: 9.5px;
+  fill: var(--ink-2);
+}
+
+.skill-area {
+  fill: var(--blue-wash);
+  stroke: none;
+}
+
+.skill-prior {
+  fill: none;
+  stroke: var(--ink-2);
+  stroke-width: 1;
+  stroke-dasharray: 3 3;
+}
+
+.skill-post {
+  fill: none;
+  stroke: var(--blue);
+  stroke-width: 2;
+}
+
+.skill-mean {
+  stroke: var(--blue);
+  stroke-width: 0.8;
+  stroke-dasharray: 1 2;
+}
+
+/* The rank, the player's name and their mean and spread, on one line under the curve. */
+.skill-cap {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 2px 8px;
+  margin-top: 2px;
+}
+
+.skill-name {
+  font-family: var(--serif);
+  font-size: 15px;
+}
+
+.skill-mu {
+  font-family: var(--mono);
+  font-variant-numeric: tabular-nums;
+  font-size: 12px;
+  color: var(--blue);
+}
+
+.ranking {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px 18px;
+  margin: 12px 0 0;
+  padding: 0;
+  list-style: none;
+}
+
+.ranking li {
+  display: flex;
+  gap: 6px;
+  align-items: baseline;
+}
+
+.rank-num {
+  font-family: var(--mono);
+  font-size: 12px;
+  color: var(--ink-2);
+}
+
+.rank-mu {
+  font-family: var(--mono);
+  font-variant-numeric: tabular-nums;
+  font-size: 12.5px;
+}
+
+.legend {
+  margin: 10px 0 0;
+  font-family: var(--serif);
+  font-size: 13.5px;
+  color: var(--ink-2);
+}
+
+.legend-post,
+.legend-prior {
+  display: inline-block;
+  margin-right: 12px;
+  font-family: var(--sans);
+  font-size: 11px;
+  letter-spacing: 0.08em;
+}
+
+.legend-post::before,
+.legend-prior::before {
+  content: "";
+  display: inline-block;
+  width: 18px;
+  margin-right: 6px;
+  vertical-align: middle;
+  border-top: 2px solid var(--blue);
+}
+
+.legend-prior::before {
+  border-top: 1px dashed var(--ink-2);
+}
+
+/* Bayes' posterior is a bar, not a curve: its key is a filled block. */
+.legend-post.legend-bar::before {
+  width: 12px;
+  height: 8px;
+  border-top: 0;
+  background: var(--blue);
+}
+
+/* ---------------------------------------------------- the survival tree */
+
+.tree-svg,
+.resample-svg,
+.trace-svg {
+  display: block;
+  width: 100%;
+  height: auto;
+  overflow: visible;
+}
+
+.tree-row-rule {
+  stroke: var(--rule);
+  stroke-dasharray: 1 3;
+}
+
+/*
+ * A row's name: an eyebrow on its rule, in the lane left of the tree. One size at every width (SurvivalTree.ts's
+ * LABEL_FONT.row): the longest bundled name, 23 characters, ends at x = 151, well short of the first node's label.
+ */
+.tree-row-label {
+  font-family: var(--mono);
+  font-size: 10.5px;
+  white-space: pre;
+  fill: var(--ink-2);
+  paint-order: stroke;
+  stroke: var(--paper);
+  stroke-width: 4px;
+  stroke-linejoin: round;
+}
+
+.tree-edge {
+  fill: none;
+}
+
+.tree-edge-live {
+  stroke: var(--blue);
+}
+
+.tree-edge-dead {
+  stroke: var(--rule-strong);
+}
+
+.tree-edge-pruned {
+  stroke: var(--red);
+}
+
+.arrow-live {
+  fill: var(--blue);
+}
+
+.arrow-pruned {
+  fill: var(--red);
+}
+
+.tree-scroll {
+  min-width: 0;
+}
+
+.tree-badge {
+  font-family: var(--mono);
+  font-size: 10.5px;
+  fill: var(--ink-2);
+  paint-order: stroke;
+  stroke: var(--paper);
+  stroke-width: 3px;
+  stroke-linejoin: round;
+}
+
+.tree-stub {
+  fill: none;
+  stroke: var(--ink-2);
+  stroke-width: 1.2;
+  stroke-dasharray: 1.5 3;
+  stroke-linecap: round;
+}
+
+.tree-more {
+  font-size: 10.5px;
+  fill: var(--ink-2);
+}
+
+.tree-node {
+  cursor: pointer;
+  outline: none;
+}
+
+.tree-hit {
+  fill: transparent;
+}
+
+.tree-node:hover .tree-hit,
+.tree-node:focus-visible .tree-hit,
+.tree-node.is-inspected .tree-hit {
+  fill: var(--blue-wash);
+  stroke: var(--blue);
+  stroke-width: 1;
+}
+
+.tree-node-pruned.is-inspected .tree-hit,
+.tree-node-pruned:hover .tree-hit {
+  fill: rgba(184, 50, 23, 0.08);
+  stroke: var(--red);
+}
+
+.tree-dot {
+  fill: var(--blue);
+}
+
+.tree-node-root .tree-dot {
+  fill: var(--ink);
+}
+
+/* A choice every path through which was ruled out: hollow, ringed in vermilion. */
+.tree-dot.tree-dot-dead {
+  fill: var(--paper);
+  stroke: var(--red);
+  stroke-width: 1.8;
+}
+
+/*
+ * Opaque paper behind a label on its incoming edge's side: the edge breaks above and below the text. Drawn once per
+ * screen tier (SurvivalTree.ts's PILL_FONT); the one sized for this width shows.
+ */
+.tree-pill {
+  fill: var(--paper);
+  stroke: none;
+  pointer-events: none;
+}
+
+.tree-pill.pill-mid,
+.tree-pill.pill-narrow {
+  display: none;
+}
+
+/* A paper halo keeps a label legible where a thick edge runs under it. */
+.tree-label,
+.tree-leaf,
+.tree-abort,
+.tree-abort-why {
+  paint-order: stroke;
+  stroke: var(--paper);
+  stroke-width: 3px;
+  stroke-linejoin: round;
+}
+
+.tree-label {
+  font-family: var(--mono);
+  font-size: 11px;
+  fill: var(--ink);
+}
+
+/* A crowded row's label and badge, beside the dot and off its stem: a wider halo keeps them clear of the row's rule. */
+.tree-label.is-stacked,
+.tree-badge.is-stacked {
+  stroke-width: 4.5px;
+}
+
+.tree-leaf {
+  font-family: var(--mono);
+  font-size: 12.5px;
+  fill: var(--ink);
+}
+
+.tree-abort {
+  font-family: var(--mono);
+  font-size: 11.5px;
+  fill: var(--red);
+}
+
+.tree-abort-why {
+  font-family: var(--mono);
+  font-size: 10px;
+  fill: var(--ink-2);
+}
+
+/* ------------------------------------------------- SMC and convergence */
+
+.plate-key {
+  margin: -2px 0 6px;
+  font-family: var(--mono);
+  font-size: 11px;
+  color: var(--ink-2);
+}
+
+.key-keep::before,
+.key-clone::before {
+  content: "";
+  display: inline-block;
+  width: 16px;
+  margin-right: 5px;
+  vertical-align: middle;
+  border-top: 1px solid rgba(30, 69, 168, 0.45);
+}
+
+.key-clone::before {
+  border-top: 2px solid rgba(30, 69, 168, 0.9);
+}
+
+.key-abort {
+  color: var(--red);
+}
+
+.plate-alert {
+  margin: 10px 0 0;
+  padding: 7px 10px;
+  border-left: 3px solid var(--red);
+  background: rgba(184, 50, 23, 0.07);
+  font-family: var(--serif);
+  font-size: 14px;
+}
+
+.trace-leader {
+  fill: none;
+  stroke-width: 0.8;
+  stroke-opacity: 0.7;
+}
+
+.ck-rule {
+  stroke: var(--rule-strong);
+}
+
+.ck-label {
+  font-family: var(--serif);
+  font-size: 14px;
+  fill: var(--ink);
+}
+
+.ck-sub {
+  font-family: var(--mono);
+  font-size: 9.5px;
+  fill: var(--ink-2);
+}
+
+.lineage {
+  fill: none;
+  stroke: var(--blue);
+}
+
+.lineage-keep {
+  stroke-opacity: 0.35;
+  stroke-width: 0.9;
+}
+
+.lineage-clone {
+  stroke-opacity: 0.85;
+  stroke-width: 1.2;
+}
+
+.lineage-abort {
+  stroke: var(--red);
+  stroke-width: 1.3;
+}
+
+/* Past 64 particles the ribbons thin out, so the lineages read as a fabric rather than a solid block. */
+.resample-svg.is-dense .lineage-keep {
+  stroke-width: 0.45;
+  stroke-opacity: 0.3;
+}
+
+.resample-svg.is-dense .lineage-clone {
+  stroke-width: 0.6;
+  stroke-opacity: 0.7;
+}
+
+.resample-svg.is-dense .lineage-abort {
+  stroke-width: 0.7;
+}
+
+.ess-track {
+  fill: none;
+  stroke: var(--rule-strong);
+}
+
+.ess-bar {
+  fill: var(--blue);
+}
+
+.ess-text,
+.ess-caption {
+  font-family: var(--mono);
+  font-size: 10px;
+  fill: var(--ink-2);
+}
+
+.trace-rule {
+  stroke: var(--rule);
+}
+
+.trace-axis {
+  font-family: var(--mono);
+  font-size: 10px;
+  fill: var(--ink-2);
+}
+
+.trace-line {
+  fill: none;
+  stroke-width: 1.6;
+}
+
+.trace-label {
+  font-family: var(--mono);
+  font-size: 11px;
+}
+
+.trace-a {
+  stroke: var(--blue);
+  fill: var(--blue);
+}
+
+.trace-b {
+  stroke: var(--red);
+  fill: var(--red);
+}
+
+.trace-c {
+  stroke: var(--sage);
+  fill: var(--sage);
+}
+
+.trace-d {
+  stroke: var(--ochre);
+  fill: var(--ochre);
+}
+
+path.trace-line {
+  fill: none;
+}
+
+.sampler-facts,
+.peek-proof {
+  display: grid;
+  grid-template-columns: repeat(4, auto);
+  justify-content: start;
+  gap: 2px 18px;
+  margin: 10px 0 0;
+}
+
+.sampler-facts dd,
+.peek-proof dd {
+  grid-row: 2;
+  margin: 0;
+  font-family: var(--mono);
+  font-variant-numeric: tabular-nums;
+  font-size: 15px;
+}
+
+/* -------------------------------------------------------- the live model */
+
+.editor-head {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 8px;
+  margin-bottom: 8px;
+}
+
+.editor-file {
+  font-family: var(--mono);
+  font-size: 12px;
+  color: var(--ink-2);
+}
+
+.badge {
+  font-size: 10px;
+  font-weight: 500;
+  letter-spacing: 0.12em;
+  padding: 2px 7px;
+  border: 1px solid var(--rule-strong);
+  border-radius: 2px;
+  white-space: nowrap;
+}
+
+.badge-dirty {
+  border-color: var(--red);
+  color: var(--red);
+}
+
+.badge-clean {
+  color: var(--ink-2);
+}
+
+.badge-active {
+  border-color: var(--blue);
+  color: var(--blue);
+}
+
+.badge-running {
+  border-color: var(--control-border);
+  color: var(--ink-2);
+}
+
+.badge-failed {
+  background: rgba(184, 50, 23, 0.08);
+  font-weight: 600;
+}
+
+.editor-error {
+  display: flex;
+  gap: 10px;
+  margin-bottom: 8px;
+  padding: 7px 10px;
+  border-left: 3px solid var(--red);
+  background: rgba(184, 50, 23, 0.07);
+  font-family: var(--mono);
+  font-size: 12px;
+  color: var(--ink);
+  overflow-wrap: anywhere;
+}
+
+.editor-error-line {
+  color: var(--red);
+  font-weight: 600;
+  white-space: nowrap;
+}
+
+/* The gutter and the layers take their content's height, so the field covers every line as the box scrolls. */
+/*
+ * At most 20 whole lines tall: 20 lines of 13px at 1.6 (20.8px each), the 10px padding above the first, and the 1px
+ * border either side. The padding below the last line only scrolls into view at the end, so it isn't counted: counted,
+ * it showed the top 10px of line 21 under the fold of the box.
+ */
+/* A short draft (a three-line failed edit) keeps the box its height rather than collapsing it. */
+.editor-scroll {
+  display: flex;
+  align-items: flex-start;
+  min-height: 240px;
+  max-height: calc(27 * 1.6 * 13px + 10px + 2px);
+  overflow: auto;
+  border: 1px solid var(--rule);
+  background: var(--code);
+  scrollbar-width: thin;
+  scrollbar-color: var(--control-border) transparent;
+}
+
+/* The line numbers stay put while a long line scrolls sideways. */
+.editor-gutter {
+  position: sticky;
+  left: 0;
+  z-index: 1;
+  background: var(--code);
+  flex: none;
+  padding: 10px 8px 10px 10px;
+  border-right: 1px solid var(--rule);
+  font-family: var(--mono);
+  font-variant-numeric: tabular-nums;
+  font-size: 13px;
+  line-height: 1.6;
+  text-align: right;
+  color: var(--ink-2);
+  user-select: none;
+  -webkit-user-select: none;
+}
+
+.editor-num.is-error {
+  color: var(--plate);
+  background: var(--red);
+  margin: 0 -8px 0 -10px;
+  padding: 0 8px 0 10px;
+}
+
+/* The highlighted copy and the field over it share every metric, so the caret and selection sit on the glyphs. */
+.editor-layers {
+  position: relative;
+  flex: 1 0 auto;
+  min-width: max-content;
+}
+
+.editor-highlight,
+.editor-input {
+  display: block;
+  margin: 0;
+  padding: 10px 14px;
+  border: 0;
+  font-family: var(--mono);
+  font-size: 13px;
+  font-weight: 400;
+  line-height: 1.6;
+  letter-spacing: 0;
+  word-spacing: 0;
+  white-space: pre;
+  tab-size: 2;
+  -moz-tab-size: 2;
+  font-variant-ligatures: none;
+  text-rendering: optimizeSpeed;
+}
+
+.editor-highlight {
+  color: var(--tk-ink);
+  pointer-events: none;
+}
+
+.editor-line {
+  display: block;
+  min-height: 1.6em;
+}
+
+.editor-line.is-error {
+  background: rgba(184, 50, 23, 0.1);
+  box-shadow: inset 2px 0 0 var(--red);
+}
+
+.editor-input {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  overflow: hidden;
+  resize: none;
+  background: transparent;
+  color: transparent;
+  -webkit-text-fill-color: transparent;
+  caret-color: var(--ink);
+  outline: none;
+}
+
+.editor-input::selection {
+  background: rgba(30, 69, 168, 0.2);
+  color: transparent;
+  -webkit-text-fill-color: transparent;
+}
+
+.editor-scroll:focus-within {
+  border-color: var(--blue);
+}
+
+.editor-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+  margin-top: 10px;
+}
+
+.editor-keys {
+  margin-left: auto;
+  font-family: var(--mono);
+  font-size: 11px;
+  color: var(--ink-2);
+}
+
+.editor-note {
+  margin: 8px 0 0;
+  font-family: var(--serif);
+  font-size: 14px;
+  color: var(--ink-2);
+}
+
+/* -------------------------------------------------------- handler peek */
+
+.peek-kicker {
+  margin: 0 0 8px;
+  font-size: 10px;
+  letter-spacing: 0.15em;
+  color: var(--ink-2);
+}
+
+.peek-title {
+  margin: 0 0 10px;
+  font-family: var(--serif);
+  font-size: 20px;
+  font-weight: 400;
+  letter-spacing: 0;
+  color: var(--ink);
+}
+
+.peek .how-list {
+  font-size: 14.5px;
+}
+
+.peek .dialog-section {
+  margin-top: 18px;
+}
+
+.peek #inspect-engine {
+  margin-top: 16px;
+}
+
+.code {
+  margin: 0;
+  min-width: 0;
+}
+
+.code-title {
+  display: flex;
+  justify-content: space-between;
+  gap: 8px;
+  font-family: var(--serif);
+  font-size: 14px;
+  margin-bottom: 4px;
+}
+
+.code-where {
+  font-family: var(--mono);
+  font-size: 11px;
+  color: var(--ink-2);
+}
+
+.code-pre {
+  margin: 0;
+  padding: 8px 0;
+  max-height: 300px;
+  overflow: auto;
+  scrollbar-width: thin;
+  scrollbar-color: var(--control-border) transparent;
+  border: 1px solid var(--rule);
+  background: var(--code);
+  font-family: var(--mono);
+  font-size: 11.5px;
+  line-height: 1.55;
+  letter-spacing: 0;
+  tab-size: 2;
+  font-variant-ligatures: none;
+  color: var(--tk-ink);
+}
+
+/* Syntax colours for archival paper: ink for plain code, ultramarine keywords, vermilion p.* calls (where the model
+   branches or weighs evidence), sage strings, ochre numbers, slate-teal types, graphite italic comments. */
+.tk-keyword {
+  color: var(--tk-keyword);
+  font-weight: 500;
+}
+
+.tk-prob {
+  color: var(--tk-prob);
+  font-weight: 600;
+}
+
+.tk-string {
+  color: var(--tk-string);
+}
+
+.tk-number {
+  color: var(--tk-number);
+}
+
+.tk-comment {
+  color: var(--tk-comment);
+  font-style: italic;
+}
+
+.tk-type {
+  color: var(--tk-type);
+}
+
+.code-line {
+  display: grid;
+  grid-template-columns: 3.6em minmax(0, 1fr);
+  column-gap: 12px;
+  padding-right: 10px;
+}
+
+.code-num {
+  display: block;
+  padding-right: 8px;
+  border-right: 1px solid var(--rule);
+  text-align: right;
+  font-variant-numeric: tabular-nums;
+  font-weight: 400;
+  font-style: normal;
+  color: var(--ink-2);
+  user-select: none;
+  -webkit-user-select: none;
+}
+
+.code-text {
+  display: block;
+  min-width: 0;
+  white-space: pre;
+}
+
+.peek-notes {
+  margin-top: 4px;
+}
+
+.dialog-host {
+  margin-top: 12px;
+}
+
+.dialog-backdrop {
+  position: fixed;
+  inset: 0;
+  background: rgba(23, 22, 20, 0.36);
+}
+
+/* The dialog keeps a 24px scrim margin on every side: its head stays, its body scrolls, no line is sliced. */
+.dialog-viewport {
+  position: fixed;
+  inset: 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 24px;
+  overflow: hidden;
+}
+
+.dialog-popup {
+  display: flex;
+  flex-direction: column;
+  width: min(900px, 100%);
+  max-height: calc(100vh - 48px);
+  max-height: calc(100dvh - 48px);
+  overflow: hidden;
+  padding: 0;
+  border: 1px solid var(--rule-strong);
+  background: var(--plate);
+  box-shadow: 0 18px 50px rgba(23, 22, 20, 0.28);
+}
+
+.dialog-head {
+  flex: none;
+  display: flex;
+  justify-content: space-between;
+  align-items: baseline;
+  gap: 12px;
+  padding: 18px 24px 12px;
+  border-bottom: 1px solid var(--rule);
+}
+
+.dialog-body {
+  flex: 1 1 auto;
+  min-height: 0;
+  overflow-y: auto;
+  padding: 14px 24px 22px;
+  scrollbar-width: thin;
+  scrollbar-color: var(--control-border) transparent;
+}
+
+.dialog-title {
+  margin: 0;
+  font-family: var(--serif);
+  font-weight: 400;
+  font-size: 24px;
+}
+
+.dialog-desc {
+  margin-top: 0;
+  font-family: var(--serif);
+  font-size: 15px;
+  color: var(--ink-2);
+}
+
+.dialog-kicker {
+  margin: 0 0 4px;
+  font-size: 10px;
+  font-weight: 500;
+  letter-spacing: 0.15em;
+  color: var(--ink-2);
+}
+
+.dialog-section {
+  margin: 22px 0 8px;
+  padding-top: 10px;
+  border-top: 1px solid var(--rule);
+  font-size: 10.5px;
+  font-weight: 500;
+  letter-spacing: 0.15em;
+  color: var(--ink);
+}
+
+.how-list {
+  margin: 0;
+  padding: 0 0 0 18px;
+  max-width: 76ch;
+  font-family: var(--serif);
+  font-size: 15px;
+  line-height: 1.5;
+}
+
+.how-list li + li {
+  margin-top: 6px;
+}
+
+.how-list strong {
+  font-weight: 600;
+}
+
+.how-list code {
+  font-family: var(--mono);
+  font-size: 0.88em;
+  color: var(--tk-prob);
+}
+
+.dialog-code .code-pre {
+  font-size: 12.5px;
+  line-height: 1.6;
+}
+
+.dialog-code {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 16px;
+}
+
+.dialog-code .code-pre {
+  max-height: none;
+}
+
+/* ------------------------------------------------------------ not found */
+
+.not-found {
+  max-width: 640px;
+  margin: 12vh auto;
+  padding: 0 24px;
+  font-family: var(--serif);
+}
+
+.not-found h1 {
+  font-weight: 400;
+  font-size: 40px;
+  margin: 0 0 8px;
+}
+
+.not-found a {
+  color: var(--blue);
+}
+
+.not-found .demos-link {
+  font-family: var(--sans);
+  margin-bottom: 28px;
+}
+
+/* --------------------------------------------------------------- narrow */
+
+/* Between the wide desktop and the wrapped masthead: one row still, with room between the brand and the tabs. */
+/*
+ * Below 1340px the four demo tabs need the subtitle's room, and the premise takes its short sentence, so it stays one
+ * line and the whole Wordle model still clears a 1280×800 fold.
+ */
+@media (max-width: 1340px) {
+  .subtitle {
+    display: none;
+  }
+
+  .premise .only-wide {
+    display: none;
+  }
+
+  .premise .only-narrow {
+    display: inline;
+  }
+
+  .model-panel {
+    margin-top: 12px;
+    padding-top: 10px;
+  }
+}
+
+/*
+ * A laptop (about 1280 by 800): the plates start a little higher and the model's listing sets a little tighter, so
+ * the whole of Wordle's model() sits above the fold under the tree.
+ */
+@media (min-width: 901px) and (max-width: 1340px) {
+  .masthead {
+    padding-top: 10px;
+  }
+
+  .premise {
+    padding: 7px 0;
+  }
+
+  .telemetry {
+    padding: 8px 0 7px;
+  }
+
+  .plate-primary {
+    padding-top: 14px;
+  }
+
+  .plate-companion {
+    padding-top: 6px;
+  }
+
+  .plate-tabbar {
+    margin-bottom: 10px;
+  }
+
+  .plate-companion .fig-caption {
+    margin-bottom: 8px;
+  }
+
+  .plate-companion .marginalia-block {
+    margin-top: 4px;
+    padding-top: 8px;
+  }
+
+  .model-head {
+    margin-bottom: 6px;
+  }
+
+  .code-pre.model-code {
+    padding: 6px 0;
+    font-size: 12.5px;
+    line-height: 1.45;
+  }
+
+  .model-panel {
+    margin-top: 8px;
+    padding-top: 8px;
+  }
+}
+
+@media (min-width: 1241px) and (max-width: 1380px) {
+  .masthead {
+    gap: 18px;
+  }
+
+  .brand {
+    gap: 11px;
+  }
+
+  .wordmark {
+    font-size: 34px;
+  }
+
+  .subtitle {
+    font-size: 9.5px;
+    letter-spacing: 0.13em;
+  }
+
+  .demo-tabs {
+    gap: 16px;
+  }
+
+  .demo-tabs > button {
+    font-size: 15.5px;
+  }
+
+  .braun > button {
+    min-width: 0;
+    padding: 6px 10px;
+  }
+}
+
+/*
+ * Below 1380px the companion plate narrows: it takes a little more of the row, so a 60-column model line still reads
+ * whole at 13px, with no sideways scroll.
+ */
+@media (min-width: 901px) and (max-width: 1380px) {
+  .plates {
+    grid-template-columns: minmax(0, 1.25fr) minmax(0, 1fr);
+  }
+
+  .plate-primary {
+    padding-right: 24px;
+  }
+
+  .plate-companion {
+    padding-left: 22px;
+  }
+}
+
+@media (max-width: 1240px) {
+  .masthead {
+    grid-template-columns: auto auto;
+  }
+
+  .demo-nav {
+    grid-column: 1 / -1;
+    grid-row: 2;
+  }
+
+  .demo-tabs {
+    justify-content: flex-start;
+  }
+
+  .masthead-controls {
+    grid-column: 2;
+    grid-row: 1;
+    justify-self: end;
+  }
+
+  .premise {
+    flex-wrap: wrap;
+    row-gap: 2px;
+  }
+}
+
+@media (max-width: 900px) {
+  .lab {
+    padding: 0 14px 22px;
+  }
+
+  /* One compact row (back, wordmark, How it works), then the solver, then all four demos in one row. */
+  .masthead {
+    grid-template-columns: minmax(0, 1fr);
+    gap: 8px;
+    padding-top: 8px;
+  }
+
+  .brand {
+    gap: 10px;
+    padding-bottom: 0;
+  }
+
+  .demos-link {
+    height: 24px;
+    padding-right: 10px;
+  }
+
+  .demos-long,
+  .subtitle {
+    display: none;
+  }
+
+  .demos-short,
+  .only-narrow {
+    display: inline;
+  }
+
+  .only-wide {
+    display: none;
+  }
+
+  .wordmark {
+    font-size: 27px;
+  }
+
+  .how-btn.how-top {
+    display: inline-flex;
+    margin-left: auto;
+    padding: 4px 11px;
+  }
+
+  .masthead-controls {
+    grid-column: 1;
+    grid-row: 2;
+    justify-self: stretch;
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    min-width: 0;
+  }
+
+  .engine-switch {
+    flex: 1;
+    min-width: 0;
+    align-self: auto;
+    gap: 6px;
+  }
+
+  .braun {
+    flex: 1;
+  }
+
+  .braun > button {
+    flex: 1;
+    min-width: 0;
+    padding: 7px 4px;
+  }
+
+  .demo-nav {
+    grid-row: 3;
+  }
+
+  .demo-tabs {
+    display: flex;
+    justify-content: space-between;
+    gap: 4px;
+  }
+
+  .demo-tabs > button {
+    flex: 1;
+    padding: 7px 0 7px;
+    border-bottom: 2px solid transparent;
+    font-size: 15px;
+  }
+
+  .demo-tabs > button[data-active] {
+    border-bottom-color: var(--blue);
+  }
+
+  .tab-num,
+  .tab-long {
+    display: none;
+  }
+
+  .tab-short {
+    display: inline;
+  }
+
+  .demo-tab-indicator {
+    display: none;
+  }
+
+  /* The premise as one short paragraph: the claim, then one line on what it means. */
+  .premise {
+    display: block;
+    padding: 8px 0 7px;
+    line-height: 1.35;
+  }
+
+  .premise-lead,
+  .premise-text {
+    display: inline;
+  }
+
+  .premise-lead {
+    font-size: 15.5px;
+    white-space: normal;
+  }
+
+  .premise-text {
+    margin-left: 4px;
+    font-size: 13.5px;
+  }
+
+  /* The telemetry as one compact summary: label and value inline, wrapping as a sentence does. */
+  .telemetry {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 3px 16px;
+    padding: 7px 0 6px;
+  }
+
+  .readout {
+    gap: 6px;
+  }
+
+  .readout-label {
+    font-size: 9px;
+    letter-spacing: 0.11em;
+  }
+
+  .readout-value {
+    font-size: 13.5px;
+  }
+
+  .telemetry-end {
+    flex-basis: 100%;
+  }
+
+  .telemetry[data-status="ready"] .telemetry-end {
+    display: none;
+  }
+
+  .apparatus-hint {
+    max-width: none;
+    font-size: 13.5px;
+  }
+
+  .wordle-apparatus {
+    grid-template-columns: minmax(0, 1fr);
+    gap: 12px;
+  }
+
+  .wordle-controls {
+    gap: 8px;
+  }
+
+  .wordle-secret-bar {
+    flex-wrap: nowrap;
+    gap: 6px;
+    padding-bottom: 7px;
+  }
+
+  .secret-select,
+  .secret-masked {
+    flex: 1 1 auto;
+    min-width: 0;
+  }
+
+  /* Square letterpress tiles, flush left with the guess form below them. */
+  .tile-grid {
+    gap: 8px;
+  }
+
+  .tile-row {
+    gap: 8px;
+  }
+
+  .tile {
+    width: 50px;
+    height: 50px;
+    font-size: 25px;
+  }
+
+  .guess-form {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) auto auto auto;
+  }
+
+  .guess-input {
+    width: 100%;
+  }
+
+  /* The whole tree fits the column: its row names sit above their rules, so there is no gutter to scroll past. */
+  .tree-scroll {
+    overflow-x: auto;
+    scrollbar-width: thin;
+    scrollbar-color: var(--control-border) transparent;
+  }
+
+  .tree-abort-why,
+  .tree-badge,
+  .tree-more {
+    font-size: 11px;
+  }
+
+  .tree-pill.pill-wide {
+    display: none;
+  }
+
+  .tree-pill.pill-mid {
+    display: inline;
+  }
+
+  .tree-label,
+  .tree-abort {
+    font-size: 12px;
+  }
+
+  .tree-leaf {
+    font-size: 13px;
+  }
+
+  .plates {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .plate-primary {
+    padding: 14px 0 16px;
+    border-right: 0;
+    border-bottom: 1px solid var(--rule);
+  }
+
+  .plate-companion {
+    padding: 12px 0 18px;
+  }
+
+  .fig-caption {
+    margin-bottom: 10px;
+    font-size: 13.5px;
+    letter-spacing: 0.01em;
+  }
+
+  .post-chart {
+    margin-top: 12px;
+    padding-top: 8px;
+  }
+
+  .post-head,
+  .post-row {
+    grid-template-columns: 62px minmax(0, 1fr) 56px;
+  }
+
+  .post-row {
+    padding: 2px 0;
+  }
+
+  .post-word {
+    font-size: 14px;
+  }
+
+  .post-gain,
+  .post-head-col.muted {
+    display: none;
+  }
+
+  .next-guess {
+    margin-top: 10px;
+  }
+
+  .next-label {
+    font-size: 9.5px;
+    letter-spacing: 0.05em;
+  }
+
+  .sonar-layout {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .control-grid {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .bars-head,
+  .bar-row {
+    grid-template-columns: 64px minmax(0, 1fr) auto;
+    gap: 8px;
+  }
+
+  .bars-head {
+    white-space: normal;
+    font-size: 9px;
+    letter-spacing: 0.06em;
+  }
+
+  .bars-head .bars-num {
+    font-size: 9px;
+    white-space: nowrap;
+  }
+
+  .skills {
+    gap: 14px 16px;
+  }
+
+  .sampler-facts,
+  .peek-proof {
+    grid-template-columns: repeat(2, auto);
+  }
+
+  .sampler-facts dd,
+  .peek-proof dd {
+    grid-row: auto;
+  }
+
+  .plate-tabs {
+    gap: 14px;
+  }
+
+  .plate-tabs > button {
+    font-size: 15px;
+  }
+
+  .model-edit {
+    margin-left: 0;
+  }
+
+  /* One How it works on a phone: the masthead's pill. The tab bar's copy would only repeat it. */
+  .plate-tabbar #how-it-works {
+    display: none;
+  }
+
+  .editor-keys {
+    display: none;
+  }
+}
+
+/*
+ * A phone: the survival tree is drawn at about two thirds of its viewBox, so its labels are set larger in viewBox
+ * units to read at 9 to 11px. SurvivalTree.ts's LABEL_FONT holds these sizes: its clearances are worked out from them.
+ */
+@media (max-width: 560px) {
+  /* Eight more pixels under the companion tabs' rule, so a 390 × 844 phone's first fold lands on that rule. */
+  .plate-tabbar {
+    margin-bottom: 22px;
+  }
+
+  /*
+   * On a phone, read-only code listings wrap cleanly beside their fixed gutter so no token or comment is ever clipped
+   * at the right edge; bundled models fit ModelPanel and Edit Model whole at 11px.
+   */
+  .code-pre.model-code {
+    font-size: 11px;
+    line-height: 1.55;
+  }
+
+  .model-code .code-line {
+    grid-template-columns: 2.3em minmax(0, 1fr);
+    column-gap: 8px;
+    padding-right: 8px;
+  }
+
+  .model-code .code-num {
+    padding-right: 6px;
+  }
+
+  .model-code .code-text {
+    white-space: pre-wrap;
+    overflow-wrap: anywhere;
+    padding-left: calc((var(--indent, 0) + 2) * 1ch);
+    text-indent: calc((var(--indent, 0) + 2) * -1ch);
+  }
+
+  .editor-scroll {
+    max-height: calc(20 * 1.6 * 10.2px + 10px + 2px);
+  }
+
+  .editor-gutter,
+  .editor-highlight,
+  .editor-input {
+    font-size: 10.2px;
+  }
+
+  .editor-gutter {
+    padding: 10px 5px 10px 6px;
+  }
+
+  .editor-num.is-error {
+    margin: 0 -5px 0 -6px;
+    padding: 0 5px 0 6px;
+  }
+
+  .editor-highlight,
+  .editor-input {
+    padding: 10px 7px;
+  }
+
+  .dialog-viewport {
+    padding: 10px;
+  }
+
+  .dialog-popup {
+    max-height: calc(100vh - 20px);
+    max-height: calc(100dvh - 20px);
+  }
+
+  .dialog-head {
+    padding: 14px 14px 10px;
+  }
+
+  .dialog-body {
+    padding: 12px 14px 18px;
+  }
+
+  .dialog-title {
+    font-size: 18px;
+  }
+
+  .dialog-code .code-pre {
+    font-size: 10px;
+    line-height: 1.55;
+  }
+
+  .dialog-code .code-line {
+    grid-template-columns: 3.1em minmax(0, 1fr);
+    column-gap: 8px;
+    padding-right: 8px;
+  }
+
+  .dialog-code .code-num {
+    padding-right: 6px;
+  }
+
+  .dialog-code .code-text {
+    white-space: pre-wrap;
+    overflow-wrap: anywhere;
+    padding-left: calc((var(--indent, 0) + 2) * 1ch);
+    text-indent: calc((var(--indent, 0) + 2) * -1ch);
+  }
+
+  /* The first fold holds the whole puzzle and the companion's tabs: every gap below is a few pixels tighter. */
+  .masthead {
+    padding-top: 4px;
+  }
+
+  .premise {
+    padding: 6px 0 5px;
+  }
+
+  .telemetry {
+    padding: 5px 0 4px;
+  }
+
+  .plate-primary {
+    padding: 10px 0 12px;
+  }
+
+  .plate-companion {
+    padding-top: 6px;
+  }
+
+  .fig-caption {
+    margin-bottom: 8px;
+  }
+
+  .wordle-apparatus {
+    gap: 10px;
+  }
+
+  .tile-grid,
+  .tile-row {
+    gap: 5px;
+  }
+
+  .tile {
+    width: 46px;
+    height: 46px;
+    font-size: 24px;
+  }
+
+  .post-chart {
+    margin-top: 10px;
+    padding-top: 6px;
+  }
+
+  .post-row {
+    padding: 1px 0;
+  }
+
+  .next-guess {
+    margin-top: 8px;
+  }
+
+  .tree-abort-why,
+  .tree-badge,
+  .tree-more {
+    font-size: 14px;
+  }
+
+  .tree-pill.pill-mid {
+    display: none;
+  }
+
+  .tree-pill.pill-narrow {
+    display: inline;
+  }
+
+  .tree-label,
+  .tree-abort {
+    font-size: 16px;
+  }
+
+  /* A crowded row's "+N" beside its dot: a size smaller, so it stays clear of the label above the row's rule. */
+  .tree-badge.is-stacked {
+    font-size: 12.5px;
+  }
+
+  .tree-leaf {
+    font-size: 17px;
+  }
+}
+
+/* A narrow phone: the model's file, its lines and Edit Model keep one row; the solver suffix gives way. */
+@media (max-width: 480px) {
+  .model-title-solver {
+    display: none;
+  }
+}
+
+/* ----------------------------------------------------- contextual explain */
+
+.bayes-controls-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 8px 10px;
+}
+
+.trace-region {
+  min-width: 0;
+}
+
+/* Subtle, high-contrast `?` icon trigger on every major pane and concept. */
+.explain-btn {
+  flex: none;
+  display: inline-grid;
+  place-items: center;
+  width: 22px;
+  height: 22px;
+  padding: 0;
+  border: 1px solid var(--control-border);
+  border-radius: 50%;
+  background: var(--plate);
+  color: var(--ink-2);
+  font-family: var(--serif);
+  font-style: italic;
+  font-size: 13px;
+  font-weight: 600;
+  line-height: 1;
+  box-shadow: 0 1px 0 rgba(23, 22, 20, 0.08);
+  transition:
+    background-color 120ms ease,
+    border-color 120ms ease,
+    color 120ms ease,
+    transform 100ms ease;
+}
+
+.explain-btn.is-compact {
+  width: 20px;
+  height: 20px;
+  font-size: 12px;
+}
+
+.explain-btn:hover {
+  border-color: var(--blue);
+  color: var(--blue);
+  background: #ffffff;
+}
+
+.explain-btn.is-open,
+.explain-btn[aria-expanded="true"] {
+  background: var(--blue);
+  border-color: #17378a;
+  color: var(--plate);
+  box-shadow: 0 1px 3px rgba(30, 69, 168, 0.28);
+}
+
+.explain-btn.is-open:hover,
+.explain-btn[aria-expanded="true"]:hover {
+  background: #17378a;
+  border-color: #102a6d;
+  color: var(--plate);
+}
+
+/* Global `? Explain` toggle pill in the top bar. */
+.explain-toggle {
+  flex: none;
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  border: 1px solid var(--control-border);
+  border-radius: 999px;
+  background: var(--plate);
+  padding: 4px 11px 4px 4px;
+  font-size: 12.5px;
+  font-weight: 500;
+  letter-spacing: 0.02em;
+  color: var(--ink);
+  white-space: nowrap;
+  box-shadow: 0 1px 0 rgba(23, 22, 20, 0.07);
+  transition:
+    background-color 120ms ease,
+    border-color 120ms ease,
+    color 120ms ease;
+}
+
+.explain-toggle:hover {
+  border-color: var(--blue);
+  color: var(--blue);
+  background: #ffffff;
+}
+
+.explain-toggle-icon {
+  display: inline-grid;
+  place-items: center;
+  width: 19px;
+  height: 19px;
+  border-radius: 50%;
+  background: var(--blue);
+  color: var(--plate);
+  font-family: var(--serif);
+  font-style: italic;
+  font-size: 12.5px;
+  font-weight: 600;
+  line-height: 1;
+}
+
+.explain-toggle.is-active,
+.explain-toggle[aria-pressed="true"] {
+  background: var(--blue);
+  border-color: #17378a;
+  color: var(--plate);
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.16),
+    0 2px 6px rgba(30, 69, 168, 0.24);
+}
+
+.explain-toggle.is-active:hover,
+.explain-toggle[aria-pressed="true"]:hover {
+  background: #17378a;
+  border-color: #102a6d;
+  color: var(--plate);
+}
+
+.explain-toggle.is-active .explain-toggle-icon,
+.explain-toggle[aria-pressed="true"] .explain-toggle-icon {
+  background: var(--plate);
+  color: var(--blue);
+}
+
+/* Global X-ray guide overlay banner and non-overlapping region callouts. */
+.explain-guide {
+  margin-top: 10px;
+  padding: 10px 14px 12px;
+  border: 1px solid rgba(30, 69, 168, 0.35);
+  border-radius: 5px;
+  background: linear-gradient(180deg, rgba(30, 69, 168, 0.065), rgba(251, 249, 243, 0.94));
+}
+
+.explain-guide-bar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 8px 14px;
+  margin-bottom: 10px;
+}
+
+.explain-guide-lead {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 8px 10px;
+  min-width: 0;
+}
+
+.explain-guide-badge {
+  display: inline-block;
+  padding: 2px 7px;
+  border-radius: 2px;
+  background: var(--blue);
+  color: var(--plate);
+  font-family: var(--mono);
+  font-size: 10px;
+  font-weight: 600;
+  letter-spacing: 0.12em;
+}
+
+.explain-guide-text {
+  font-family: var(--serif);
+  font-size: 14px;
+  color: var(--ink);
+}
+
+.xray-strip {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 10px;
+}
+
+.xray-card {
+  position: relative;
+  margin: 0 0 12px;
+  padding: 9px 12px 10px;
+  border: 1px solid rgba(30, 69, 168, 0.42);
+  border-left: 3px solid var(--blue);
+  border-radius: 4px;
+  background: var(--plate);
+  box-shadow: 0 2px 8px rgba(23, 22, 20, 0.07);
+}
+
+.xray-strip .xray-card {
+  margin-bottom: 0;
+}
+
+.xray-card-head {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  margin-bottom: 4px;
+}
+
+.xray-num {
+  flex: none;
+  display: inline-grid;
+  place-items: center;
+  width: 18px;
+  height: 18px;
+  border-radius: 50%;
+  background: var(--blue);
+  color: var(--plate);
+  font-family: var(--mono);
+  font-size: 10.5px;
+  font-weight: 600;
+  line-height: 1;
+}
+
+.xray-title {
+  font-family: var(--sans);
+  font-size: 12px;
+  font-weight: 600;
+  letter-spacing: 0.03em;
+  color: var(--ink);
+}
+
+.xray-more {
+  margin-left: auto;
+  border: 0;
+  padding: 0;
+  background: none;
+  font-family: var(--serif);
+  font-size: 12.5px;
+  color: var(--blue);
+  text-decoration: underline;
+  text-underline-offset: 2px;
+  white-space: nowrap;
+}
+
+.xray-more:hover {
+  color: #102a6d;
+}
+
+.xray-body {
+  margin: 0;
+  font-family: var(--serif);
+  font-size: 13.5px;
+  line-height: 1.4;
+  color: var(--ink-2);
+}
+
+/* Illuminated subtle dashed outline around each annotated region while Guide mode is active. */
+.xray-region {
+  border-radius: 4px;
+  outline: 1.5px dashed rgba(30, 69, 168, 0.45);
+  outline-offset: 4px;
+}
+
+.engine-switch.xray-region {
+  outline-offset: 2px;
+  padding: 0;
+}
+
+.telemetry.xray-region {
+  margin-top: 8px;
+  padding: 10px 10px 9px;
+  background: rgba(30, 69, 168, 0.03);
+}
+
+.plate-primary.xray-region {
+  padding-top: 14px;
+  padding-left: 12px;
+  margin-top: 10px;
+  background: rgba(30, 69, 168, 0.02);
+}
+
+.trace-region.xray-region,
+.model-panel.xray-region {
+  padding: 10px 12px 12px;
+  background: rgba(30, 69, 168, 0.02);
+}
+
+/* Anchored popover card layer — viewport-clamped and guaranteed zero clipping. */
+.explain-layer {
+  position: fixed;
+  inset: 0;
+  z-index: 60;
+  pointer-events: none;
+}
+
+.explain-backdrop {
+  position: fixed;
+  inset: 0;
+  background: rgba(23, 22, 20, 0.1);
+  pointer-events: auto;
+}
+
+.explain-popover {
+  position: fixed;
+  z-index: 61;
+  top: 72px;
+  left: 16px;
+  width: min(392px, calc(100vw - 24px));
+  max-height: calc(100vh - 24px);
+  max-height: calc(100dvh - 24px);
+  overflow-y: auto;
+  border: 1px solid var(--ink-2);
+  border-top: 3px solid var(--blue);
+  border-radius: 5px;
+  background: var(--plate);
+  color: var(--ink);
+  box-shadow:
+    0 12px 32px rgba(23, 22, 20, 0.18),
+    0 2px 6px rgba(23, 22, 20, 0.08);
+  pointer-events: auto;
+}
+
+.explain-pop-head {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 12px 14px 10px;
+  border-bottom: 1px solid var(--rule);
+  background: var(--paper);
+}
+
+.explain-pop-titles {
+  min-width: 0;
+}
+
+.explain-pop-eyebrow {
+  margin: 0 0 2px;
+  font-family: var(--mono);
+  font-size: 9.5px;
+  font-weight: 600;
+  letter-spacing: 0.14em;
+  color: var(--blue);
+}
+
+.explain-pop-title {
+  margin: 0;
+  font-family: var(--serif);
+  font-size: 17px;
+  font-weight: 600;
+  line-height: 1.25;
+  color: var(--ink);
+}
+
+.explain-pop-close {
+  flex: none;
+  display: inline-grid;
+  place-items: center;
+  width: 26px;
+  height: 26px;
+  padding: 0;
+  border: 1px solid var(--control-border);
+  border-radius: 3px;
+  background: var(--plate);
+  color: var(--ink-2);
+  font-size: 18px;
+  line-height: 1;
+}
+
+.explain-pop-close:hover {
+  border-color: var(--ink);
+  color: var(--ink);
+  background: #ffffff;
+}
+
+.explain-pop-body {
+  display: flex;
+  flex-direction: column;
+  gap: 11px;
+  padding: 12px 14px 14px;
+}
+
+.explain-pop-section {
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+}
+
+.explain-pop-section.is-try {
+  padding: 8px 10px;
+  border-left: 3px solid var(--blue);
+  border-radius: 0 3px 3px 0;
+  background: var(--blue-wash);
+}
+
+.explain-pop-label {
+  margin: 0;
+  font-family: var(--sans);
+  font-size: 9.5px;
+  font-weight: 600;
+  letter-spacing: 0.14em;
+  color: var(--ink-2);
+}
+
+.explain-pop-section.is-try .explain-pop-label {
+  color: var(--blue);
+}
+
+.explain-pop-text {
+  margin: 0;
+  font-family: var(--serif);
+  font-size: 13.8px;
+  line-height: 1.48;
+  color: var(--ink);
+}
+
+@media (max-width: 900px) {
+  .xray-strip {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .scenario-lead {
+    margin-bottom: 10px;
+    font-size: 13.5px;
+  }
+
+  .explain-toggle {
+    padding: 4px 9px 4px 4px;
+    font-size: 12px;
+  }
+
+  .telemetry {
+    align-items: center;
+  }
+
+  .telemetry > .explain-btn {
+    margin-left: auto;
+  }
+
+  .plate-primary.xray-region {
+    padding-left: 8px;
+    padding-right: 8px;
+  }
+}
+
+@media (max-width: 560px) {
+  .engine-label {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip-path: inset(50%);
+    white-space: nowrap;
+  }
+
+  .masthead-controls {
+    gap: 6px;
+  }
+
+  .braun > button {
+    font-size: 12px;
+    padding: 6px 3px;
+  }
+
+  .explain-toggle {
+    padding: 4px 8px 4px 4px;
+    gap: 5px;
+    font-size: 11.5px;
+  }
+
+  .explain-toggle-icon {
+    width: 17px;
+    height: 17px;
+    font-size: 11.5px;
+  }
+
+  .explain-popover {
+    width: calc(100vw - 24px);
+  }
+}

@@ -1,0 +1,94 @@
+<!doctype html>
+<html lang="en" data-theme="dark">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="color-scheme" content="dark light">
+<title>forkcheck · Concurrency &amp; Fault Studio</title>
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16'%3E%3Crect width='16' height='16' rx='3' fill='%23191816'/%3E%3Cpath d='M5 3v4.5a2.5 2.5 0 0 0 2.5 2.5H11M5 7v6' fill='none' stroke='%23ebe6dc' stroke-width='1.6' stroke-linecap='round'/%3E%3Ccircle cx='11.4' cy='10' r='1.5' fill='%23ee6a76'/%3E%3C/svg%3E">
+<link rel="stylesheet" href="styles.css">
+</head>
+<body class="app-shell" id="app-shell">
+<header class="topbar" data-rhythm-surface="chrome" data-rhythm-label="topbar">
+  <div class="brand">
+    <svg class="brand-mark" viewBox="0 0 16 16" aria-hidden="true"><path d="M4.5 2.5v5A2.5 2.5 0 0 0 7 10h4M4.5 7v6.5" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"/><circle cx="11.6" cy="10" r="1.6" fill="var(--red)"/></svg>
+    <span class="brand-name">forkcheck</span>
+    <span class="brand-sep" aria-hidden="true">/</span>
+    <span class="brand-sub">Concurrency &amp; Fault Studio</span>
+  </div>
+  <div class="topbar-right">
+    <span class="vm" id="vm" data-state="loading" title="Models execute inside the ForkScript VM in this tab. Nothing is sent to a server."><i class="vm-dot"></i><span id="vm-text">Loading ForkScript VM</span></span>
+    <button class="icon-btn topbar-grid-btn" id="rhythm-grid-btn" type="button" aria-label="Cycle 24px rhythm grid overlay" title="Cycle rhythm grid (Off → 24px Baseline → 24×24 Swiss)">
+      <svg viewBox="0 0 16 16" aria-hidden="true"><path d="M2 4h12M2 8h12M2 12h12M5 2v12M11 2v12" fill="none" stroke="currentColor" stroke-width="1.2" stroke-linecap="round"/></svg>
+    </button>
+    <button class="icon-btn" id="theme" type="button" aria-label="Switch colour theme" title="Switch colour theme">
+      <svg viewBox="0 0 16 16" aria-hidden="true"><circle cx="8" cy="8" r="5.25" fill="none" stroke="currentColor" stroke-width="1.3"/><path d="M8 2.75a5.25 5.25 0 0 1 0 10.5z" fill="currentColor"/></svg>
+    </button>
+  </div>
+</header>
+
+<main class="workbench" id="workbench">
+  <section class="pane pane-editor" aria-label="Model editor">
+    <div class="pane-head" data-rhythm-surface="chrome" data-rhythm-label="editor-head">
+      <label class="select">
+        <span class="visually-hidden">Scenario</span>
+        <select id="model"></select>
+        <svg viewBox="0 0 10 10" aria-hidden="true"><path d="M2 3.75 5 6.75l3-3" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round"/></svg>
+      </label>
+      <div class="seg" id="variant" role="group" aria-label="Variant">
+        <button type="button" data-variant="buggy" aria-pressed="true">Buggy</button>
+        <button type="button" data-variant="fixed" aria-pressed="false">Fixed</button>
+      </div>
+      <span class="grow"></span>
+      <span class="file" id="file"></span>
+      <button class="text-btn" id="reset" type="button" hidden title="Discard edits and restore bundled source">Reset</button>
+    </div>
+    <p class="blurb" data-rhythm-surface="chrome" data-rhythm-label="blurb" data-rhythm-snap><span id="blurb"></span> <span class="blurb-variant" id="blurb-variant"></span></p>
+    <div class="editor" id="editor"></div>
+    <div class="editor-foot" data-rhythm-surface="chrome" data-rhythm-label="editor-foot">
+      <button class="text-btn diffnote" id="diffnote" type="button" hidden></button>
+      <span class="grow"></span>
+      <label class="switch" id="live-wrap" title="Re-check automatically while you type"><input id="live" type="checkbox" checked><i></i><span>live check</span></label>
+      <span class="cursor" id="cursor">Ln 1, Col 1</span>
+    </div>
+    <div class="runbar" data-rhythm-surface="chrome" data-rhythm-label="runbar" data-rhythm-dock-align>
+      <button class="run" id="run" type="button"><span id="run-label">Run Check</span><kbd id="run-kbd">⌘↵</kbd></button>
+      <div class="seg seg-sm" id="strategy" role="group" aria-label="Search strategy">
+        <button type="button" data-strategy="bfs" aria-pressed="true" title="Breadth-first: shortest counterexample">BFS</button>
+        <button type="button" data-strategy="dfs" aria-pressed="false" title="Depth-first search">DFS</button>
+      </div>
+      <label class="field" title="Upper bound on explored branches"><span>maxBranches</span><input id="max-branches" type="number" inputmode="numeric" min="1" step="1" value="4096"></label>
+      <label class="field field-narrow" title="Upper bound on decisions per branch"><span>maxDepth</span><input id="max-depth" type="number" inputmode="numeric" min="0" step="1" value="48"></label>
+    </div>
+  </section>
+
+  <div class="splitter" id="splitter" role="separator" aria-orientation="vertical" aria-label="Resize panes" tabindex="0"></div>
+
+  <section class="pane pane-result" id="result" aria-label="Verification result" data-run="0" data-state="idle">
+    <div class="status" id="status" data-status="idle" data-rhythm-surface="chrome" data-rhythm-label="status" data-rhythm-snap aria-live="polite"></div>
+    <div class="tabs" data-rhythm-surface="chrome" data-rhythm-label="tabs">
+      <div class="tablist" role="tablist">
+        <button role="tab" id="tab-swimlane" data-tab="swimlane" aria-selected="true" type="button">Swimlane</button>
+        <button role="tab" id="tab-tree" data-tab="tree" aria-selected="false" type="button">Decision Tree</button>
+      </div>
+      <span class="grow"></span>
+      <div class="stepper" id="stepper" hidden>
+        <button type="button" id="prev" aria-label="Previous step" title="Previous step (←)">←</button>
+        <span id="step-pos">0 / 0</span>
+        <button type="button" id="next" aria-label="Next step" title="Next step (→)">→</button>
+      </div>
+    </div>
+    <div class="result-body" id="body" data-tab="swimlane">
+      <div class="view view-swimlane" id="view-swimlane" data-rhythm-surface="scroll" data-rhythm-label="swimlane" role="tabpanel" aria-labelledby="tab-swimlane"></div>
+      <div class="view view-graph" id="view-tree" role="tabpanel" aria-labelledby="tab-tree" hidden>
+        <div class="spine-canvas" id="tree-canvas"></div>
+        <div class="graph-foot" id="tree-foot" data-rhythm-surface="chrome" data-rhythm-label="tree-foot" data-rhythm-dock-align></div>
+      </div>
+      <aside class="inspector" id="inspector" data-rhythm-surface="scroll" data-rhythm-label="inspector" aria-label="State inspector"></aside>
+    </div>
+  </section>
+</main>
+<div class="rhythm-grid-badge" id="rhythm-grid-badge" hidden aria-live="off"></div>
+<script type="module" src="app.js"></script>
+</body>
+</html>

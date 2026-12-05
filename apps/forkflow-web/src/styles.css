@@ -1,0 +1,4482 @@
+/*
+ * ForkFlow · a Swiss private-bank ledger and split-folio diptych.
+ * Paper, bond and recessed tints; fine architectural hairlines; one grotesque and one monospace; tabular figures
+ * everywhere a number lives. Every text colour below clears WCAG AA (4.5:1) on the surface it sits on.
+ */
+
+:root {
+  --paper: #f8f7f3;
+  --bond: #ffffff;
+  --recess: #f1efe8;
+  --ink: #171c24;
+  --ink-2: #4a5362;
+  --muted: #495262;
+  --rule: #d6d2c6;
+  --rule-2: #e5e2d8;
+  --cobalt: #1f4eb8;
+  --cobalt-wash: #edf2fc;
+  --cobalt-border: #b7caf5;
+  --emerald: #156f49;
+  --emerald-wash: #eaf6f0;
+  --emerald-border: #a7dbc2;
+  --amber: #9a5400;
+  --amber-wash: #fdf4e6;
+  --amber-border: #ebd0a2;
+  --crimson: #b42318;
+  --crimson-wash: #fef0ee;
+  --crimson-border: #f3beb8;
+  --sans: "Helvetica Neue", "Inter", -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+  --mono: "JetBrains Mono", "SF Mono", ui-monospace, Menlo, monospace;
+  --pad: 24px;
+  color-scheme: light;
+}
+
+*,
+*::before,
+*::after {
+  box-sizing: border-box;
+}
+
+html {
+  -webkit-text-size-adjust: 100%;
+  text-size-adjust: 100%;
+}
+
+body {
+  margin: 0;
+  background: var(--paper);
+  color: var(--ink);
+  font: 14px/1.45 var(--sans);
+  font-feature-settings: "kern" 1;
+  -webkit-font-smoothing: antialiased;
+}
+
+h1,
+h2,
+h3,
+p,
+dl,
+dd,
+ol,
+ul {
+  margin: 0;
+}
+
+ol,
+ul {
+  padding: 0;
+  list-style: none;
+}
+
+button {
+  font: inherit;
+  color: inherit;
+}
+
+a {
+  color: var(--cobalt);
+}
+
+:focus-visible {
+  outline: 2px solid var(--cobalt);
+  outline-offset: 2px;
+}
+
+.tabular,
+.mono,
+.metric dd,
+.ledger-table td,
+.paths-table td {
+  font-variant-numeric: tabular-nums;
+}
+
+.mono,
+code,
+pre {
+  font-family: var(--mono);
+}
+
+.sr-only {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+}
+
+.eyebrow {
+  color: var(--muted);
+  font-size: 11.5px;
+  font-weight: 600;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+}
+
+.section-title {
+  font-size: 11.5px;
+  font-weight: 700;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  color: var(--ink-2);
+}
+
+.app {
+  min-height: 100vh;
+  overflow-x: clip;
+}
+
+.frame {
+  position: relative;
+  max-width: 1600px;
+  margin: 0 auto;
+}
+
+/* ------------------------------------------------------------------------------------------------------------- */
+/* Buttons and segmented controls                                                                                */
+/* ------------------------------------------------------------------------------------------------------------- */
+
+.btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  min-height: 36px;
+  padding: 0 14px;
+  border: 1px solid var(--rule);
+  border-radius: 3px;
+  background: var(--bond);
+  color: var(--ink);
+  font-size: 13px;
+  font-weight: 600;
+  letter-spacing: 0.01em;
+  text-decoration: none;
+  white-space: nowrap;
+  cursor: pointer;
+  transition:
+    background-color 120ms ease,
+    border-color 120ms ease,
+    color 120ms ease;
+}
+
+.btn:hover {
+  border-color: var(--ink-2);
+}
+
+/* Disabled buttons keep full opacity: muted paper tokens, so their labels still clear 4.5:1. */
+.btn:disabled,
+.btn[aria-disabled="true"],
+.btn-primary:disabled,
+.btn-ink:disabled,
+.btn-cobalt:disabled,
+.btn-emerald:disabled {
+  border-color: var(--rule);
+  background: var(--recess);
+  color: var(--ink-2);
+  cursor: not-allowed;
+  opacity: 1;
+}
+
+.btn:disabled:hover {
+  border-color: var(--rule);
+}
+
+.btn-primary {
+  border-color: var(--cobalt);
+  background: var(--cobalt);
+  color: #ffffff;
+}
+
+.btn-primary:hover:not(:disabled) {
+  border-color: #193f96;
+  background: #193f96;
+}
+
+.btn-ink {
+  border-color: var(--ink);
+  background: var(--ink);
+  color: #ffffff;
+}
+
+.btn-ink:hover:not(:disabled) {
+  background: #2a313d;
+}
+
+.btn-cobalt {
+  border-color: var(--cobalt-border);
+  background: var(--cobalt-wash);
+  color: var(--cobalt);
+}
+
+.btn-emerald {
+  border-color: var(--emerald-border);
+  background: var(--emerald-wash);
+  color: var(--emerald);
+}
+
+.btn-quiet {
+  background: transparent;
+}
+
+/*
+ * The strip's pair: Freeze to URL a refined outlined secondary in full ink (`btn-outline`), Restore URL a borderless
+ * muted ghost beside it (`btn-ghost`), so the restore reads as the quieter of the two and the choice cards' solid pills
+ * stay the loudest thing on a cold load.
+ */
+.btn-outline {
+  border: 1px solid var(--rule);
+  background: var(--bond);
+  color: var(--ink);
+}
+
+.btn-outline:hover:not(:disabled) {
+  border-color: var(--ink-2);
+  background: var(--bond);
+  color: var(--ink);
+}
+
+.btn-ghost {
+  border: 1px solid transparent;
+  background: transparent;
+  color: var(--ink-2);
+  font-weight: 500;
+}
+
+.btn-ghost:hover:not(:disabled) {
+  border-color: var(--rule-2);
+  background: var(--recess);
+  color: var(--ink);
+}
+
+/*
+ * The run's fork: an elevated cobalt-washed secondary pill right under the choice cards, giving ForkScript's
+ * multi-shot branching clear cold-load affordance while staying subordinate to the solid ink action pills above it.
+ */
+.btn.fork-bridge {
+  align-self: flex-start;
+  gap: 6px;
+  min-height: 32px;
+  margin: 0 0 -2px 0;
+  padding: 0 11px;
+  border: 1px solid var(--cobalt-border);
+  border-radius: 3px;
+  background: var(--cobalt-wash);
+  color: var(--cobalt);
+  font-size: 12.5px;
+  font-weight: 600;
+  letter-spacing: 0;
+}
+
+.btn.fork-bridge:hover:not(:disabled) {
+  border-color: var(--cobalt);
+  background: #e1ebfc;
+  color: #163d99;
+}
+
+.btn.fork-bridge:hover:not(:disabled) .label-long {
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
+
+.btn.fork-bridge:disabled {
+  border-color: transparent;
+  background: transparent;
+  color: var(--muted);
+}
+
+.fork-bridge .btn-glyph {
+  color: var(--cobalt);
+  font-size: 14px;
+}
+
+.fork-bridge-arrow {
+  transition: transform 120ms ease;
+}
+
+.btn.fork-bridge:hover:not(:disabled) .fork-bridge-arrow {
+  transform: translateX(2px);
+}
+
+.label-short {
+  display: none;
+}
+
+.btn-link {
+  min-height: 28px;
+  padding: 0 4px;
+  border-color: transparent;
+  background: transparent;
+  color: var(--cobalt);
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
+
+.btn-link:hover:not(:disabled) {
+  border-color: transparent;
+  color: #193f96;
+}
+
+.btn-glyph {
+  font-size: 15px;
+  line-height: 1;
+}
+
+.size-badge {
+  padding: 2px 6px;
+  border: 1px solid var(--rule);
+  border-radius: 2px;
+  background: var(--recess);
+  color: var(--ink-2);
+  font-family: var(--mono);
+  font-size: 11.5px;
+  font-weight: 600;
+}
+
+/*
+ * A Swiss hairline segmented control: a warm recessed track, the active item a crisp white pill with dark ink. No
+ * `overflow: hidden`: each item rounds its own corners, so a focus ring is never clipped.
+ */
+.seg {
+  display: inline-flex;
+  gap: 2px;
+  padding: 2px;
+  border: 1px solid var(--rule);
+  border-radius: 5px;
+  background: var(--recess);
+}
+
+.seg button {
+  min-height: 30px;
+  padding: 0 13px;
+  border: 1px solid transparent;
+  border-radius: 3px;
+  background: transparent;
+  color: var(--ink-2);
+  font-size: 13px;
+  font-weight: 600;
+  white-space: nowrap;
+  cursor: pointer;
+}
+
+.seg button:focus-visible {
+  position: relative;
+  z-index: 1;
+  outline-offset: 1px;
+}
+
+.seg button:hover {
+  color: var(--ink);
+}
+
+.seg button[aria-pressed="true"] {
+  border-color: var(--rule);
+  background: var(--bond);
+  box-shadow: 0 1px 2px rgba(23, 28, 36, 0.08);
+  color: var(--ink);
+}
+
+.seg-sm button {
+  min-height: 28px;
+  padding: 0 10px;
+  font-size: 12.5px;
+}
+
+/* ------------------------------------------------------------------------------------------------------------- */
+/* Masthead                                                                                                      */
+/* ------------------------------------------------------------------------------------------------------------- */
+
+/*
+ * ForkFlow and its premise own the top-left corner; the three workflows and the way to all ten demos sit together as one
+ * group, behind a hairline, in the middle; the modes sit flush right. The two empty tracks share the slack evenly.
+ */
+.masthead {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr) auto auto minmax(0, 1fr) auto;
+  grid-template-areas: "brand . tabs demos . mode";
+  align-items: center;
+  gap: 20px;
+  min-height: 58px;
+  padding: 0 var(--pad);
+  border-bottom: 1px solid var(--rule);
+  background: var(--paper);
+}
+
+.masthead .brand {
+  grid-area: brand;
+}
+
+.masthead .workflow-tabs {
+  grid-area: tabs;
+}
+
+.masthead .mode-seg {
+  grid-area: mode;
+  justify-self: end;
+}
+
+.masthead .masthead-right {
+  grid-area: demos;
+  display: inline-flex;
+  align-items: center;
+  justify-self: end;
+  gap: 12px;
+}
+
+.masthead-freeze {
+  display: none;
+}
+
+/* The way to all ten demos: quiet, right after the workflow tabs, behind a hairline. */
+.demos-link {
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  justify-self: end;
+  gap: 6px;
+  min-height: 32px;
+  padding-left: 18px;
+  border-left: 1px solid var(--rule);
+  color: var(--ink-2);
+  font-size: 12.5px;
+  font-weight: 600;
+  letter-spacing: 0.01em;
+  text-decoration: none;
+  white-space: nowrap;
+}
+
+.demos-link:hover {
+  color: var(--ink);
+}
+
+/* The gallery's 2×2 catalog grid, quiet beside the label. */
+.demos-grid {
+  flex: none;
+  width: 12px;
+  height: 12px;
+  opacity: 0.85;
+}
+
+.demos-link:hover .demos-long,
+.demos-link:hover .demos-short {
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
+
+.demos-short {
+  display: none;
+}
+
+.brand {
+  display: inline-flex;
+  align-items: center;
+  gap: 12px;
+  min-width: 0;
+  color: var(--ink);
+  text-decoration: none;
+}
+
+.mark {
+  width: 34px;
+  height: 34px;
+  flex: none;
+  color: var(--ink);
+}
+
+.brand-text {
+  display: flex;
+  flex-direction: column;
+  line-height: 1.15;
+}
+
+.wordmark {
+  font-size: 19px;
+  font-weight: 700;
+  letter-spacing: -0.015em;
+}
+
+.brand-sub {
+  color: var(--muted);
+  font-size: 12px;
+  letter-spacing: 0.005em;
+  white-space: nowrap;
+}
+
+.workflow-tabs {
+  display: flex;
+  justify-content: center;
+  gap: 4px;
+  min-width: 0;
+}
+
+.workflow-tabs [role="tab"] {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  min-height: 58px;
+  margin-bottom: -1px;
+  padding: 0 14px;
+  border: 0;
+  border-bottom: 3px solid transparent;
+  background: transparent;
+  color: var(--ink-2);
+  font-size: 14px;
+  font-weight: 600;
+  white-space: nowrap;
+  cursor: pointer;
+}
+
+.workflow-tabs [role="tab"]:hover {
+  color: var(--ink);
+}
+
+.workflow-tabs [role="tab"][aria-selected="true"] {
+  border-bottom-color: var(--ink);
+  color: var(--ink);
+}
+
+.tab-no {
+  color: var(--muted);
+  font-size: 12px;
+}
+
+.workflow-tabs [role="tab"][aria-selected="true"] .tab-no {
+  color: var(--cobalt);
+}
+
+/* ------------------------------------------------------------------------------------------------------------- */
+/* Telemetry strip                                                                                               */
+/* ------------------------------------------------------------------------------------------------------------- */
+
+/* The workspace sheet's top band: its figures and Freeze / Load, above the folio behind one internal hairline. */
+.strip {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 24px;
+  min-height: 50px;
+  padding: 5px 28px;
+  border-bottom: 1px solid var(--rule-2);
+  background: var(--bond);
+}
+
+.strip-metrics-wrap {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  min-width: 0;
+}
+
+.strip-metrics {
+  display: flex;
+  align-items: stretch;
+  min-width: 0;
+}
+
+.metric {
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  gap: 2px;
+  padding: 0 22px;
+  border-left: 1px solid var(--rule-2);
+}
+
+.metric:first-child {
+  padding-left: 0;
+  border-left: 0;
+}
+
+/* The runtime's proof stands a little apart from the figures: more air, then a full-strength hairline. */
+.strip-metrics .metric-intake-cell {
+  padding-right: 30px;
+}
+
+.strip-metrics .metric-intake-cell + .metric {
+  border-left-color: var(--rule);
+}
+
+.metric dt {
+  color: var(--muted);
+  font-size: 11px;
+  font-weight: 600;
+  letter-spacing: 0.07em;
+  text-transform: uppercase;
+  white-space: nowrap;
+}
+
+.metric dd {
+  font-size: 16px;
+  font-weight: 600;
+  line-height: 1.3;
+  white-space: nowrap;
+}
+
+/* The runtime's proof reads as a quiet emerald stamp, apart from the money beside it. */
+.metric dd.metric-intake {
+  display: inline-flex;
+  align-self: flex-start;
+  align-items: baseline;
+  padding: 0 8px;
+  border: 1px solid var(--emerald-border);
+  border-radius: 999px;
+  background: var(--emerald-wash);
+  color: var(--emerald);
+  font-size: 13px;
+  font-weight: 700;
+  line-height: 20px;
+}
+
+.metric-line {
+  color: var(--cobalt);
+}
+
+.metric-line .line-a {
+  color: var(--cobalt);
+}
+
+.metric-line .line-sep {
+  color: var(--muted);
+}
+
+.metric-line .line-b {
+  color: var(--emerald);
+}
+
+.metric-note {
+  color: var(--emerald);
+  font-size: 12px;
+  font-weight: 600;
+  white-space: pre;
+}
+
+.metric-primary dd {
+  font-size: 19px;
+  letter-spacing: -0.01em;
+}
+
+/*
+ * A wide screen's Run: the money and its rate read as one pair, the same size, weight and line box, so "$32,227" and
+ * "14.8%" share one baseline. Narrower screens size the strip's figures for themselves below.
+ */
+@media (min-width: 901px) {
+  .strip-metrics .metric-primary-value,
+  .strip-metrics .metric-secondary-value {
+    font-size: 19px;
+    font-weight: 700;
+    line-height: 1.15;
+  }
+
+  /* On wide Compare screens, each scenario column already owns its own Freeze A/B URL button at its foot. */
+  .strip[data-mode="split"] .strip-actions .seal-btn {
+    display: none;
+  }
+
+  /* In 3-up desktop card rows, full-width action pills eliminate diagonal footer stagger. */
+  .choices:not(.compact):has(> :nth-child(3)) .choice-foot {
+    flex-direction: column;
+    align-items: stretch;
+    gap: 8px;
+  }
+
+  .choices:not(.compact):has(> :nth-child(3)) .choice-cue {
+    width: 100%;
+    justify-content: center;
+    margin-left: 0;
+  }
+}
+
+.metric dd.delta-better {
+  color: var(--emerald);
+}
+
+.metric dd.delta-worse {
+  color: var(--crimson);
+}
+
+.metric-invariants.all-proved {
+  color: var(--emerald);
+}
+
+.strip-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 6px;
+}
+
+.strip-actions .btn {
+  min-height: 34px;
+}
+
+.notice {
+  margin: 0;
+  padding: 10px var(--pad);
+  border-bottom: 1px solid var(--amber-border);
+  background: var(--amber-wash);
+  color: var(--amber);
+  font-weight: 600;
+}
+
+/* A link that couldn't be restored: said plainly, in error crimson, above the fresh workflow it fell back to. */
+.notice.tone-error {
+  border-bottom-color: var(--crimson-border);
+  background: var(--crimson-wash);
+  color: var(--crimson);
+}
+
+/* ------------------------------------------------------------------------------------------------------------- */
+/* Workspace                                                                                                     */
+/* ------------------------------------------------------------------------------------------------------------- */
+
+.workspace {
+  padding: 16px var(--pad) 14px;
+}
+
+/* A tall desktop centres the sheet with a little more air above it; a laptop's 800px stays tightly framed. */
+@media (min-height: 860px) and (min-width: 1360px) {
+  .workspace {
+    margin-top: 26px;
+  }
+}
+
+/*
+ * The folio sheet: one framed card on the paper margin, the strip as its top band and the mode's folio below it, so the
+ * figures read as the header of the very return, split or audit they describe.
+ */
+.workspace-sheet {
+  min-width: 0;
+  border: 1px solid var(--rule);
+  background: var(--bond);
+}
+
+.workspace-sheet .notice {
+  border-bottom-color: var(--rule-2);
+}
+
+/* One quiet line under the folio: what each action does from here. A phone hides it. */
+.workspace-cue {
+  margin-top: 10px;
+  padding-top: 10px;
+  border-top: 1px solid var(--rule-2);
+  color: var(--muted);
+  font-size: 12px;
+  line-height: 16px;
+}
+
+.workspace-colophon {
+  margin-top: 8px;
+  padding-top: 8px;
+  border-top: 1px solid var(--rule-2);
+  color: var(--muted);
+  font-size: 11.5px;
+  line-height: 1.45;
+  letter-spacing: 0.005em;
+}
+
+.workspace-cue + .workspace-colophon {
+  margin-top: 6px;
+  padding-top: 0;
+  border-top: 0;
+}
+
+.tax-disclaimer {
+  margin: 0;
+  padding-left: 10px;
+  border-left: 2px solid var(--rule);
+  color: var(--ink-2);
+  font-size: 12px;
+  line-height: 1.45;
+}
+
+.audit-disclaimer {
+  margin-top: 8px;
+  max-width: 76ch;
+}
+
+.folio-kicker .lede-short {
+  display: none;
+}
+
+/*
+ * The split folio: decisions left, source right. The source column never drops below the width its longest line needs
+ * (56 columns of 13px mono, the gutter and the folio's padding), so no line is ever cut; the decisions take the rest.
+ */
+.run-folio {
+  display: grid;
+  grid-template-columns: minmax(0, 62fr) minmax(548px, 38fr);
+  background: var(--bond);
+}
+
+/* 22px between the folio's major sections (16px from the trail to its prompt), 8px inside each one. */
+.decision-folio {
+  display: flex;
+  flex-direction: column;
+  gap: 22px;
+  min-width: 0;
+  padding: 20px 28px 20px;
+}
+
+.folio-head {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.folio-head + .prompt {
+  margin-top: -6px;
+}
+
+/* The two folios' first lines sit on one rail. */
+.folio-head .eyebrow,
+.source-file {
+  line-height: 20px;
+}
+
+/* Crumbs ------------------------------------------------------------------------------------------------------ */
+
+/* The decision trail: a hairline timeline of steps, the current one washed in cobalt and underlined. */
+.crumbs {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px 0;
+}
+
+.crumb-item {
+  display: flex;
+  align-items: center;
+  min-width: 0;
+}
+
+.crumb-item:not(:last-child)::after {
+  content: "›";
+  margin: 0 7px;
+  color: var(--muted);
+  font-size: 15px;
+  line-height: 1;
+}
+
+.crumb {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  max-width: 100%;
+  min-height: 30px;
+  padding: 0 10px;
+  border: 1px solid var(--rule-2);
+  border-radius: 2px;
+  background: var(--paper);
+  color: var(--ink-2);
+  font-size: 12.5px;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.crumb:hover:not(:disabled) {
+  border-color: var(--cobalt-border);
+  background: var(--cobalt-wash);
+  color: var(--ink);
+}
+
+.crumb.on {
+  border-color: var(--cobalt-border);
+  background: var(--cobalt-wash);
+  box-shadow: inset 0 -2px 0 var(--cobalt);
+  color: var(--ink);
+  cursor: default;
+}
+
+.crumb-label {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+/* A step behind the current one reads as a rewind target: a crisp ↶ before its label. */
+.crumb:not(.on):not(:disabled) .crumb-label::before {
+  content: "↶";
+  margin-right: 5px;
+  color: var(--ink-2);
+  font-weight: 700;
+}
+
+.crumb:not(.on):not(:disabled):hover .crumb-label::before {
+  color: var(--cobalt);
+}
+
+.crumb-fork {
+  color: var(--cobalt);
+  font-family: var(--mono);
+  font-size: 11px;
+  font-weight: 700;
+}
+
+.crumb.on .crumb-fork {
+  color: var(--cobalt);
+}
+
+.crumb-item.shared .crumb {
+  border-style: dashed;
+  background: var(--recess);
+  color: var(--muted);
+  cursor: default;
+  opacity: 1;
+}
+
+.crumb-item.fork-point .crumb:not(.on) {
+  border-color: var(--ink-2);
+}
+
+/*
+ * A narrow screen wraps the trail onto tidy rows of whole pills, none scrolled or sheared off, and each pill shows its
+ * step and a word or two (`data-short`). The full label stays the button's accessible name (`aria-label`).
+ */
+@media (max-width: 640px) {
+  .crumbs {
+    max-width: 100%;
+    flex-wrap: wrap;
+    gap: 6px 0;
+    overflow: visible;
+  }
+
+  .crumb-item {
+    flex: 0 1 auto;
+    max-width: 100%;
+  }
+
+  .crumb-item:not(:last-child)::after {
+    margin: 0 6px;
+  }
+
+  .crumb {
+    min-width: 0;
+    max-width: 100%;
+    min-height: 40px;
+    gap: 5px;
+    padding: 0 11px;
+    border-radius: 4px;
+    font-size: 12px;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+
+  .crumb-label {
+    display: none;
+  }
+
+  .crumb[data-short]::after {
+    content: attr(data-short);
+    min-width: 0;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+
+  .crumb:not(.on):not(:disabled)[data-short]::before {
+    content: "↶";
+    color: var(--ink-2);
+    font-weight: 700;
+  }
+
+  .crumb-fork {
+    order: 1;
+  }
+}
+
+/* Prompt and choices -------------------------------------------------------------------------------------------- */
+
+.prompt {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.prompt-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px 12px;
+  min-height: 30px;
+}
+
+/*
+ * Where the run stands, as calm status: slate ink after the same live cobalt dot as the source's PAUSED pill. Cobalt
+ * text is kept for what can be clicked.
+ */
+.prompt-eyebrow {
+  color: var(--ink-2);
+  font-size: 12.5px;
+  font-weight: 600;
+  letter-spacing: 0.01em;
+}
+
+.prompt-eyebrow .status-dot {
+  display: inline-block;
+  width: 6px;
+  height: 6px;
+  margin: 0 7px 0 1px;
+  border-radius: 50%;
+  background: var(--cobalt);
+  vertical-align: 0.1em;
+}
+
+/* A phone's glance at the paused code; the source folio beside the prompt does this on a wide screen. */
+/*
+ * The head (function name, "Code & values ↓") sits above a hairline that runs the peek's full inner width; the cobalt bar
+ * marks the paused call's lines alone, on the frame's left edge, never the head.
+ */
+.code-peek {
+  display: none;
+  flex-direction: column;
+  padding: 6px 10px 0;
+  border: 1px solid var(--rule);
+  background: #f6f4ee;
+}
+
+.peek-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  margin: 0 -10px;
+  padding: 0 10px 5px;
+  border-bottom: 1px solid var(--rule-2);
+  line-height: 16px;
+}
+
+/*
+ * The paused call's lines, full bleed: the paused-row cobalt wash from the cobalt bar (over the peek's left border) to
+ * its right inner border and down to its bottom one, so no strip of the beige frame shows beside or under the tint.
+ */
+.code-peek-lines {
+  margin: 0 -10px 0 -11px;
+  padding: 9px 10px 10px 9px;
+  border-left: 3px solid var(--cobalt);
+  background: var(--cobalt-wash);
+}
+
+.peek-file {
+  min-width: 0;
+  overflow: hidden;
+  font-size: 12.5px;
+  font-weight: 700;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+/* The workflow's hook beside its name, as the source folio's subtitle says it on a wide screen: quiet, never bold. */
+.peek-no-await {
+  color: var(--muted);
+  font-family: var(--sans);
+  font-size: 11.5px;
+  font-weight: 500;
+}
+
+/*
+ * The hook shows only where the whole head fits on one line beside "Code & values ↓" with 8px+ of air, never cut. In the
+ * head's content width (312px on a 390px phone): "taxReturn(flow) · no await" needs 293px; the longer
+ * "spendApproval(flow)" and "dunningRecovery(flow)" need up to ~338px, so a phone shows them by name alone.
+ */
+.code-peek-head {
+  container: peek-head / inline-size;
+}
+
+@container peek-head (max-width: 294px) {
+  .peek-no-await {
+    display: none;
+  }
+}
+
+@container peek-head (max-width: 340px) {
+  .app[data-workflow="spend-approval"] .peek-no-await,
+  .app[data-workflow="dunning-recovery"] .peek-no-await {
+    display: none;
+  }
+}
+
+/* A phone's Run footer under the Audit Ledger: Freeze to URL and Restore URL, hidden where the strip carries them. */
+.mobile-url-footer {
+  display: none;
+}
+
+.peek-head .source-head-right {
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  gap: 8px;
+}
+
+.status-pill {
+  padding: 3px 7px;
+  font-size: 10.5px;
+}
+
+.peek-code {
+  display: flex;
+  flex-direction: column;
+  font-size: 12px;
+  line-height: 18px;
+}
+
+.peek-line {
+  display: grid;
+  grid-template-columns: 22px minmax(0, 1fr);
+}
+
+/* 40px of hit area on the head row, 16px of layout: the negative margins keep the peek compact. */
+.peek-more {
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  min-height: 40px;
+  margin: -12px 0;
+  padding: 0 0 0 12px;
+  color: var(--cobalt);
+  font-size: 12.5px;
+  font-weight: 600;
+  text-decoration: none;
+}
+
+.peek-more:hover {
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
+
+.peek-no {
+  flex: none;
+  color: var(--ink-2);
+  font-weight: 700;
+  user-select: none;
+}
+
+/* Each line starts at its own indent (`--lead`); a wrapped remainder hangs two columns further in, under its call. */
+.peek-text {
+  min-width: 0;
+  padding-left: calc(var(--lead, 0ch) + 2ch);
+  color: var(--ink);
+  text-indent: -2ch;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+
+.prompt-question {
+  font-size: 24px;
+  font-weight: 700;
+  letter-spacing: -0.02em;
+  line-height: 1.2;
+}
+
+.prompt-context {
+  max-width: 62ch;
+  color: var(--ink-2);
+}
+
+.choices {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(190px, 1fr));
+  gap: 10px;
+  margin-top: 6px;
+}
+
+/* A tactile first click: an elevated card, its impact and an unmistakable "Choose →" on one footer row. */
+.choice {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  min-width: 0;
+  padding: 12px 12px 10px;
+  border: 1px solid #c9c4b6;
+  border-top: 3px solid #c9c4b6;
+  border-radius: 3px;
+  background: var(--bond);
+  box-shadow:
+    0 2px 5px rgba(23, 28, 36, 0.06),
+    0 1px 1px rgba(23, 28, 36, 0.04);
+  text-align: left;
+  cursor: pointer;
+  transition:
+    border-color 120ms ease,
+    background-color 120ms ease,
+    box-shadow 120ms ease,
+    transform 120ms ease;
+}
+
+.choice:hover:not([aria-disabled="true"]) {
+  border-color: var(--cobalt-border);
+  border-top-color: var(--cobalt);
+  box-shadow:
+    0 8px 18px rgba(31, 78, 184, 0.18),
+    0 2px 4px rgba(31, 78, 184, 0.1);
+  transform: translateY(-2px);
+}
+
+.choice:active:not([aria-disabled="true"]) {
+  box-shadow: 0 1px 2px rgba(23, 28, 36, 0.08);
+  transform: none;
+}
+
+/*
+ * Impact left, the "Choose →" pill right, centred on one row; where a card is too narrow for both, the pill drops whole
+ * to its own line.
+ */
+.choice-foot {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 4px 16px;
+  margin-top: auto;
+  padding-top: 8px;
+  border-top: 1px solid var(--rule-2);
+}
+
+/*
+ * The card's call to action: the page's one solid architectural-ink pill, unmistakable at a squint, turning cobalt as
+ * the card lifts. Ink keeps the card to its tone's top rule and impact, never a third bright hue.
+ */
+.choice-cue {
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  margin-left: auto;
+  padding: 4px 10px;
+  border: 1px solid var(--ink);
+  border-radius: 3px;
+  background: var(--ink);
+  color: #ffffff;
+  font-size: 12px;
+  font-weight: 600;
+  line-height: 16px;
+  white-space: nowrap;
+  transition:
+    background-color 120ms ease,
+    border-color 120ms ease,
+    color 120ms ease;
+}
+
+.choice:hover:not([aria-disabled="true"]) .choice-cue {
+  border-color: var(--cobalt);
+  background: var(--cobalt);
+  color: #ffffff;
+}
+
+.choices.compact .choice-cue {
+  padding: 2px 8px;
+}
+
+.choice[aria-disabled="true"] {
+  cursor: progress;
+  opacity: 0.6;
+}
+
+.choice.tone-good {
+  border-top-color: var(--emerald);
+}
+
+.choice.tone-warn {
+  border-top-color: var(--amber);
+}
+
+.choice.tone-risk {
+  border-top-color: var(--crimson);
+}
+
+.choice-head {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.choice-label {
+  font-size: 15px;
+  font-weight: 700;
+  line-height: 1.25;
+}
+
+/* The card's tags, top right: "kept" once explored, then the value `flow.ask(...)` returns for it. */
+.choice-tags {
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  gap: 6px;
+  margin-top: 1px;
+}
+
+.choice-token {
+  padding: 1px 6px;
+  border: 1px solid var(--rule);
+  border-radius: 3px;
+  background: var(--paper);
+  color: var(--ink-2);
+  font-size: 11px;
+  font-weight: 600;
+  line-height: 16px;
+  white-space: nowrap;
+}
+
+.choice-explored {
+  flex: none;
+  padding: 1px 6px;
+  border: 1px solid var(--cobalt-border);
+  border-radius: 2px;
+  background: var(--cobalt-wash);
+  color: var(--cobalt);
+  font-family: var(--mono);
+  font-size: 10.5px;
+  font-weight: 600;
+  text-transform: uppercase;
+}
+
+/* Two hand-set lines: `pretty` keeps a last word from sitting alone on its own line. */
+.choice-rationale {
+  color: var(--ink-2);
+  font-size: 12.5px;
+  line-height: 1.4;
+  text-wrap: pretty;
+}
+
+.choice-impact {
+  min-width: 0;
+  font-size: 12px;
+  font-weight: 600;
+}
+
+.tone-good .choice-impact,
+.tone-good.outcome-chip,
+dd.tone-good {
+  color: var(--emerald);
+}
+
+.tone-warn .choice-impact,
+.tone-warn.outcome-chip,
+dd.tone-warn {
+  color: var(--amber);
+}
+
+.tone-risk .choice-impact,
+.tone-risk.outcome-chip,
+dd.tone-risk {
+  color: var(--crimson);
+}
+
+.tone-neutral .choice-impact {
+  color: var(--ink-2);
+}
+
+.choices.compact {
+  grid-template-columns: 1fr;
+  gap: 6px;
+}
+
+.choices.compact .choice {
+  flex-direction: row;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 9px 12px;
+}
+
+.choices.compact .choice-label {
+  font-size: 13.5px;
+}
+
+.choices.compact .choice-foot {
+  flex: none;
+  gap: 8px;
+  margin: 0;
+  padding: 0;
+  border: 0;
+}
+
+.choices.compact .choice-impact {
+  margin: 0;
+  font-size: 11.5px;
+  text-align: right;
+}
+
+/* Terminal ----------------------------------------------------------------------------------------------------- */
+
+.terminal {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  padding: 16px 18px;
+  border: 1px solid var(--emerald-border);
+  border-left: 4px solid var(--emerald);
+  background: var(--emerald-wash);
+}
+
+.terminal.tone-warn {
+  border-color: var(--amber-border);
+  border-left-color: var(--amber);
+  background: var(--amber-wash);
+}
+
+.terminal.tone-risk {
+  border-color: var(--crimson-border);
+  border-left-color: var(--crimson);
+  background: var(--crimson-wash);
+}
+
+.terminal-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+}
+
+.terminal-eyebrow {
+  color: var(--ink-2);
+  font-size: 12px;
+}
+
+.terminal-headline {
+  font-size: 22px;
+  font-weight: 700;
+  letter-spacing: -0.015em;
+}
+
+.terminal-figures {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px 28px;
+}
+
+.terminal-figures dt {
+  color: var(--ink-2);
+  font-size: 11px;
+  font-weight: 600;
+  letter-spacing: 0.07em;
+  text-transform: uppercase;
+}
+
+.terminal-figures dd {
+  font-size: 17px;
+  font-weight: 700;
+}
+
+.terminal-note {
+  color: var(--ink-2);
+  font-size: 12.5px;
+}
+
+.outcome-chip {
+  display: inline-block;
+  font-weight: 700;
+}
+
+/* Ledger ------------------------------------------------------------------------------------------------------ */
+
+.ledger {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  min-width: 0;
+}
+
+.section-head-title {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  min-width: 0;
+}
+
+.ledger-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding-bottom: 6px;
+  border-bottom: 2px solid var(--ink);
+}
+
+.ledger-count {
+  color: var(--muted);
+  font-size: 12px;
+}
+
+.ledger-scroll {
+  max-height: 300px;
+  overflow: auto;
+}
+
+.ledger-table,
+.paths-table {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: 13px;
+}
+
+.ledger-table th,
+.paths-table th {
+  position: sticky;
+  top: 0;
+  padding: 6px 8px;
+  border-bottom: 1px solid var(--rule);
+  background: var(--bond);
+  color: var(--muted);
+  font-size: 11px;
+  font-weight: 600;
+  letter-spacing: 0.07em;
+  text-align: left;
+  text-transform: uppercase;
+}
+
+.ledger-table td,
+.paths-table td {
+  padding: 7px 8px;
+  border-bottom: 1px solid var(--rule-2);
+  vertical-align: top;
+}
+
+.paths-table td {
+  vertical-align: middle;
+}
+
+.ledger-table .col-no,
+.paths-table .col-no {
+  width: 1%;
+  color: var(--muted);
+  font-family: var(--mono);
+  font-size: 12px;
+  white-space: nowrap;
+}
+
+.ledger-table .col-kind {
+  width: 7.5em;
+  color: var(--ink-2);
+  font-size: 12px;
+}
+
+.ledger-table .col-amount,
+.paths-table .col-amount {
+  width: 8.5em;
+  font-family: var(--mono);
+  text-align: right;
+  white-space: nowrap;
+}
+
+.ledger-table th.col-amount,
+.paths-table th.col-amount {
+  text-align: right;
+}
+
+.col-amount.pos {
+  color: var(--emerald);
+}
+
+/* Gross income is the starting figure, not a gain: unsigned, in plain ink. */
+.col-amount.income {
+  color: var(--ink);
+}
+
+.col-amount.neg {
+  color: var(--crimson);
+}
+
+/* A deduction lowers what is owed: favourable, so neutral cobalt rather than loss crimson. */
+.col-amount.deduct {
+  color: var(--cobalt);
+}
+
+.col-amount.zero {
+  color: var(--ink-2);
+}
+
+.ledger-table tr.shared td {
+  background: var(--recess);
+  color: var(--ink-2);
+}
+
+.ledger-table tr.shared-summary td.col-entry {
+  color: var(--ink-2);
+  font-style: italic;
+}
+
+/* Source folio ------------------------------------------------------------------------------------------------ */
+
+.source-folio {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  min-width: 0;
+  padding: 20px 20px 24px;
+  border-left: 1px solid var(--rule);
+  background: var(--recess);
+}
+
+/* Listing and variables are two sections: 28px apart, like the decision folio's. */
+.source-folio .locals {
+  margin-top: 8px;
+}
+
+.source-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+}
+
+.source-title {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
+}
+
+.source-file {
+  font-size: 14px;
+  font-weight: 700;
+}
+
+.source-sub {
+  color: var(--muted);
+  font-size: 12px;
+}
+
+.source-head-right {
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  gap: 8px;
+}
+
+.status-pill {
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  gap: 6px;
+  padding: 3px 8px;
+  border: 1px solid transparent;
+  border-radius: 999px;
+  font-size: 11px;
+  font-weight: 700;
+  letter-spacing: 0.04em;
+}
+
+/* Status, not an action: a passive linen pill with a live cobalt dot, never the choices' solid cobalt. */
+.pill-paused {
+  border-color: var(--rule);
+  background: var(--paper);
+  color: var(--ink-2);
+}
+
+.pill-paused::before {
+  content: "";
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background: var(--cobalt);
+}
+
+.pill-done {
+  border-color: var(--rule);
+  background: var(--recess);
+  color: var(--ink-2);
+}
+
+.source-frame {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  border: 1px solid var(--rule);
+  background: #f6f4ee;
+}
+
+.source {
+  margin: 0;
+  padding: 10px 0;
+  overflow-x: auto;
+  font-size: 13px;
+  line-height: 21px;
+}
+
+.source code {
+  display: block;
+  min-width: max-content;
+}
+
+.code-line {
+  display: flex;
+  align-items: center;
+  gap: 0;
+  padding-right: 12px;
+  border-left: 3px solid transparent;
+  scroll-margin-top: 24px;
+}
+
+.code-no {
+  flex: none;
+  width: 2.9em;
+  padding-right: 10px;
+  color: var(--muted);
+  text-align: right;
+  user-select: none;
+  -webkit-user-select: none;
+}
+
+.code-text {
+  white-space: pre;
+  color: var(--ink);
+}
+
+.code-line.ask-line .code-no {
+  color: var(--muted);
+  font-weight: 500;
+}
+
+.code-line.hot {
+  background: var(--cobalt-wash);
+  border-left-color: var(--cobalt);
+}
+
+/* One active line: only the paused line's number turns bold cobalt; later pause points stay calm. */
+.code-line.hot .code-no {
+  color: var(--cobalt);
+  font-weight: 700;
+}
+
+.code-line.hot.cursor-b .code-no {
+  color: var(--emerald);
+}
+
+.code-line.hot.cursor-a.cursor-b .code-no {
+  color: var(--ink);
+}
+
+.code-line.cursor-b {
+  background: var(--emerald-wash);
+  border-left-color: var(--emerald);
+}
+
+.code-line.cursor-a.cursor-b {
+  background: linear-gradient(90deg, var(--cobalt-wash), var(--emerald-wash));
+  border-left-color: var(--ink);
+}
+
+/* The paused call's later lines share its wash and rail; only its first line's number is bold. */
+.code-line.hot.hot-cont .code-no {
+  color: var(--muted);
+  font-weight: 500;
+}
+
+/* The split's cursor letters get a column of their own between the numbers and the code: they never cover text. */
+.code-gutter {
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  gap: 2px;
+  width: 40px;
+  padding-right: 8px;
+  user-select: none;
+  -webkit-user-select: none;
+}
+
+.code-badge {
+  display: inline-grid;
+  place-items: center;
+  width: 15px;
+  height: 15px;
+  border-radius: 2px;
+  font-family: var(--mono);
+  font-size: 10px;
+  font-weight: 800;
+  line-height: 1;
+}
+
+.code-pill {
+  display: inline-block;
+  padding: 1px 7px;
+  border-radius: 2px;
+  font-family: var(--mono);
+  font-size: 10.5px;
+  font-weight: 700;
+  line-height: 16px;
+  letter-spacing: 0.03em;
+  white-space: nowrap;
+}
+
+.pill-run,
+.pill-a {
+  background: var(--cobalt);
+  color: #ffffff;
+}
+
+.pill-b {
+  background: var(--emerald);
+  color: #ffffff;
+}
+
+.tok-keyword {
+  color: #1f4eb8;
+  font-weight: 600;
+}
+
+.tok-string {
+  color: #156f49;
+}
+
+.tok-number {
+  color: #8f4e00;
+}
+
+.tok-comment {
+  color: #47505e;
+  font-style: italic;
+}
+
+/*
+ * The pause keyword: a soft cobalt tint, never an underline that reads as a link. No padding or margin, so
+ * `flow.ask("…"` stays on the monospace grid with no gap before its bracket; a spread shadow draws the tint's edge.
+ */
+.tok-ask {
+  margin: 0;
+  padding: 0;
+  border-radius: 2px;
+  background: #dbe8fe;
+  box-shadow: 0 0 0 2px #dbe8fe;
+  color: #163d99;
+  font-weight: 700;
+  text-decoration: none;
+}
+
+.code-line.cursor-b:not(.cursor-a) .tok-ask {
+  background: #d3f1e2;
+  box-shadow: 0 0 0 2px #d3f1e2;
+  color: #0e5839;
+}
+
+.tok-call {
+  color: #283244;
+  font-weight: 500;
+}
+
+.source-foot {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 4px 10px;
+  border-top: 1px solid var(--rule);
+  color: var(--muted);
+  font-size: 12px;
+}
+
+.locals {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.locals-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+/* Hairline grid of cells: 1–3 paused locals sit in one row; 4+ form a symmetric 2-column grid with zero truncation. */
+.locals-list {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(120px, 1fr));
+  gap: 1px;
+  border-top: 1px solid var(--rule);
+  border-bottom: 1px solid var(--rule);
+  background: var(--rule-2);
+}
+
+.locals-list:has(> :nth-child(4)) {
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 0;
+  background: var(--bond);
+}
+
+.locals-list:has(> :nth-child(4)) > .local {
+  border-bottom: 1px solid var(--rule-2);
+}
+
+.locals-list:has(> :nth-child(4)) > .local:nth-child(odd) {
+  border-right: 1px solid var(--rule-2);
+}
+
+.locals-list:has(> :nth-child(4)) > .local:last-child,
+.locals-list:has(> :nth-child(4)) > .local:nth-last-child(2):nth-child(odd) {
+  border-bottom: 0;
+}
+
+.local {
+  display: flex;
+  min-width: 0;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 10px;
+  padding: 7px 12px;
+  background: var(--bond);
+  font-size: 12.5px;
+}
+
+.local dt {
+  color: var(--ink-2);
+}
+
+.local dd {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-weight: 600;
+}
+
+.local-string {
+  color: var(--emerald);
+}
+
+.local-boolean {
+  color: var(--cobalt);
+}
+
+/* ------------------------------------------------------------------------------------------------------------- */
+/* What-If Split                                                                                                 */
+/* ------------------------------------------------------------------------------------------------------------- */
+
+.split-folio {
+  display: flex;
+  flex-direction: column;
+}
+
+.scenario-seg {
+  display: none;
+  align-self: flex-start;
+}
+
+.diptych {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 230px minmax(0, 1fr);
+  align-items: start;
+  background: var(--bond);
+}
+
+.scenario {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  min-width: 0;
+  padding: 16px 18px 18px;
+  border-top: 3px solid var(--cobalt);
+}
+
+.scenario-b {
+  border-top-color: var(--emerald);
+}
+
+/* Keep Scenario B's active breadcrumb, fork badge, and live pause dot in Branch B's emerald channel. */
+.scenario-b .crumb:hover:not(:disabled) {
+  border-color: var(--emerald-border);
+  background: var(--emerald-wash);
+}
+
+.scenario-b .crumb:not(.on):not(:disabled):hover .crumb-label::before {
+  color: var(--emerald);
+}
+
+.scenario-b .crumb.on {
+  border-color: var(--emerald-border);
+  background: var(--emerald-wash);
+  box-shadow: inset 0 -2px 0 var(--emerald);
+}
+
+.scenario-b .crumb-fork,
+.scenario-b .crumb.on .crumb-fork {
+  color: var(--emerald);
+}
+
+.scenario-b .prompt-eyebrow .status-dot {
+  background: var(--emerald);
+}
+
+.scenario-tab-choice {
+  color: var(--muted);
+  font-weight: 500;
+}
+
+.scenario-seg button {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.scenario-head {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.scenario-name {
+  font-size: 17px;
+  font-weight: 700;
+  letter-spacing: -0.01em;
+}
+
+.scenario-a .scenario-name,
+.scenario-a .scenario-cursor {
+  color: var(--cobalt);
+}
+
+.scenario-b .scenario-name,
+.scenario-b .scenario-cursor {
+  color: var(--emerald);
+}
+
+.scenario-cursor {
+  font-size: 12px;
+  font-weight: 700;
+  text-decoration: none;
+}
+
+a.scenario-cursor:hover {
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
+
+.fork-marker {
+  padding: 6px 10px;
+  border: 1px solid #cfc9bc;
+  border-left: 3px solid var(--cobalt);
+  background: var(--recess);
+  color: var(--ink);
+  font-size: 12px;
+  font-weight: 600;
+}
+
+.scenario-b .fork-marker {
+  border-left-color: var(--emerald);
+}
+
+.scenario .prompt-question {
+  font-size: 18px;
+}
+
+.scenario-kpis {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr)) minmax(0, 1.15fr);
+  gap: 8px 14px;
+  padding: 10px 0;
+  border-top: 1px solid var(--rule-2);
+  border-bottom: 1px solid var(--rule-2);
+}
+
+.scenario-kpis dt {
+  color: var(--muted);
+  font-size: 10.5px;
+  font-weight: 600;
+  letter-spacing: 0.07em;
+  text-transform: uppercase;
+}
+
+.scenario-kpis dd {
+  font-size: 16px;
+  font-weight: 700;
+}
+
+.kpi-status dd {
+  font-size: 13.5px;
+  font-weight: 600;
+  line-height: 1.45;
+  color: var(--ink-2);
+}
+
+@media (max-width: 1100px) {
+  .scenario-kpis {
+    grid-template-columns: 1fr 1fr;
+    gap: 10px 14px;
+  }
+
+  .kpi-status {
+    grid-column: 1 / -1;
+    padding-top: 4px;
+  }
+}
+
+.scenario .ledger-scroll {
+  max-height: 220px;
+}
+
+.scenario .col-kind {
+  display: none;
+}
+
+.seal-lane-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 10px;
+}
+
+.seal-lane {
+  align-self: flex-start;
+}
+
+.seal-lane-note {
+  color: var(--muted);
+  font-size: 12px;
+}
+
+.spine {
+  position: sticky;
+  top: 12px;
+  display: flex;
+  flex-direction: column;
+  align-items: stretch;
+  gap: 14px;
+  align-self: stretch;
+  padding: 18px 16px;
+  border-right: 1px solid var(--rule);
+  border-left: 1px solid var(--rule);
+  background: var(--recess);
+  text-align: center;
+}
+
+.spine-head {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+}
+
+.spine-eyebrow {
+  color: var(--muted);
+  font-size: 11px;
+  font-weight: 600;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+}
+
+.spine-mobile-tag {
+  display: none;
+}
+
+.spine-figure {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  padding-bottom: 12px;
+  border-bottom: 1px solid var(--rule);
+}
+
+.spine-value {
+  font-size: 28px;
+  font-weight: 700;
+  letter-spacing: -0.02em;
+  line-height: 1.1;
+}
+
+.spine-secondary .spine-value {
+  font-size: 19px;
+}
+
+.spine-caption {
+  color: var(--ink-2);
+  font-size: 12px;
+}
+
+.delta-better .spine-value {
+  color: var(--emerald);
+}
+
+.delta-worse .spine-value {
+  color: var(--crimson);
+}
+
+.delta-even .spine-value {
+  color: var(--ink-2);
+}
+
+.spine-status {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  text-align: left;
+}
+
+.spine-status div {
+  display: grid;
+  grid-template-columns: 22px 1fr;
+  align-items: baseline;
+  gap: 6px;
+  font-size: 12.5px;
+}
+
+.spine-status dt {
+  font-family: var(--mono);
+  font-weight: 700;
+}
+
+.spine-status dd {
+  display: flex;
+  flex-direction: column;
+  gap: 1px;
+  min-width: 0;
+}
+
+.spine-choice {
+  color: var(--ink);
+  font-weight: 600;
+}
+
+.spine-lane-status {
+  color: var(--muted);
+  font-size: 11.5px;
+}
+
+.status-a dt {
+  color: var(--cobalt);
+}
+
+.status-b dt {
+  color: var(--emerald);
+}
+
+.spine-note {
+  color: var(--ink-2);
+  font-size: 12px;
+}
+
+.inspector {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  padding: 16px 18px;
+  border-top: 1px solid var(--rule);
+  background: var(--recess);
+}
+
+.inspector-body {
+  display: grid;
+  grid-template-columns: minmax(548px, 1.45fr) minmax(300px, 1fr);
+  align-items: start;
+  gap: 16px;
+}
+
+.inspector-locals {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+  min-width: 0;
+}
+
+.split-locals-card {
+  padding: 12px 14px 4px;
+  border: 1px solid var(--rule);
+  border-top: 3px solid var(--cobalt);
+  background: var(--bond);
+}
+
+.split-locals-b {
+  border-top-color: var(--emerald);
+}
+
+.split-locals-card .locals-list {
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 0;
+  border-bottom: 0;
+  background: var(--bond);
+}
+
+.split-locals-card .locals-list > .local {
+  border-bottom: 1px solid var(--rule-2);
+}
+
+.split-locals-card .locals-list > .local:nth-child(odd) {
+  border-right: 1px solid var(--rule-2);
+}
+
+.split-locals-card .locals-list > .local:last-child,
+.split-locals-card .locals-list > .local:nth-last-child(2):nth-child(odd) {
+  border-bottom: 0;
+}
+
+.split-locals-a .section-title {
+  color: var(--cobalt);
+}
+
+.split-locals-b .section-title {
+  color: var(--emerald);
+}
+
+@media (max-width: 1100px) {
+  .inspector-body {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+
+.cursor-legend {
+  display: inline-flex;
+  gap: 6px;
+}
+
+.empty-folio {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 12px;
+  padding: 24px 28px;
+  background: var(--bond);
+}
+
+/* ------------------------------------------------------------------------------------------------------------- */
+/* Audit Policy                                                                                                  */
+/* ------------------------------------------------------------------------------------------------------------- */
+
+.audit-folio {
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+  padding: 18px 28px 22px;
+}
+
+.audit-head {
+  display: flex;
+  align-items: flex-end;
+  justify-content: space-between;
+  gap: 24px;
+  padding-bottom: 14px;
+  border-bottom: 2px solid var(--ink);
+}
+
+.audit-title {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  max-width: 820px;
+}
+
+.audit-headline {
+  font-size: 24px;
+  font-weight: 700;
+  letter-spacing: -0.02em;
+}
+
+.audit-lede {
+  color: var(--ink-2);
+}
+
+.stamps {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(250px, 1fr));
+  gap: 10px;
+}
+
+.stamp {
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+  padding: 12px 14px;
+  border: 1px solid var(--emerald-border);
+  border-top: 3px solid var(--emerald);
+  background: var(--bond);
+}
+
+.stamp-mark {
+  color: var(--emerald);
+  font-size: 12px;
+  font-weight: 800;
+  letter-spacing: 0.08em;
+}
+
+.stamp.violated {
+  border-color: var(--crimson-border);
+  border-top-color: var(--crimson);
+}
+
+.stamp.violated .stamp-mark {
+  color: var(--crimson);
+}
+
+.stamp-label {
+  font-size: 14px;
+  font-weight: 700;
+}
+
+.stamp-statement {
+  color: var(--ink-2);
+  font-size: 12px;
+}
+
+/* Pinned to each card's foot, so every "paths checked" line sits on one baseline across the row. */
+.stamp-checked {
+  margin-top: auto;
+  padding-top: 4px;
+  color: var(--muted);
+  font-size: 11.5px;
+}
+
+.audit-grid {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+  border: 1px solid var(--rule);
+  background: var(--bond);
+}
+
+.bounds,
+.search-metrics {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding: 14px 18px;
+}
+
+.search-metrics {
+  border-left: 1px solid var(--rule);
+}
+
+.bounds-list {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 0 24px;
+}
+
+.bounds-list div {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 6px 0;
+  border-bottom: 1px solid var(--rule-2);
+}
+
+.bounds-list > div:last-child,
+.bounds-list > div:nth-last-child(2):nth-child(odd) {
+  border-bottom: 0;
+}
+
+.bounds-list dt {
+  min-width: 0;
+  color: var(--ink-2);
+  font-size: 12.5px;
+}
+
+.bounds-list dd {
+  flex: none;
+  font-size: 14px;
+  font-weight: 700;
+  white-space: nowrap;
+}
+
+.paths {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding: 14px 18px;
+  border: 1px solid var(--rule);
+  background: var(--bond);
+}
+
+.paths-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 12px;
+}
+
+.paths-count {
+  margin-left: auto;
+  color: var(--muted);
+  font-size: 12px;
+}
+
+.paths-scroll {
+  max-height: 460px;
+  overflow: auto;
+}
+
+.path-steps {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px;
+}
+
+.path-step {
+  padding: 1px 6px;
+  border: 1px solid var(--rule);
+  border-radius: 2px;
+  background: var(--paper);
+  font-size: 12px;
+  white-space: nowrap;
+}
+
+.path-step.tone-good {
+  border-color: var(--emerald-border);
+}
+
+.path-step.tone-warn {
+  border-color: var(--amber-border);
+}
+
+.path-step.tone-risk {
+  border-color: var(--crimson-border);
+}
+
+.paths-table .col-action {
+  width: 9em;
+  text-align: right;
+}
+
+.paths-table tr.cat-optimal td:first-child {
+  box-shadow: inset 3px 0 0 var(--emerald);
+}
+
+.paths-table tr.cat-risk td:first-child {
+  box-shadow: inset 3px 0 0 var(--crimson);
+}
+
+.audit-pending {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding: 28px;
+  background: var(--bond);
+}
+
+/* Verify Rules when the VM refused: the reason in plain ink under a heading that says it failed, never "Preparing…". */
+.audit-failed {
+  border-left: 3px solid var(--crimson);
+}
+
+.audit-failed .eyebrow {
+  color: var(--crimson);
+}
+
+.audit-failed-reason {
+  max-width: 72ch;
+  color: var(--ink);
+  overflow-wrap: anywhere;
+}
+
+/* What to do next, and a real way out: a fresh session of the same workflow and mode, with no ?save= to fail again. */
+.audit-failed-next {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px 14px;
+  color: var(--muted);
+}
+
+.audit-failed-next .start-fresh {
+  flex: none;
+}
+
+/* ------------------------------------------------------------------------------------------------------------- */
+/* Seal dialog                                                                                                   */
+/* ------------------------------------------------------------------------------------------------------------- */
+
+.seal-backdrop {
+  position: fixed;
+  inset: 0;
+  background: rgba(23, 28, 36, 0.48);
+}
+
+.seal-viewport {
+  position: fixed;
+  inset: 0;
+  display: grid;
+  place-items: center;
+  padding: 16px;
+  overflow: auto;
+}
+
+.seal-popup {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+  width: min(760px, 100%);
+  max-height: calc(100vh - 32px);
+  padding: 22px 24px;
+  overflow: auto;
+  border: 1px solid var(--rule);
+  border-top: 4px solid var(--ink);
+  background: var(--bond);
+  box-shadow: 0 24px 60px rgba(23, 28, 36, 0.22);
+}
+
+.seal-head {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  padding-right: 36px;
+}
+
+.seal-title {
+  font-size: 22px;
+  font-weight: 700;
+  letter-spacing: -0.015em;
+}
+
+.seal-lede {
+  color: var(--ink-2);
+}
+
+.seal-x {
+  position: absolute;
+  top: 14px;
+  right: 14px;
+  display: grid;
+  place-items: center;
+  width: 32px;
+  height: 32px;
+  padding: 0;
+  border: 1px solid var(--rule);
+  border-radius: 2px;
+  background: var(--bond);
+  color: var(--ink-2);
+  font-size: 18px;
+  line-height: 1;
+  cursor: pointer;
+  transition:
+    background-color 120ms ease,
+    border-color 120ms ease,
+    color 120ms ease;
+}
+
+.seal-x:hover {
+  border-color: var(--ink);
+  background: var(--ink);
+  color: #ffffff;
+}
+
+.seal-envelope {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+
+.seal-pending {
+  padding: 12px;
+  border: 1px dashed var(--rule);
+  background: var(--recess);
+  color: var(--ink-2);
+}
+
+/*
+ * A bond spec in two rows on a six-column grid: Format · Bytes · Workflow, a hairline, then Paused at · From. Rules
+ * sit only between cells, so no stray right border or empty grey cell is left at either row's end.
+ */
+.envelope-header {
+  display: grid;
+  grid-template-columns: repeat(6, minmax(0, 1fr));
+  border: 1px solid var(--rule);
+  background: var(--recess);
+}
+
+.envelope-header .env-cell {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
+  padding: 9px 14px;
+}
+
+.envelope-header .env-format,
+.envelope-header .env-bytes,
+.envelope-header .env-workflow {
+  grid-column: span 2;
+}
+
+.envelope-header .env-paused {
+  grid-column: span 4;
+  border-top: 1px solid var(--rule);
+}
+
+.envelope-header .env-from {
+  grid-column: span 2;
+  border-top: 1px solid var(--rule);
+}
+
+.envelope-header .env-bytes,
+.envelope-header .env-workflow,
+.envelope-header .env-from {
+  border-left: 1px solid var(--rule-2);
+}
+
+.envelope-header dt {
+  color: var(--muted);
+  font-size: 10.5px;
+  font-weight: 600;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+}
+
+.envelope-header dd {
+  font-size: 13px;
+  font-weight: 600;
+  word-break: break-word;
+}
+
+.seal-magic {
+  color: var(--cobalt);
+}
+
+.seal-links {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.seal-more {
+  border-top: 1px solid var(--rule-2);
+  padding-top: 8px;
+}
+
+.seal-more-toggle {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  color: var(--ink-2);
+  font-size: 12.5px;
+  font-weight: 600;
+  list-style: none;
+  cursor: pointer;
+  user-select: none;
+}
+
+.seal-more-toggle::-webkit-details-marker {
+  display: none;
+}
+
+.seal-more-toggle::before {
+  content: "▸";
+  color: var(--cobalt);
+  font-size: 11px;
+  transition: transform 120ms ease;
+}
+
+.seal-more[open] > .seal-more-toggle::before {
+  transform: rotate(90deg);
+}
+
+.seal-more-toggle:hover {
+  color: var(--ink);
+}
+
+.seal-more-body {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  margin-top: 10px;
+}
+
+.seal-link-row {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.seal-link-label {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 4px 12px;
+}
+
+.seal-link-name {
+  font-family: var(--mono);
+  font-size: 12.5px;
+  font-weight: 700;
+  white-space: nowrap;
+}
+
+.seal-link-hint {
+  color: var(--muted);
+  font-size: 11.5px;
+}
+
+.seal-link-field {
+  display: flex;
+  gap: 6px;
+  min-width: 0;
+}
+
+.seal-link-input {
+  flex: 1;
+  min-width: 0;
+  height: 36px;
+  padding: 0 10px;
+  border: 1px solid var(--rule);
+  border-radius: 2px;
+  background: var(--paper);
+  color: var(--ink);
+  font-size: 12px;
+  text-overflow: ellipsis;
+}
+
+.seal-wake {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding-top: 14px;
+  border-top: 1px solid var(--rule);
+}
+
+.seal-wake-label {
+  font-size: 11.5px;
+  font-weight: 700;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  color: var(--ink-2);
+}
+
+.seal-input {
+  width: 100%;
+  padding: 10px;
+  border: 1px solid var(--rule);
+  border-radius: 2px;
+  background: var(--paper);
+  color: var(--ink);
+  font-size: 12px;
+  resize: vertical;
+}
+
+.seal-input::placeholder {
+  color: var(--muted);
+  opacity: 1;
+}
+
+.seal-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 8px;
+}
+
+.seal-notice {
+  margin-right: auto;
+  color: var(--ink-2);
+  font-size: 12.5px;
+  font-weight: 600;
+}
+
+.seal-notice.tone-ok {
+  color: var(--emerald);
+}
+
+.seal-notice.tone-warn {
+  color: var(--amber);
+}
+
+.seal-notice.tone-error {
+  color: var(--crimson);
+}
+
+/* ------------------------------------------------------------------------------------------------------------- */
+/* 404                                                                                                           */
+/* ------------------------------------------------------------------------------------------------------------- */
+
+.missing-card {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 12px;
+  max-width: 640px;
+  padding: 32px;
+  border: 1px solid var(--rule);
+  border-top: 4px solid var(--ink);
+  background: var(--bond);
+}
+
+.missing-title {
+  font-size: 28px;
+  letter-spacing: -0.02em;
+}
+
+/* ------------------------------------------------------------------------------------------------------------- */
+/* Narrower screens                                                                                              */
+/* ------------------------------------------------------------------------------------------------------------- */
+
+@media (max-width: 960px) {
+  .code-peek {
+    display: flex;
+  }
+}
+
+/*
+ * A laptop's 2-column choice cards wrap rationales evenly across two balanced lines; a wide screen sets each on one
+ * line, and a phone's full-width 1-column cards flow naturally without a narrow cap.
+ */
+@media (min-width: 901px) and (max-width: 1360px) {
+  .choice-rationale {
+    max-width: 270px;
+    text-wrap: balance;
+  }
+}
+
+/* A laptop keeps the whole masthead on one row: trimmer tabs and gaps, the premise still beside the wordmark. */
+@media (max-width: 1360px) {
+  .metric {
+    padding: 0 16px;
+  }
+
+  /* A laptop's paused values: balanced padding and font size so "withheld 27,400" keeps clean air from cell borders. */
+  .local {
+    gap: 6px;
+    padding: 7px 10px;
+    font-size: 12px;
+  }
+
+  .masthead {
+    gap: 14px;
+  }
+
+  .workflow-tabs {
+    gap: 0;
+  }
+
+  .workflow-tabs [role="tab"] {
+    gap: 6px;
+    padding: 0 10px;
+    font-size: 13.5px;
+  }
+
+  .seg button {
+    padding: 0 11px;
+  }
+
+  .demos-link {
+    padding-left: 14px;
+  }
+
+  /*
+   * A laptop gives the decision folio the rest of the row, so each choice card's impact and its action pill share one
+   * line with 32px+ of air. The source keeps every 56-column line whole at 12.5px in its 488px column: 12px folio
+   * padding and a 4px line tail leave the 56 columns, the rail and the line numbers 24px+ to spare.
+   */
+  .run-folio {
+    grid-template-columns: minmax(0, 1fr) 488px;
+  }
+
+  .decision-folio {
+    gap: 18px;
+    padding: 16px 16px 16px;
+  }
+
+  .strip {
+    padding-right: 16px;
+    padding-left: 16px;
+  }
+
+  .audit-folio {
+    padding-right: 16px;
+    padding-left: 16px;
+  }
+
+  .choices {
+    gap: 8px;
+  }
+
+  .choice {
+    padding-right: 8px;
+    padding-left: 8px;
+  }
+
+  .choice-cue {
+    padding-right: 7px;
+    padding-left: 7px;
+  }
+
+  .choice-foot {
+    gap: 4px 16px;
+  }
+
+  .choice-impact {
+    font-size: 11px;
+    letter-spacing: -0.02em;
+  }
+
+  .source-folio {
+    padding-right: 12px;
+    padding-left: 12px;
+  }
+
+  .code-line {
+    padding-right: 4px;
+  }
+
+  .source {
+    font-size: 12.5px;
+    line-height: 20px;
+  }
+
+  .code-no {
+    width: 2.6em;
+    padding-right: 8px;
+  }
+}
+
+@media (max-width: 1100px) {
+  .masthead {
+    grid-template-columns: auto minmax(0, 1fr) auto;
+    grid-template-areas:
+      "brand tabs demos"
+      "mode mode mode";
+    row-gap: 0;
+  }
+
+  .masthead .mode-seg {
+    justify-self: start;
+    margin-bottom: 10px;
+  }
+
+  /* The premise wraps beside the wordmark rather than crowd the tabs. */
+  .brand-sub {
+    max-width: 210px;
+    white-space: normal;
+  }
+
+  .run-folio {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .source-folio {
+    border-top: 1px solid var(--rule);
+    border-left: 0;
+  }
+
+  .diptych {
+    grid-template-columns: minmax(0, 1fr) 200px minmax(0, 1fr);
+  }
+}
+
+/*
+ * A desktop's two-column Run: the strip's right edge is the source folio's, so the text of Restore URL ends on the same
+ * rail as "PAUSED · LINE 31" and the source frame under it. The ghost button keeps its hover pill; its own right padding
+ * and border hang into the strip's padding instead of pushing the text in.
+ */
+@media (min-width: 1101px) {
+  .strip {
+    padding-right: 20px;
+  }
+
+  .strip-actions .btn.wake-btn:last-child {
+    margin-right: -11px;
+    padding-right: 10px;
+  }
+}
+
+@media (min-width: 1101px) and (max-width: 1360px) {
+  .strip {
+    padding-right: 12px;
+  }
+
+  /* A laptop's masthead: a touch trimmer tabs and modes, so the premise stands 32px+ clear of "01 Tax Return". */
+  .workflow-tabs [role="tab"] {
+    padding: 0 8px;
+  }
+
+  .masthead .mode-seg button {
+    padding: 0 9px;
+  }
+}
+
+@media (max-width: 900px) {
+  :root {
+    --pad: 14px;
+  }
+
+  body {
+    font-size: 14px;
+  }
+
+  .masthead {
+    grid-template-columns: minmax(0, 1fr) auto;
+    grid-template-areas:
+      "brand demos"
+      "tabs tabs"
+      "mode mode";
+    align-items: center;
+    gap: 0 12px;
+    padding-top: 6px;
+  }
+
+  .masthead .brand {
+    min-height: 48px;
+  }
+
+  .brand-sub {
+    max-width: none;
+    white-space: normal;
+    text-wrap: balance;
+  }
+
+  .workflow-tabs {
+    justify-content: flex-start;
+    overflow-x: auto;
+    border-top: 1px solid var(--rule-2);
+    scrollbar-width: none;
+    /* The last tab fades at the edge: the strip scrolls. */
+    mask-image: linear-gradient(90deg, #000 88%, transparent);
+  }
+
+  .workflow-tabs [role="tab"] {
+    min-height: 44px;
+    padding: 0 10px;
+    font-size: 13px;
+  }
+
+  /* The modes share the row in proportion to their labels, so "Fork & Compare" never wraps or crowds its neighbours. */
+  .masthead .mode-seg {
+    display: flex;
+    width: 100%;
+    margin: 8px 0;
+  }
+
+  .masthead .mode-seg button {
+    flex: 1 1 auto;
+    padding: 0 6px;
+    font-size: 12.5px;
+  }
+
+  .strip {
+    flex-direction: column;
+    align-items: stretch;
+    gap: 10px;
+    padding: 10px var(--pad);
+  }
+
+  .audit-folio {
+    padding: 14px var(--pad) 16px;
+  }
+
+  .audit-pending,
+  .empty-folio {
+    padding: 20px var(--pad);
+  }
+
+  .strip-metrics-wrap {
+    width: 100%;
+    justify-content: space-between;
+    gap: 8px;
+  }
+
+  .strip-metrics {
+    flex: 1 1 auto;
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    gap: 8px 0;
+  }
+
+  .metric,
+  .metric:first-child {
+    padding: 0 10px;
+    border-left: 1px solid var(--rule-2);
+  }
+
+  .metric:nth-child(odd) {
+    padding-left: 0;
+    border-left: 0;
+  }
+
+  .metric dd {
+    font-size: 15px;
+  }
+
+  .metric-primary dd {
+    font-size: 17px;
+  }
+
+  .strip-actions {
+    display: flex;
+    gap: 6px;
+  }
+
+  .strip-actions .btn {
+    flex: 1 1 auto;
+    padding: 0 10px;
+    font-size: 12.5px;
+  }
+
+  .workspace {
+    padding: 12px var(--pad) 32px;
+  }
+
+  .decision-folio {
+    gap: 20px;
+    padding: 16px 14px 18px;
+  }
+
+  .prompt-question {
+    font-size: 20px;
+  }
+
+  .choices {
+    grid-template-columns: 1fr;
+    gap: 8px;
+  }
+
+  .choice {
+    padding: 11px 12px 10px;
+  }
+
+  .ledger-table .col-kind {
+    display: none;
+  }
+
+  .source-folio {
+    padding: 14px;
+  }
+
+  /* The A/B toggle sits on the sheet's own inset, a hairline above the diptych. */
+  .scenario-seg {
+    display: inline-flex;
+    align-self: stretch;
+    margin: 10px var(--pad);
+  }
+
+  .diptych {
+    border-top: 1px solid var(--rule-2);
+  }
+
+  .scenario-seg button {
+    flex: 1;
+  }
+
+  .diptych {
+    display: flex;
+    flex-direction: column;
+  }
+
+  .spine {
+    position: static;
+    order: -1;
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    gap: 10px;
+    border: 0;
+    border-bottom: 1px solid var(--rule);
+  }
+
+  .spine-head,
+  .spine-status,
+  .spine-proof,
+  .spine-note,
+  .diverge-btn {
+    grid-column: 1 / -1;
+  }
+
+  .spine-figure {
+    padding-bottom: 0;
+    border-bottom: 0;
+  }
+
+  .spine-value {
+    font-size: 22px;
+  }
+
+  .split-folio[data-scenario="a"] .scenario-b,
+  .split-folio[data-scenario="b"] .scenario-a {
+    display: none;
+  }
+
+  .audit-head {
+    flex-direction: column;
+    align-items: stretch;
+  }
+
+  .audit-headline {
+    font-size: 20px;
+  }
+
+  .audit-grid {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .search-metrics {
+    border-top: 1px solid var(--rule);
+    border-left: 0;
+  }
+
+  .paths-table .col-amount:nth-child(5) {
+    display: none;
+  }
+
+  .seal-link-row {
+    grid-template-columns: minmax(0, 1fr);
+    gap: 4px;
+  }
+
+  .seal-popup {
+    padding: 18px 16px;
+  }
+}
+
+/*
+ * Phones: ForkFlow opposite the "Demos" catalog link with its premise whole on the line beneath; the workflows as
+ * underline tabs; 8px of air, then the modes as a recessed segmented pill, so the two bars never read as one or touch;
+ * then the figures, and in the Run, Freeze to URL and Restore URL as a slim full-width bar right under the choices, in the
+ * first fold and in reading order.
+ */
+@media (max-width: 720px) {
+  .masthead {
+    padding-top: 4px;
+  }
+
+  .masthead .brand {
+    grid-area: 1 / 1 / 2 / 3;
+    display: grid;
+    grid-template-columns: auto minmax(0, 1fr);
+    grid-template-rows: 26px 14px;
+    grid-template-areas:
+      "mark word"
+      "sub sub";
+    align-items: center;
+    gap: 6px 9px;
+    min-height: 0;
+    padding-bottom: 8px;
+  }
+
+  .masthead .brand-text {
+    display: contents;
+  }
+
+  .masthead .mark {
+    grid-area: mark;
+    width: 26px;
+    height: 26px;
+  }
+
+  .masthead .wordmark {
+    grid-area: word;
+    font-size: 17px;
+    line-height: 1.15;
+  }
+
+  .masthead .brand-sub {
+    grid-area: sub;
+    max-width: none;
+    font-size: 11.5px;
+    line-height: 14px;
+    white-space: normal;
+  }
+
+  .masthead .masthead-right {
+    grid-area: 1 / 2 / 2 / 3;
+    align-items: flex-start;
+    align-self: start;
+    gap: 6px;
+  }
+
+  .masthead-freeze {
+    display: inline-flex;
+    align-items: flex-start;
+    min-height: 40px;
+    padding: 0;
+    border: 0;
+    background: transparent;
+    cursor: pointer;
+  }
+
+  .masthead-freeze-pill {
+    display: inline-flex;
+    align-items: center;
+    height: 26px;
+    padding: 0 9px;
+    border: 1px solid var(--rule);
+    border-radius: 3px;
+    background: var(--bond);
+    color: var(--ink);
+    font-size: 12px;
+    font-weight: 600;
+    white-space: nowrap;
+  }
+
+  .masthead-freeze:hover .masthead-freeze-pill {
+    border-color: var(--ink-2);
+  }
+
+  /*
+   * The recessed modes pill: 40px targets in a 44px track, 8px under the workflow tabs (so the tab's black underline
+   * never touches its border) and 4px above the masthead's hairline, so the sheet opens by 160px.
+   */
+  .masthead .mode-seg {
+    margin: 8px 0 4px;
+    padding: 1px;
+  }
+
+  .masthead .mode-seg button {
+    min-height: 40px;
+    font-size: 13px;
+  }
+
+  .strip {
+    gap: 0;
+    min-height: 0;
+    padding: 0;
+  }
+
+  .strip-metrics-wrap {
+    padding: 6px var(--pad);
+    gap: 8px;
+  }
+
+  .strip-metrics {
+    padding: 0;
+  }
+
+  /*
+   * Every mode's actions on one compact paper sub-row under the figures, 40px targets that wrap whole rather than run
+   * past the screen: Freeze to URL outlined, the quieter Restore URL beside it.
+   */
+  .strip-actions {
+    display: flex;
+    flex-wrap: wrap;
+    justify-content: flex-start;
+    align-items: center;
+    gap: 6px;
+    padding: 4px 12px 6px;
+    border-top: 1px solid var(--rule-2);
+    background: var(--paper);
+  }
+
+  .strip-actions .btn {
+    flex: none;
+    min-width: 0;
+    min-height: 40px;
+    padding: 0 12px;
+    font-size: 13px;
+  }
+
+  .strip-actions .btn.wake-btn {
+    padding: 0 10px;
+  }
+
+  /*
+   * A phone's Run keeps the strip to its figures alone: Freeze to URL and Restore URL move to the folio's footer under
+   * the Audit Ledger, so nothing stands between the figures and the code peek. Fork & Compare, Verify Rules and a
+   * failure panel have no such footer and keep the strip's sub-row.
+   */
+  .app[data-has-folio="true"] .strip .strip-actions {
+    display: none;
+  }
+
+  .mobile-url-footer {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 6px;
+    margin-top: 2px;
+    padding-top: 12px;
+    border-top: 1px solid var(--rule-2);
+  }
+
+  .mobile-split-footer {
+    margin-top: 0;
+    padding: 8px 12px 10px;
+    background: var(--paper);
+  }
+
+  .mobile-split-footer .fork-btn .label-long {
+    display: none;
+  }
+
+  .mobile-split-footer .fork-btn .label-short {
+    display: inline;
+  }
+
+  .scenario .seal-lane-row {
+    display: none;
+  }
+
+  .mobile-url-footer .btn {
+    flex: none;
+    min-width: 0;
+    min-height: 40px;
+    padding: 0 12px;
+    font-size: 13px;
+  }
+
+  .mobile-url-footer .btn.url-footer-wake {
+    padding: 0 10px;
+  }
+
+  /* The step's row is its status alone: "Step 1 · Paused at line 31", as short as its text. */
+  .prompt-head {
+    min-height: 0;
+  }
+
+  /* A phone's code peek stands 18px clear of the question below it (13px here and the prompt's 5px gap). */
+  .code-peek {
+    margin-bottom: 13px;
+  }
+
+  .size-badge {
+    padding: 0 4px;
+    font-size: 10.5px;
+  }
+
+  .workspace {
+    padding-bottom: 20px;
+  }
+
+  .workspace-cue {
+    display: none;
+  }
+}
+
+@media (max-width: 640px) {
+  .demos-link {
+    padding-left: 0;
+    border-left: 0;
+  }
+
+  .demos-long {
+    display: none;
+  }
+
+  .demos-short {
+    display: inline;
+  }
+
+  .demos-link {
+    align-items: flex-start;
+    min-height: 40px;
+    padding-top: 5px;
+  }
+
+  .demos-grid {
+    margin-top: 2px;
+  }
+
+  /* A phone's source wraps instead of scrolling: every line stays whole on screen. */
+  .source {
+    font-size: 12px;
+    line-height: 19px;
+  }
+
+  .source code {
+    min-width: 0;
+  }
+
+  .code-line {
+    align-items: flex-start;
+  }
+
+  .code-text {
+    min-width: 0;
+    white-space: pre-wrap;
+    overflow-wrap: anywhere;
+  }
+}
+
+/* ------------------------------------------------------------------------------------------------------------- */
+/* Phones: the paused question and its choices above the fold, 44px touch targets                              */
+/* ------------------------------------------------------------------------------------------------------------- */
+
+@media (max-width: 480px) {
+  /* Three titles, no numerals: every tab fits one row, so nothing clips and no fade is needed. */
+  .tab-no {
+    display: none;
+  }
+
+  .workflow-tabs {
+    justify-content: space-between;
+    gap: 0;
+    overflow-x: visible;
+    mask-image: none;
+  }
+
+  .workflow-tabs [role="tab"] {
+    flex: 1 1 auto;
+    justify-content: center;
+    min-height: 40px;
+    padding: 0 4px;
+    font-size: 13px;
+  }
+
+  .scenario-seg button,
+  .seg-sm button {
+    min-height: 40px;
+  }
+
+  .masthead .mode-seg button {
+    min-height: 40px;
+  }
+
+  /* The telemetry bar breathes: 6px above its labels, 8px below its pill and figures. */
+  .strip-metrics-wrap {
+    padding: 6px var(--pad) 8px;
+  }
+
+  .strip-metrics {
+    padding: 0;
+  }
+
+  /* One row of three figures; the Ledger Run's two (intake and the money) share the row in halves. */
+  .strip-metrics {
+    grid-template-columns: repeat(3, minmax(0, auto));
+    justify-content: space-between;
+    gap: 0;
+  }
+
+  .strip[data-mode="run"] .strip-metrics,
+  .strip[data-mode="split"] .strip-metrics {
+    grid-template-columns: auto minmax(0, 1fr);
+  }
+
+  /* Inside the sheet a phone's Run shows intake + tax; Compare shows intake + live lines (the spine below carries B vs A delta). */
+  .strip[data-mode="run"] .metric-secondary,
+  .strip[data-mode="split"] .metric-primary {
+    display: none;
+  }
+
+  .strip[data-mode="split"] .metric-intake-cell {
+    order: -1;
+    padding-left: 0;
+    padding-right: 12px;
+    border-left: 0;
+  }
+
+  .strip[data-mode="split"] .metric-lines-cell {
+    padding-left: 14px;
+    border-left: 1px solid var(--rule-2);
+  }
+
+  .metric,
+  .metric:first-child,
+  .metric:nth-child(odd) {
+    min-width: 0;
+    padding: 0 8px;
+    border-left: 1px solid var(--rule-2);
+  }
+
+  .metric:first-child {
+    padding-left: 0;
+    border-left: 0;
+  }
+
+  /* The Run's two halves: the intake pill clear of the centre divider, the money clear of it on the other side. */
+  .strip[data-mode="run"] .metric-intake-cell,
+  .strip[data-mode="split"] .metric-intake-cell {
+    padding-right: 12px;
+  }
+
+  .strip[data-mode="run"] .metric-intake-cell + .metric,
+  .strip[data-mode="split"] .metric-intake-cell + .metric {
+    padding-left: 14px;
+  }
+
+  .metric dt {
+    font-size: 10px;
+    letter-spacing: 0.05em;
+    line-height: 12px;
+  }
+
+  .metric dd,
+  .metric-primary dd {
+    overflow: hidden;
+    font-size: 14px;
+    text-overflow: ellipsis;
+  }
+
+  .metric-note {
+    font-size: 11.5px;
+  }
+
+  .metric dd.metric-intake {
+    font-size: 12.5px;
+    line-height: 19px;
+  }
+
+  .workspace {
+    padding-top: 4px;
+  }
+
+  /*
+   * Past the first decision the trail leads the folio and the ledger carries the figures; on the untouched first pause
+   * the workflow's one-line context stands in for it, compact.
+   */
+  .folio-head:not(.at-start) .folio-kicker {
+    display: none;
+  }
+
+  /* The same uppercase eyebrow as a wide screen, compact, wrapping cleanly so it never clips with ellipses. */
+  .folio-head.at-start .folio-kicker {
+    font-size: 10.5px;
+    letter-spacing: 0.06em;
+    line-height: 15px;
+    text-transform: uppercase;
+    white-space: normal;
+  }
+
+  .folio-kicker .lede-long {
+    display: none;
+  }
+
+  .folio-kicker .lede-short {
+    display: inline;
+  }
+
+  .code-peek {
+    padding-top: 4px;
+  }
+
+  .peek-head {
+    padding-bottom: 4px;
+  }
+
+  .peek-code {
+    line-height: 17px;
+  }
+
+  .ledger {
+    gap: 6px;
+  }
+
+  .ledger-table th {
+    padding-top: 4px;
+    padding-bottom: 4px;
+  }
+
+  .choices {
+    gap: 6px;
+  }
+
+  /* A phone's card: crisp header spacing and a compact impact so it and the action pill share one row. */
+  .choice {
+    gap: 5px;
+    padding: 9px 11px 7px;
+  }
+
+  .choice-head {
+    gap: 8px;
+  }
+
+  .choice-token {
+    padding: 1px 6px;
+    font-size: 11px;
+  }
+
+  .choice-impact {
+    font-size: 10.5px;
+  }
+
+  .choice-cue {
+    padding: 4px 6px;
+    font-size: 11.5px;
+  }
+
+  .choice-rationale {
+    font-size: 12px;
+    line-height: 16px;
+  }
+
+  .choice-foot {
+    padding-top: 4px;
+  }
+
+  /* The phone's ledger: narrower number and amount columns, so each entry reads on one line. */
+  .ledger-table {
+    font-size: 12.5px;
+  }
+
+  .ledger-table th,
+  .ledger-table td {
+    padding-right: 6px;
+    padding-left: 6px;
+  }
+
+  .ledger-table td {
+    padding-top: 6px;
+    padding-bottom: 6px;
+  }
+
+  .ledger-table .col-no {
+    width: 1%;
+    padding-left: 2px;
+    white-space: nowrap;
+  }
+
+  .ledger-table .col-amount {
+    width: auto;
+    padding-right: 2px;
+  }
+
+  .strip-actions {
+    gap: 5px;
+    padding: 4px 10px 6px;
+  }
+
+  .strip[data-mode="split"] .strip-metrics-wrap {
+    padding: 4px var(--pad) 5px;
+  }
+
+  .strip[data-mode="split"] .strip-metrics {
+    padding: 0;
+  }
+
+  .strip[data-mode="split"] .strip-actions {
+    padding: 3px 10px 4px;
+  }
+
+  .strip-actions .btn {
+    gap: 5px;
+    padding: 0 9px;
+    font-size: 12px;
+  }
+
+  .strip-actions .btn.wake-btn {
+    padding: 0 8px;
+  }
+
+  .strip-actions .fork-btn .label-long {
+    display: none;
+  }
+
+  .strip-actions .fork-btn .label-short {
+    display: inline;
+  }
+
+  .scenario-seg {
+    margin: 6px 12px;
+  }
+
+  .split-folio {
+    gap: 0;
+  }
+
+  .diptych {
+    border-top: 0;
+  }
+
+  /* The spine is one compact bar: B vs A tag, then both deltas with their captions stacked beneath so nothing clips at 390px. */
+  .spine {
+    display: flex;
+    flex-direction: row;
+    align-items: center;
+    gap: 10px;
+    min-height: 38px;
+    padding: 5px 12px;
+    border-top: 1px solid var(--rule-2);
+    text-align: left;
+  }
+
+  .spine-head {
+    flex: none;
+    justify-content: flex-start;
+    gap: 5px;
+  }
+
+  .spine-mobile-tag {
+    display: inline-flex;
+    flex: none;
+    align-items: center;
+    padding: 3px 6px;
+    border: 1px solid var(--rule);
+    border-radius: 3px;
+    background: var(--bond);
+    color: var(--ink-2);
+    font-size: 10.5px;
+    font-weight: 700;
+    letter-spacing: 0.04em;
+    text-transform: uppercase;
+    white-space: nowrap;
+  }
+
+  .spine-eyebrow,
+  .spine-status,
+  .spine-note {
+    display: none;
+  }
+
+  .spine-figure {
+    flex: 1 1 0;
+    min-width: 0;
+    flex-direction: column;
+    align-items: flex-start;
+    gap: 1px;
+  }
+
+  .spine-value,
+  .spine-secondary .spine-value {
+    font-size: 16px;
+    line-height: 1.15;
+  }
+
+  .spine-caption {
+    overflow: hidden;
+    font-size: 10.5px;
+    line-height: 1.2;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+
+  .spine .diverge-btn {
+    flex: none;
+    min-height: 40px;
+    padding: 0 10px;
+  }
+
+  .scenario {
+    gap: 7px;
+    padding: 8px 12px 12px;
+    border-top-width: 2px;
+  }
+
+  .scenario-head {
+    margin-bottom: -2px;
+  }
+
+  .scenario-name {
+    font-size: 14.5px;
+  }
+
+  .scenario .scenario-kpis {
+    padding: 7px 0;
+    gap: 4px 12px;
+  }
+
+  .scenario .choices.compact .choice {
+    gap: 14px;
+    padding: 8px 10px;
+  }
+
+  /* The scenario's head already says where it forked; the strip already says intake ran once. */
+  .fork-marker {
+    display: none;
+  }
+
+  /* Nothing in the split may grow past the screen: the crumbs wrap inside their column instead. */
+  .split-folio,
+  .diptych,
+  .scenario,
+  .prompt,
+  .choices {
+    min-width: 0;
+    max-width: 100%;
+  }
+
+  .scenario .prompt-question,
+  .prompt-question {
+    font-size: 19px;
+  }
+
+  .prompt-context {
+    display: none;
+  }
+
+  .decision-folio {
+    gap: 12px;
+    padding-top: 6px;
+  }
+
+  .folio-head + .prompt {
+    margin-top: -8px;
+  }
+
+  .folio-head:not(.at-start) + .prompt {
+    margin-top: 2px;
+  }
+
+  .scenario .crumbs {
+    margin-bottom: 4px;
+  }
+
+  /* The phone's prompt packs its status row, code peek and question 5px apart, so the question sits in the upper half. */
+  .prompt {
+    gap: 5px;
+  }
+
+  .mobile-split-footer {
+    gap: 5px;
+    padding: 6px 10px 8px;
+  }
+
+  .mobile-split-footer .btn {
+    gap: 5px;
+    padding: 0 9px;
+    font-size: 12px;
+  }
+
+  .mobile-split-footer .btn.url-footer-wake {
+    padding: 0 8px;
+  }
+
+  /* The fork spans the full column width on a phone, balancing the choice cards above and the ledger rule below. */
+  .btn.fork-bridge {
+    width: 100%;
+    justify-content: center;
+    min-height: 40px;
+    margin: 2px 0 6px 0;
+  }
+
+  .choice {
+    min-height: 44px;
+  }
+
+  .btn {
+    min-height: 44px;
+  }
+
+  .btn-link {
+    min-height: 40px;
+  }
+
+  .envelope-header {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+
+  .envelope-header .env-format,
+  .envelope-header .env-bytes {
+    grid-column: span 1;
+  }
+
+  .envelope-header .env-workflow,
+  .envelope-header .env-paused,
+  .envelope-header .env-from {
+    grid-column: 1 / -1;
+    border-left: 0;
+    border-top: 1px solid var(--rule);
+  }
+
+  .bounds-list {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .bounds-list > div:nth-last-child(2):nth-child(odd) {
+    border-bottom: 1px solid var(--rule-2);
+  }
+}
+
+/* ------------------------------------------------------------------------------------------------------------- */
+/* Contextual Explain system (`?` inline popovers + global `? Explain` toggle & callout cards)                   */
+/* ------------------------------------------------------------------------------------------------------------- */
+
+/* Top-bar `? Explain` toggle button: subtle hairline pill that shifts to solid cobalt when active. */
+.explain-toggle {
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  gap: 6px;
+  min-height: 30px;
+  padding: 0 10px 0 6px;
+  border: 1px solid var(--rule);
+  border-radius: 3px;
+  background: var(--bond);
+  color: var(--ink-2);
+  font-size: 12.5px;
+  font-weight: 600;
+  letter-spacing: 0.01em;
+  white-space: nowrap;
+  cursor: pointer;
+  transition:
+    background-color 120ms ease,
+    border-color 120ms ease,
+    color 120ms ease;
+}
+
+.explain-toggle:hover {
+  border-color: var(--cobalt-border);
+  background: var(--cobalt-wash);
+  color: var(--cobalt);
+}
+
+.explain-toggle-glyph {
+  display: inline-grid;
+  place-items: center;
+  width: 18px;
+  height: 18px;
+  border: 1px solid var(--rule);
+  border-radius: 999px;
+  background: var(--paper);
+  color: var(--ink-2);
+  font-size: 11px;
+  font-weight: 700;
+  line-height: 1;
+}
+
+.explain-toggle:hover .explain-toggle-glyph {
+  border-color: var(--cobalt-border);
+  background: var(--bond);
+  color: var(--cobalt);
+}
+
+.explain-toggle[aria-pressed="true"] {
+  border-color: var(--cobalt);
+  background: var(--cobalt);
+  color: #ffffff;
+}
+
+.explain-toggle[aria-pressed="true"] .explain-toggle-glyph {
+  border-color: rgba(255, 255, 255, 0.45);
+  background: rgba(255, 255, 255, 0.16);
+  color: #ffffff;
+}
+
+.explain-toggle[aria-pressed="true"]:hover {
+  border-color: #193f96;
+  background: #193f96;
+  color: #ffffff;
+}
+
+.explain-toggle[aria-pressed="true"]:hover .explain-toggle-glyph {
+  border-color: rgba(255, 255, 255, 0.55);
+  background: rgba(255, 255, 255, 0.22);
+  color: #ffffff;
+}
+
+/* Inline `?` trigger button anchored to each major pane and concept. */
+.explain-anchor {
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  justify-content: center;
+}
+
+.explain-btn {
+  display: inline-grid;
+  place-items: center;
+  width: 21px;
+  height: 21px;
+  padding: 0;
+  border: 1px solid var(--rule);
+  border-radius: 999px;
+  background: var(--paper);
+  color: var(--ink-2);
+  font-family: var(--sans);
+  font-size: 11.5px;
+  font-weight: 700;
+  line-height: 1;
+  cursor: pointer;
+  transition:
+    background-color 120ms ease,
+    border-color 120ms ease,
+    color 120ms ease,
+    box-shadow 120ms ease;
+}
+
+.explain-btn:hover {
+  border-color: var(--cobalt);
+  background: var(--cobalt-wash);
+  color: var(--cobalt);
+}
+
+.explain-btn[aria-expanded="true"],
+.explain-btn[data-popup-open] {
+  border-color: var(--cobalt);
+  background: var(--cobalt);
+  color: #ffffff;
+  box-shadow: 0 0 0 2px var(--cobalt-wash);
+}
+
+/* Highlight `?` affordances gently while global Explain mode is ON. */
+.app[data-explain-active="true"] .explain-btn:not([aria-expanded="true"]) {
+  border-color: var(--cobalt-border);
+  background: var(--cobalt-wash);
+  color: var(--cobalt);
+}
+
+/* Anchored, viewport-clamped popover card rendered in the top layer by `@effect/ui-kit` Popover. */
+.explain-positioner {
+  z-index: 60;
+  max-width: calc(100vw - 24px);
+}
+
+.explain-popup {
+  width: min(364px, calc(100vw - 24px));
+  max-height: min(480px, calc(100vh - 32px));
+  overflow: auto;
+  border: 1px solid var(--rule);
+  border-top: 3px solid var(--cobalt);
+  border-radius: 4px;
+  background: var(--bond);
+  color: var(--ink);
+  box-shadow:
+    0 16px 38px rgba(23, 28, 36, 0.18),
+    0 2px 6px rgba(23, 28, 36, 0.08);
+  text-align: left;
+}
+
+.explain-popup-head {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 10px;
+  padding: 12px 14px 10px;
+  border-bottom: 1px solid var(--rule-2);
+  background: var(--paper);
+}
+
+.explain-popup-titles {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
+}
+
+.explain-popup-badge {
+  color: var(--cobalt);
+  font-size: 10px;
+  font-weight: 700;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+}
+
+.explain-popup-title {
+  color: var(--ink);
+  font-size: 14.5px;
+  font-weight: 700;
+  line-height: 1.25;
+}
+
+.explain-popup-close {
+  display: inline-grid;
+  flex: none;
+  place-items: center;
+  width: 26px;
+  height: 26px;
+  padding: 0;
+  border: 1px solid var(--rule);
+  border-radius: 3px;
+  background: var(--bond);
+  color: var(--ink-2);
+  font-size: 16px;
+  line-height: 1;
+  cursor: pointer;
+}
+
+.explain-popup-close:hover {
+  border-color: var(--ink);
+  background: var(--ink);
+  color: #ffffff;
+}
+
+.explain-popup-body {
+  display: flex;
+  flex-direction: column;
+  gap: 11px;
+  padding: 12px 14px 14px;
+}
+
+.explain-section {
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+}
+
+.explain-section-label {
+  color: var(--muted);
+  font-size: 10.5px;
+  font-weight: 700;
+  letter-spacing: 0.07em;
+  text-transform: uppercase;
+}
+
+.explain-section-text {
+  color: var(--ink);
+  font-size: 12.5px;
+  line-height: 1.5;
+}
+
+.explain-try {
+  padding: 8px 10px;
+  border: 1px solid var(--cobalt-border);
+  border-left: 3px solid var(--cobalt);
+  border-radius: 3px;
+  background: var(--cobalt-wash);
+}
+
+.explain-try .explain-section-label {
+  color: var(--cobalt);
+}
+
+/* Global `? Explain` active banner and non-overlapping inline region callout cards. */
+.explain-banner {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px 14px;
+  margin-bottom: 10px;
+  padding: 8px 14px;
+  border: 1px solid var(--cobalt-border);
+  border-left: 3px solid var(--cobalt);
+  border-radius: 3px;
+  background: var(--cobalt-wash);
+  color: var(--ink);
+  font-size: 12.5px;
+  line-height: 1.4;
+}
+
+.explain-inline-glyph {
+  display: inline-grid;
+  place-items: center;
+  width: 17px;
+  height: 17px;
+  margin: 0 2px;
+  border: 1px solid var(--cobalt-border);
+  border-radius: 999px;
+  background: var(--bond);
+  color: var(--cobalt);
+  font-size: 10.5px;
+  font-weight: 700;
+  vertical-align: -1px;
+}
+
+.explain-banner-close {
+  flex: none;
+  min-height: 28px;
+  padding: 0 10px;
+  border: 1px solid var(--cobalt-border);
+  border-radius: 3px;
+  background: var(--bond);
+  color: var(--cobalt);
+  font-size: 12px;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.explain-banner-close:hover {
+  border-color: var(--cobalt);
+  background: var(--cobalt);
+  color: #ffffff;
+}
+
+.explain-strip-wrap {
+  padding: 10px 28px;
+  border-bottom: 1px solid var(--rule-2);
+  background: var(--paper);
+}
+
+.explain-callout {
+  display: flex;
+  align-items: flex-start;
+  gap: 10px;
+  padding: 9px 12px;
+  border: 1px solid var(--cobalt-border);
+  border-left: 3px solid var(--cobalt);
+  border-radius: 3px;
+  background: var(--cobalt-wash);
+  color: var(--ink);
+  font-size: 12.5px;
+  line-height: 1.45;
+}
+
+.explain-callout-num {
+  display: inline-grid;
+  flex: none;
+  place-items: center;
+  width: 20px;
+  height: 20px;
+  margin-top: 1px;
+  border-radius: 999px;
+  background: var(--cobalt);
+  color: #ffffff;
+  font-size: 11px;
+  font-weight: 700;
+}
+
+.explain-callout-copy {
+  flex: 1 1 auto;
+  min-width: 0;
+  color: var(--ink);
+}
+
+.explain-callout-title {
+  color: var(--ink);
+  font-weight: 700;
+}
+
+.explain-callout-more {
+  flex: none;
+  align-self: center;
+  min-height: 26px;
+  padding: 0 9px;
+  border: 1px solid var(--cobalt-border);
+  border-radius: 3px;
+  background: var(--bond);
+  color: var(--cobalt);
+  font-size: 11.5px;
+  font-weight: 600;
+  white-space: nowrap;
+  cursor: pointer;
+}
+
+.explain-callout-more:hover {
+  border-color: var(--cobalt);
+  background: var(--cobalt);
+  color: #ffffff;
+}
+
+@media (max-width: 1360px) {
+  .explain-strip-wrap {
+    padding: 8px 16px;
+  }
+
+  .masthead .masthead-right {
+    gap: 10px;
+  }
+
+  .explain-toggle {
+    padding: 0 8px 0 5px;
+    font-size: 12px;
+  }
+}
+
+@media (max-width: 720px) {
+  /* Match the phone Freeze pill: 26px visual button inside a comfortable 40px touch target. */
+  .explain-toggle {
+    min-height: 26px;
+    margin-top: 0;
+    padding: 0 8px 0 5px;
+    font-size: 12px;
+  }
+
+  .explain-toggle-glyph {
+    width: 16px;
+    height: 16px;
+    font-size: 10.5px;
+  }
+
+  .explain-strip-wrap {
+    padding: 8px var(--pad);
+  }
+
+  .explain-callout {
+    display: grid;
+    grid-template-columns: 20px minmax(0, 1fr);
+    align-items: start;
+    gap: 6px 9px;
+    padding: 9px 10px;
+    font-size: 12px;
+  }
+
+  .explain-callout-more {
+    grid-column: 2;
+    justify-self: start;
+    margin-left: 0;
+  }
+}
+
+@media (max-width: 480px) {
+  .explain-toggle {
+    gap: 4px;
+    min-height: 26px;
+    padding: 0 7px 0 4px;
+    font-size: 11.5px;
+  }
+
+  .explain-toggle-glyph {
+    width: 15px;
+    height: 15px;
+    font-size: 10px;
+  }
+
+  .explain-btn {
+    width: 24px;
+    height: 24px;
+    font-size: 12px;
+  }
+}

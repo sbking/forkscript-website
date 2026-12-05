@@ -1,0 +1,25 @@
+{
+  "name": "@forkscript-website/forkscript-runtime",
+  "version": "0.0.0",
+  "private": true,
+  "type": "module",
+  "sideEffects": false,
+  "exports": {
+    ".": "./src/index.ts",
+    "./BrowserYield": "./src/browser-yield.ts",
+    "./GuestBundle": "./src/guest-bundle.ts",
+    "./Rhythm": "./src/rhythm.ts",
+    "./WorkerChannel": "./src/worker-channel.ts",
+    "./webmcp": "./src/webmcp.ts"
+  },
+  "scripts": {
+    "typecheck": "effect-tsgo tsc --noEmit -p tsconfig.json",
+    "build": "tsc -p tsconfig.build.json"
+  },
+  "dependencies": {
+    "acorn": "8.19.0",
+    "effect": "4.1.7",
+    "forkscript": "file:../../../forkscript",
+    "sucrase": "3.35.1"
+  }
+}

@@ -1,0 +1,247 @@
+import { assert, describe, layer } from "@effect/vitest"
+import { Effect } from "effect"
+
+import { ForkCheckEngine, scenarios } from "../src/index.ts"
+import type { CheckMetrics, CheckResult, PrefixStat } from "../src/index.ts"
+import { ForkCheckNodeLayer } from "../src/node.ts"
+import { capCases, exactCounterCases } from "./counters.ts"
+
+const rustAvailable = process.env.FORKCHECK_REQUIRE_RUST === "1" || process.env.FORKCHECK_RUST_RUNNER !== undefined
+
+const variants = scenarios.flatMap((scenario) =>
+  (["buggy", "fixed"] as const).map((variant) => ({
+    name: `${scenario.meta.id}:${variant}`,
+    source: scenario[variant].source,
+  }))
+)
+
+const buggySourceOf = (id: string): string => {
+  const found = scenarios.find((scenario) => scenario.meta.id === id)
+  assert.isDefined(found, `no scenario named ${id}`)
+
+  return found.buggy.source
+}
+
+const rootStatOf = (result: CheckResult): PrefixStat => {
+  const root = result.prefixStats[""]
+  assert.isDefined(root, "every search rolls its outcomes up into the root prefix")
+
+  return root
+}
+
+const untimed = <A extends { readonly metrics: { readonly elapsedMs: number } }>(result: A) => ({
+  ...result,
+  metrics: { ...result.metrics, elapsedMs: 0 },
+})
+
+const countersOf = (metrics: CheckMetrics) => [
+  metrics.continuationsCaptured,
+  metrics.continuationsResumed,
+  metrics.worldsForked,
+]
+
+describe.runIf(rustAvailable)("TypeScript VM ↔ Rust VM parity", () => {
+  layer(ForkCheckNodeLayer)("ForkCheckEngine on both VMs", (it) => {
+    for (const { name, source } of variants) {
+      it.effect(`${name}: identical verdicts, traces, rollups, replays, spines, and expansions`, () =>
+        Effect.gen(function* identicalVerdictsTracesRollupsReplays() {
+          const engine = yield* ForkCheckEngine
+
+          const [ts, rust] = yield* Effect.all(
+            [
+              engine.checkSource(source, { vm: "ts", recordTree: true }),
+              engine.checkSource(source, { vm: "rust", recordTree: true }),
+            ],
+            { concurrency: 2 }
+          )
+
+          assert.deepStrictEqual(rust, ts)
+
+          for (const failure of ts.counterexamples) {
+            const [tsReplay, rustReplay] = yield* Effect.all(
+              [
+                engine.replay(source, failure.decisions, { vm: "ts" }),
+                engine.replay(source, failure.decisions, { vm: "rust" }),
+              ],
+              { concurrency: 2 }
+            )
+
+            assert.deepStrictEqual(rustReplay, tsReplay)
+            assert.deepStrictEqual(rustReplay.counterexamples, [failure])
+          }
+
+          const path = ts.counterexamples[0]?.branchPath ?? ts.firstPassBranchPath ?? []
+
+          const [tsSpine, rustSpine] = yield* Effect.all(
+            [engine.inspectPath(source, path, { vm: "ts" }), engine.inspectPath(source, path, { vm: "rust" })],
+            { concurrency: 2 }
+          )
+
+          assert.deepStrictEqual(rustSpine, tsSpine)
+
+          const [tsExpansion, rustExpansion] = yield* Effect.all(
+            [
+              engine.expandPrefix(source, [], { vm: "ts", maxNodes: 56 }),
+              engine.expandPrefix(source, [], { vm: "rust", maxNodes: 56 }),
+            ],
+            { concurrency: 2 }
+          )
+
+          assert.deepStrictEqual(rustExpansion, tsExpansion)
+
+          const prefix = path.slice(0, 1)
+
+          const [tsProbe, rustProbe] = yield* Effect.all(
+            [engine.probePrefix(source, prefix, { vm: "ts" }), engine.probePrefix(source, prefix, { vm: "rust" })],
+            { concurrency: 2 }
+          )
+
+          assert.deepStrictEqual(rustProbe, tsProbe)
+        })
+      )
+    }
+
+    for (const id of ["cache-stampede", "fencing-lock"]) {
+      it.effect(`${id}: findAll heatmaps, live frames, and VM counters match`, () =>
+        Effect.gen(function* findAllHeatmapsFramesAndCountersMatch() {
+          const engine = yield* ForkCheckEngine
+          const source = buggySourceOf(id)
+          const options = { findAll: true, maxCounterexamples: 64, recordTree: true, maxTreeNodes: 100_000 } as const
+
+          const [ts, rust] = yield* Effect.all(
+            [
+              engine.checkSource(source, { ...options, vm: "ts" }),
+              engine.checkSource(source, { ...options, vm: "rust" }),
+            ],
+            { concurrency: 2 }
+          )
+
+          assert.deepStrictEqual(rust.prefixStats, ts.prefixStats)
+          assert.deepStrictEqual(rust.metrics, ts.metrics)
+          assert.deepStrictEqual(rust.counterexamples, ts.counterexamples)
+          assert.deepStrictEqual(rust, ts)
+
+          const root = rootStatOf(ts)
+          assert.deepStrictEqual(ts.reasons, [])
+          assert.strictEqual(root.fail, ts.counterexamples.length)
+          assert.strictEqual(root.pass, ts.metrics.completed)
+          assert.strictEqual(root.pass + root.fail + root.pruned + root.trunc, ts.metrics.branches)
+          assert.isAbove(ts.metrics.continuationsCaptured, 0)
+          assert.isAbove(ts.metrics.continuationsResumed, 0)
+          assert.isAbove(ts.metrics.worldsForked, 0)
+          assert.isTrue(
+            ts.counterexamples.every((failure) =>
+              failure.trace.some((event) => event.line !== undefined && (event.frames?.length ?? 0) > 0)
+            )
+          )
+        })
+      )
+    }
+
+    for (const { counters, name, source } of exactCounterCases) {
+      it.effect(`${name}: identical exact VM counters for search, replay, and forced prefix`, () =>
+        Effect.gen(function* identicalExactVMCountersSearch() {
+          const engine = yield* ForkCheckEngine
+
+          const [ts, rust] = yield* Effect.all(
+            [engine.checkSource(source, { vm: "ts" }), engine.checkSource(source, { vm: "rust" })],
+            { concurrency: 2 }
+          )
+
+          assert.deepStrictEqual(untimed(rust), untimed(ts))
+          assert.deepStrictEqual(countersOf(rust.metrics), [...counters.search])
+
+          if (counters.replay !== undefined) {
+            const [firstFailure] = ts.counterexamples
+            assert.isDefined(firstFailure, `${name}: a counterexample to replay`)
+            const { decisions } = firstFailure
+
+            const [tsReplay, rustReplay] = yield* Effect.all(
+              [engine.replay(source, decisions, { vm: "ts" }), engine.replay(source, decisions, { vm: "rust" })],
+              { concurrency: 2 }
+            )
+
+            assert.deepStrictEqual(untimed(rustReplay), untimed(tsReplay))
+            assert.deepStrictEqual(countersOf(rustReplay.metrics), [...counters.replay])
+          }
+
+          if (counters.probe !== undefined) {
+            const { prefix } = counters.probe
+
+            const [tsProbe, rustProbe] = yield* Effect.all(
+              [engine.probePrefix(source, prefix, { vm: "ts" }), engine.probePrefix(source, prefix, { vm: "rust" })],
+              { concurrency: 2 }
+            )
+
+            assert.deepStrictEqual(untimed(rustProbe), untimed(tsProbe))
+            assert.deepStrictEqual(countersOf(rustProbe.metrics), [...counters.probe.counters])
+          }
+        })
+      )
+    }
+
+    it.effect("counterexample caps truncate identically, and only when they leave a branch unexplored", () =>
+      Effect.gen(function* counterexampleCapsTruncateIdenticallyThey() {
+        const engine = yield* ForkCheckEngine
+
+        for (const { capped, maxCounterexamples, name, source } of capCases) {
+          const options = { findAll: true, maxCounterexamples, recordTree: true } as const
+
+          const [ts, rust] = yield* Effect.all(
+            [
+              engine.checkSource(source, { ...options, vm: "ts" }),
+              engine.checkSource(source, { ...options, vm: "rust" }),
+            ],
+            { concurrency: 2 }
+          )
+
+          assert.deepStrictEqual(untimed(rust), untimed(ts), name)
+          assert.strictEqual(rust.truncated, capped, name)
+        }
+      })
+    )
+
+    it.effect("actorIds, per-call lines, and m.yield steps match on both VMs", () =>
+      Effect.gen(function* actorIdsLinesAndYieldStepsMatch() {
+        const engine = yield* ForkCheckEngine
+
+        const source = [
+          "export default function model(m) {",
+          "  m.spawn('w', () => { m.yield('first paused'); m['step']('first unseen') })",
+          "  m.spawn('w', () => { m.yield('second paused'); m.step('second resumed') })",
+          "  m.join()",
+          "  m.assert(",
+          "    m.maybe('end'),",
+          "    'end')",
+          "}",
+        ].join("\n")
+
+        const options = { findAll: true, maxCounterexamples: 64, recordTree: true } as const
+
+        const [ts, rust] = yield* Effect.all(
+          [
+            engine.checkSource(source, { ...options, vm: "ts" }),
+            engine.checkSource(source, { ...options, vm: "rust" }),
+          ],
+          { concurrency: 2 }
+        )
+
+        assert.deepStrictEqual(untimed(rust), untimed(ts))
+        const events = rust.counterexamples.flatMap((failure) => failure.trace)
+        assert.isTrue(events.some((event) => event.kind === "schedule" && event.actorId === 1))
+        assert.isTrue(events.some((event) => event.kind === "step" && event.fromYield === true))
+        assert.isTrue(events.some((event) => event.kind === "step" && event.line === undefined))
+
+        for (const failure of rust.counterexamples) {
+          assert.deepStrictEqual(
+            failure.trace.slice(-2).map((event) => [event.kind, event.line]),
+            [
+              ["choice", 6],
+              ["assert", 5],
+            ]
+          )
+        }
+      })
+    )
+  })
+})

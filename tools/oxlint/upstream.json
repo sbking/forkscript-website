@@ -1,0 +1,25 @@
+{
+  "repository": "https://github.com/joelhooks/rat-stack",
+  "commit": "4b2153bb6a0684d20d23ff94c1d3acc2d0fc15da",
+  "license": "MIT",
+  "files": {
+    "tools/oxlint/anti-slop/": "tools/oxlint/anti-slop/",
+    "tools/oxlint/landmines/": "tools/oxlint/landmines/ (baseline.json and baseline.ts omitted: Rat Stack's own budget ledger)",
+    "tools/oxlint/rat-stack/oxlint-plugin-boundaries.ts": "scripts/oxlint-plugin-boundaries.ts",
+    "tools/oxlint/rat-stack/oxlint-plugin-patterns.ts": "scripts/oxlint-plugin-patterns.ts",
+    "tools/oxlint/rat-stack/oxlint-plugin-effect-tests.ts": "scripts/oxlint-plugin-effect-tests.ts",
+    "tools/oxlint/rat-stack/oxlint-plugin-no-comments.ts": "scripts/oxlint-plugin-no-comments.ts",
+    "tools/oxlint/rat-stack/source-regex-policy.ts": "apps/site/scripts/source-regex-policy.ts",
+    "tools/oxlint/rat-stack/LICENSE": "LICENSE"
+  },
+  "localChanges": [
+    "oxlint-plugin-boundaries.ts, oxlint-plugin-patterns.ts: repoRoot resolves three directories up from tools/oxlint/rat-stack",
+    "oxlint-plugin-patterns.ts: imports ./source-regex-policy.ts",
+    "oxlint-plugin-boundaries.ts: isBrowserZone also covers apps/*/src/** except server modules (src/server.ts, src/entry.server.ts, src/Server*.ts, src/services/Server*.ts, src/services/*Server.ts)",
+    "oxlint-plugin-patterns.ts: effect-ui-view-boundaries runs on apps/*/src/** instead of apps/web/src/{client,features}/**"
+  ],
+  "omitted": [
+    "@xstate/effect oxlint plugin and xstate-effect/no-inline-effect: the lab does not use XState",
+    "catalog, wiki and site overrides, and rat-stack-patterns/audited-content-regex: paths that exist only in Rat Stack"
+  ]
+}

@@ -1,0 +1,29 @@
+{
+  "name": "@forkscript-website/forkcheck-core",
+  "version": "0.0.0",
+  "private": true,
+  "bin": {
+    "forkcheck": "./src/cli.ts"
+  },
+  "type": "module",
+  "sideEffects": false,
+  "exports": {
+    ".": "./src/index.ts",
+    "./guest": "./src/guest/index.ts",
+    "./models": "./src/models/index.ts",
+    "./node": "./src/node.ts",
+    "./cli": "./src/cli.ts"
+  },
+  "scripts": {
+    "typecheck": "tsc --noEmit -p tsconfig.guest.json && effect-tsgo tsc --noEmit -p tsconfig.json",
+    "build:guest": "node scripts/build-guest.ts",
+    "check:guest": "node scripts/build-guest.ts --check",
+    "build": "node scripts/build-guest.ts --check && tsc -p tsconfig.build.json",
+    "forkcheck": "node src/cli.ts"
+  },
+  "dependencies": {
+    "@effect/platform-node": "4.1.7",
+    "@forkscript-website/forkscript-runtime": "workspace:*",
+    "effect": "4.1.7"
+  }
+}

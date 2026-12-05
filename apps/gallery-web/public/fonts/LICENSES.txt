@@ -1,0 +1,15 @@
+Self-hosted Latin WOFF2 fonts (sourced from Google Fonts):
+
+Apache License 2.0:
+- permanent-marker-400.woff2 (Permanent Marker, Font Diner)
+
+SIL Open Font License 1.1:
+- caveat-{400,600,700}.woff2 (Caveat, Impallari Type)
+- kalam-{400,700}.woff2 (Kalam, Indian Type Foundry)
+- barlow-semi-condensed-{400,500,600,700}.woff2 (Barlow Semi Condensed, Jeremy Tribby)
+- space-grotesk-{400,500,600,700}.woff2 (Space Grotesk, Florian Karsten)
+- chakra-petch-{400,500,600,700}.woff2 (Chakra Petch, Cadson Demak)
+- archivo-{400,500,600,700}.woff2 (Archivo, Omnibus-Type)
+- ibm-plex-mono-{400,500,600,700}.woff2 (IBM Plex Mono, Mike Abbink / Bold Monday)
+- share-tech-mono-400.woff2 (Share Tech Mono, Carrois Apostrophe)
+- space-mono-{400,700}.woff2 (Space Mono, Colophon Foundry)
