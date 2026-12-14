@@ -3,7 +3,7 @@ import { NodeRuntime } from "@effect/platform-node"
 import { absurd, Console, Data, Effect, FileSystem, Match, Option, Result, Runtime, Schema } from "effect"
 import { Argument, Command, Flag } from "effect/cli"
 
-import { ModelFileError } from "./domain/errors/model-file-error.ts"
+import type { ModelFileError } from "./domain/errors/model-file-error.ts"
 import { UnknownModelError } from "./domain/errors/unknown-model-error.ts"
 import { Variant } from "./domain/model.ts"
 import type { CheckOptionsInput, VmKind } from "./domain/model.ts"
@@ -11,7 +11,7 @@ import type { CheckResult, CheckStatus } from "./domain/result.ts"
 import type { Counterexample, SnapshotDiff, TraceEvent } from "./domain/trace.ts"
 import { findScenario, scenarios, variantOf } from "./models/index.ts"
 import { ForkCheckNodeLayer } from "./node.ts"
-import { ForkCheckEngine } from "./services/fork-check-engine.ts"
+import { ForkCheckEngine, readModelFile } from "./services/fork-check-engine.ts"
 
 const exitCodes: Record<CheckStatus | "ERROR", number> = { PASS: 0, COUNTEREXAMPLE: 1, TRUNCATED: 2, ERROR: 3 }
 
@@ -221,9 +221,7 @@ const check = Command.make(
   Effect.fnUntraced(function* check(flags) {
     const fs = yield* FileSystem.FileSystem
 
-    const source = fs
-      .readFileString(flags.file)
-      .pipe(Effect.mapError((unreadable) => new ModelFileError({ path: flags.file, message: unreadable.message })))
+    const source = readModelFile(fs, flags.file)
 
     return yield* report(flags, `check ${quoteShellArg(flags.file)}`, source)
   })

@@ -1,4 +1,4 @@
-import { Effect, Predicate } from "effect"
+import { Cause, Context, Effect, Predicate, Schema, SchemaIssue } from "effect"
 import type { Scope } from "effect"
 
 export type WebMcpJsonValue = string | number | boolean | null | readonly WebMcpJsonValue[] | WebMcpJsonObject
@@ -12,6 +12,8 @@ export type WebMcpToolInput = WebMcpJsonObject
 export type WebMcpJsonSchemaType = "array" | "boolean" | "integer" | "null" | "number" | "object" | "string"
 
 export interface WebMcpJsonSchema {
+  readonly $defs?: Readonly<Record<string, WebMcpJsonSchema>>
+  readonly $ref?: string
   readonly type?: WebMcpJsonSchemaType | readonly WebMcpJsonSchemaType[]
   readonly title?: string
   readonly description?: string
@@ -72,6 +74,29 @@ export interface WebMcpToolSummary {
   readonly inputSchema: WebMcpJsonSchema
   readonly annotations?: WebMcpAnnotations | undefined
 }
+
+export interface WebMcpEffectToolDefinition<R = never> extends WebMcpToolSummary {
+  readonly executeEffect: (input: WebMcpToolInput, client: WebMcpClient) => Effect.Effect<WebMcpToolResult, never, R>
+}
+
+export interface WebMcpToolOptions<S extends Schema.Constraint, R = never, E = never> extends Omit<
+  WebMcpToolSummary,
+  "inputSchema"
+> {
+  readonly schema: S
+  readonly execute: (
+    input: NoInfer<S["Type"]>,
+    client: WebMcpClient
+  ) => WebMcpToolResult | PromiseLike<WebMcpToolResult> | Effect.Effect<WebMcpToolResult, E, R>
+}
+
+type Tool<R> = WebMcpToolDefinition | WebMcpEffectToolDefinition<R>
+
+export const WebMcpInputError = Schema.TaggedStruct("WebMcpInputError", {
+  tool: Schema.String,
+  message: Schema.String,
+  issues: Schema.Array(Schema.Struct({ path: Schema.Array(Schema.String), message: Schema.String })),
+})
 
 export interface WebMcpInspector {
   readonly listTools: () => readonly WebMcpToolSummary[]
@@ -151,6 +176,66 @@ export const textResult = <const Payload extends object>(
 const failureOf = (cause: unknown): WebMcpToolResult =>
   textResult(cause instanceof Error ? cause.message : String(cause), true)
 
+const formatIssues = SchemaIssue.makeFormatterStandardSchemaV1()
+
+const invalidInput = (tool: string, error: Schema.SchemaError): WebMcpToolResult<typeof WebMcpInputError.Type> =>
+  textResult(
+    WebMcpInputError.make({
+      tool,
+      message: `Invalid input for ${tool}`,
+      issues: formatIssues(error.issue).issues.map(({ message, path }) => ({
+        path: (path ?? []).map((part) => String(Predicate.hasProperty(part, "key") ? part.key : part)),
+        message,
+      })),
+    }),
+    true
+  )
+
+const executeTool = <E, R>(
+  invoke: () => WebMcpToolResult | PromiseLike<WebMcpToolResult> | Effect.Effect<WebMcpToolResult, E, R>
+): Effect.Effect<WebMcpToolResult, never, R> =>
+  Effect.try({ try: invoke, catch: failureOf }).pipe(
+    Effect.flatMap((result) => {
+      if (Effect.isEffect(result)) {
+        return result.pipe(
+          Effect.matchCause({
+            onFailure: (cause) => textResult(Cause.pretty(cause), true),
+            onSuccess: (value) => value,
+          })
+        )
+      }
+
+      return Effect.tryPromise({ try: () => Promise.resolve(result), catch: failureOf })
+    }),
+    Effect.match({ onFailure: (failure) => failure, onSuccess: (value) => value })
+  )
+
+export const defineWebMcpTool = <S extends Schema.Constraint, R = never, E = never>(
+  options: WebMcpToolOptions<S, R, E>
+): WebMcpEffectToolDefinition<R | S["DecodingServices"]> => {
+  const { schema, definitions } = Schema.toJsonSchemaDocument(options.schema, { onExcessProperty: "error" })
+
+  const decode = Schema.decodeUnknownEffect(Schema.toCodecJson(options.schema), {
+    onExcessProperty: "error",
+    errors: "all",
+  })
+
+  return {
+    name: options.name,
+    title: options.title,
+    description: options.description,
+    annotations: options.annotations,
+    inputSchema: { ...schema, $defs: definitions },
+    executeEffect: (input, client) =>
+      decode(input).pipe(
+        Effect.matchEffect({
+          onFailure: (error) => Effect.succeed(invalidInput(options.name, error)),
+          onSuccess: (value) => executeTool(() => options.execute(value, client)),
+        })
+      ),
+  }
+}
+
 const hasMethod = <Key extends PropertyKey>(
   value: unknown,
   key: Key
@@ -171,7 +256,7 @@ const modelContextIn = (realm: WebMcpRealm, host: "document" | "navigator"): Web
 const modelContextOf = (realm: WebMcpRealm): WebMcpModelContext | undefined =>
   modelContextIn(realm, "document") ?? modelContextIn(realm, "navigator")
 
-const summaryOf = (tool: WebMcpToolDefinition): WebMcpToolSummary => ({
+const summaryOf = <R>(tool: Tool<R>): WebMcpToolSummary => ({
   name: tool.name,
   title: tool.title,
   description: tool.description,
@@ -179,26 +264,18 @@ const summaryOf = (tool: WebMcpToolDefinition): WebMcpToolSummary => ({
   annotations: tool.annotations,
 })
 
-const invokerOf =
-  (tool: WebMcpToolDefinition): RegisteredTool["invoke"] =>
-  (input, client) =>
-    Effect.runPromise(
-      Effect.tryPromise({
-        try: () => Promise.resolve(tool.execute(input, client)),
-        catch: failureOf,
-      }).pipe(
-        Effect.match({
-          onFailure: (failure) => failure,
-          onSuccess: (result) => result,
-        })
-      )
-    )
-
 const isToolInput = (input: WebMcpJsonValue | undefined): input is WebMcpToolInput =>
   Predicate.isObject(input) && !Array.isArray(input)
 
 const invalidObjectInput = (name: string): WebMcpToolResult =>
-  textResult(`Invalid input for ${name}: expected a JSON object.`, true)
+  textResult(
+    WebMcpInputError.make({
+      tool: name,
+      message: `Invalid input for ${name}: expected a JSON object.`,
+      issues: [{ path: [], message: "Expected a JSON object" }],
+    }),
+    true
+  )
 
 const releaseNative = (
   context: WebMcpModelContext,
@@ -226,6 +303,22 @@ const releaseNative = (
 
 const retiredResult = (name: string): WebMcpToolResult =>
   textResult(`The WebMCP tool "${name}" is no longer registered.`, true)
+
+const invokerOf = <R>(tool: Tool<R>, context: Context.Context<R>, signal: AbortSignal): RegisteredTool["invoke"] => {
+  const run = Effect.runPromiseWith(context)
+  const rejected = (cause: unknown) => (signal.aborted ? retiredResult(tool.name) : failureOf(cause))
+
+  return (input, client) => {
+    if (!("executeEffect" in tool)) {
+      return run(executeTool(() => tool.execute(input, client)))
+    }
+
+    return run(
+      Effect.suspend(() => tool.executeEffect(input, client)),
+      { signal }
+    ).catch(rejected)
+  }
+}
 
 const registerNative = (
   context: WebMcpModelContext,
@@ -303,9 +396,10 @@ const installInspector = (realm: WebMcpRealm, registry: Registry): void => {
 export const webMcpInspector = (realm: WebMcpRealm = globalThis): WebMcpInspector | undefined =>
   realm.__forkscriptWebMcp
 
-export const registerWebMcpTools = (
-  tools: readonly WebMcpToolDefinition[],
-  realm: WebMcpRealm = globalThis
+const registerWith = <R>(
+  tools: readonly Tool<R>[],
+  realm: WebMcpRealm,
+  services: Context.Context<R>
 ): WebMcpRegistrationHandle => {
   const context = modelContextOf(realm)
   const inspectable = realm.document !== undefined
@@ -331,8 +425,8 @@ export const registerWebMcpTools = (
     registry.delete(tool.name)
 
     const summary = summaryOf(tool)
-    const invoke = invokerOf(tool)
     const own = new AbortController()
+    const invoke = invokerOf(tool, services, own.signal)
 
     batch.signal.addEventListener(
       "abort",
@@ -375,12 +469,17 @@ export const registerWebMcpTools = (
   }
 }
 
-export const registerWebMcpToolsScoped = (
-  tools: readonly WebMcpToolDefinition[],
+export const registerWebMcpTools = (
+  tools: readonly Tool<never>[],
   realm: WebMcpRealm = globalThis
-): Effect.Effect<WebMcpRegistrationHandle, never, Scope.Scope> =>
+): WebMcpRegistrationHandle => registerWith(tools, realm, Context.empty())
+
+export const registerWebMcpToolsScoped = <R = never>(
+  tools: readonly Tool<R>[],
+  realm: WebMcpRealm = globalThis
+): Effect.Effect<WebMcpRegistrationHandle, never, Scope.Scope | R> =>
   Effect.acquireRelease(
-    Effect.sync(() => registerWebMcpTools(tools, realm)),
+    Effect.map(Effect.context<R>(), (services) => registerWith(tools, realm, services)),
     (handle) =>
       Effect.sync(() => {
         handle.dispose()

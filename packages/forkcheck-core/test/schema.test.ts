@@ -21,7 +21,9 @@ import {
   formatEncodedValue,
   GuestExploreReport,
   GuestTraceEvent,
+  ModelFileError,
   ModelId,
+  RustRunnerError,
   Scenario,
   scenarios,
   searchGuestSource,
@@ -33,6 +35,22 @@ import {
 const decisionPath = (...decisions: number[]) => decisions.map((decision) => DecisionIndex.make(decision))
 
 describe("domain schemas", () => {
+  it.effect("round-trips existing file and runner errors without adding cause fields", () =>
+    Effect.gen(function* legacyErrors() {
+      const codec = Schema.fromJsonString(Schema.toCodecJson(Schema.Union([ModelFileError, RustRunnerError])))
+      const json = Schema.decodeEffect(Schema.fromJsonString(Schema.Json))
+
+      for (const payload of [
+        '{"_tag":"ModelFileError","path":"model.ts","message":"unreadable"}',
+        '{"_tag":"RustRunnerError","reason":"MissingBinary","message":"missing"}',
+      ]) {
+        const decoded = yield* Schema.decodeEffect(codec)(payload)
+        const encoded = yield* Schema.encodeEffect(codec)(decoded)
+        assert.deepStrictEqual(yield* json(encoded), yield* json(payload))
+      }
+    })
+  )
+
   it.effect("CheckOptions fills defaults and brands budgets", () =>
     Effect.gen(function* checkOptionsFillsDefaults() {
       const options = yield* Schema.decodeEffect(CheckOptions)({ maxBranches: 10 })

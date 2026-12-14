@@ -4,5 +4,7 @@ export class VmSnapshotError extends Schema.TaggedError<VmSnapshotError, { reado
   "VmSnapshotError",
   {
     message: Schema.String,
+    stage: Schema.optionalKey(Schema.Literal("resume")),
+    cause: Schema.optionalKey(Schema.Unknown),
   }
 ) {}

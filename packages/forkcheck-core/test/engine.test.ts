@@ -1,7 +1,7 @@
 import { assert, it, layer } from "@effect/vitest"
-import { Effect, FileSystem, Option, Path } from "effect"
+import { Effect, FileSystem, Option, Path, Schema } from "effect"
 
-import { ForkCheckEngine, GuestExecutionError, scenarios } from "../src/index.ts"
+import { ForkCheckEngine, GuestExecutionError, ModelFileError, scenarios } from "../src/index.ts"
 import type { Counterexample, PrefixStats, Scenario } from "../src/index.ts"
 import { ForkCheckNodeLayer } from "../src/node.ts"
 
@@ -251,7 +251,14 @@ layer(ForkCheckNodeLayer)("ForkCheckEngine", (engineIt) => {
       const unknown = yield* Effect.flip(engine.checkModelById("no-such-model", "buggy"))
       assert.strictEqual(unknown._tag, "UnknownModelError")
       const missingFile = yield* Effect.flip(engine.checkFile("/definitely/not/a/model.ts"))
-      assert.strictEqual(missingFile._tag, "ModelFileError")
+      assert.instanceOf(missingFile, ModelFileError)
+      assert.nestedPropertyVal(missingFile, "cause.reason._tag", "NotFound")
+      assert.nestedPropertyVal(missingFile, "cause.cause.code", "ENOENT")
+      const codec = Schema.toCodecJson(ModelFileError)
+      const encoded = yield* Schema.encodeEffect(codec)(missingFile)
+      const decoded = yield* Schema.decodeEffect(codec)(encoded)
+      assert.instanceOf(decoded.cause, Error)
+      assert.strictEqual(decoded.cause.message, missingFile.message)
 
       const dir = yield* fs.makeTempDirectoryScoped()
       const file = path.join(dir, "model.ts")

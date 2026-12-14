@@ -85,11 +85,17 @@ describe("GuestBundle", () => {
     Effect.gen(function* refusesModuleSyntax() {
       const moduleError = yield* failureOf(stripGuestSource("const a = 1\n\nexport const b = 2\n", "x.guest.ts"))
       assert.strictEqual(moduleError._tag, "GuestBundleError")
+      assert.strictEqual(moduleError.stage, "strip")
+      assert.strictEqual(moduleError.reason, "moduleSyntax")
+      assert.strictEqual(moduleError.file, "x.guest.ts")
+      assert.strictEqual(moduleError.line, 3)
       assert.strictEqual(
         moduleError.message,
         "x.guest.ts line 3 is module syntax; a guest may only import and export types"
       )
       const broken = yield* failureOf(stripGuestSource("const = 1", "x.guest.ts"))
+      assert.strictEqual(broken.reason, "parse")
+      assert.instanceOf(broken.cause, Error)
       assert.match(broken.message, /^x\.guest\.ts doesn't parse: /u)
     })
   )
@@ -155,6 +161,25 @@ describe("GuestBundle", () => {
     assert.strictEqual(guestBundleFreshness(undefined, "b"), "missing")
   })
 
+  it.effect("keeps a source URL and its original path conversion failure", () =>
+    Effect.gen(function* recordsPathFailure() {
+      const source = new URL("https://example.org/guest.ts")
+
+      const failure = yield* failureOf(
+        syncGuestBundle({
+          bundle: new URL("file:///app/bundle.ts"),
+          programs: [{ name: "guest", source }],
+          check: true,
+          regenerate: "pnpm build:guest",
+        }).pipe(Effect.provide(Layer.merge(FileSystem.layerNoop({}), Path.layer)))
+      )
+
+      assert.strictEqual(failure.stage, "resolve")
+      assert.strictEqual(failure.file, source.href)
+      assert.instanceOf(failure.cause, Error)
+    })
+  )
+
   it.effect("syncs a bundle: writes it when it changed, and under `check` fails when it's stale or missing", () =>
     Effect.gen(function* syncsBundle() {
       const files = new Map<string, string>([["/app/src/guest/board.guest.ts", guest]])
@@ -187,6 +212,7 @@ describe("GuestBundle", () => {
       const sync = (check: boolean) => syncGuestBundle({ ...options, check }).pipe(Effect.provide(fileSystem))
 
       const missing = yield* failureOf(sync(true))
+      assert.strictEqual(missing.reason, "missing")
       assert.strictEqual(missing.message, "board.guest.bundle.ts is missing: run `pnpm build:guest`")
       assert.strictEqual(yield* sync(false), "written")
       const bundle = files.get(BUNDLE_PATH) ?? ""
@@ -197,6 +223,7 @@ describe("GuestBundle", () => {
 
       files.set("/app/src/guest/board.guest.ts", guest.replace("total > limit", "total >= limit"))
       const stale = yield* failureOf(sync(true))
+      assert.strictEqual(stale.reason, "stale")
       assert.strictEqual(stale.message, "board.guest.bundle.ts is stale: run `pnpm build:guest`")
       assert.strictEqual(files.get(BUNDLE_PATH), bundle)
       assert.strictEqual(yield* sync(false), "written")

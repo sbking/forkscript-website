@@ -142,9 +142,10 @@ dependencies = [
 
 [[package]]
 name = "forkscript"
-version = "0.1.0-alpha.2"
+version = "0.2.0-alpha.1"
 dependencies = [
  "fixed_decimal",
+ "hashbrown",
  "icu_calendar",
  "icu_collator",
  "icu_datetime",
@@ -152,6 +153,7 @@ dependencies = [
  "icu_locale_core",
  "icu_time",
  "idna_adapter",
+ "js-sys",
  "libc",
  "memchr",
  "num-bigint",

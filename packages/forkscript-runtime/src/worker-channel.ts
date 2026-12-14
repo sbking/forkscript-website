@@ -1,5 +1,5 @@
-import { Cause, Deferred, Effect, Exit, FiberMap, Match, Option, Predicate, Result, Schema } from "effect"
-import type { Scope } from "effect"
+import { Cause, Deferred, Effect, Exit, FiberMap, Match, Option, Predicate, Result, Schema, Semaphore } from "effect"
+import type { Duration, Scope } from "effect"
 
 export type WorkerSchema = Schema.ConstraintCodec<unknown>
 
@@ -44,6 +44,10 @@ export const WorkerChannelErrorReason = Schema.Literals([
   "EncodeFailed",
   "Defect",
   "Cancelled",
+  "ReadyTimeout",
+  "CallTimeout",
+  "InFlightLimit",
+  "AbandonedLimit",
 ])
 
 export type WorkerChannelErrorReason = typeof WorkerChannelErrorReason.Type
@@ -55,6 +59,8 @@ export const terminalWorkerChannelReasons: ReadonlySet<WorkerChannelErrorReason>
   "MalformedReply",
   "PostFailed",
   "Closed",
+  "ReadyTimeout",
+  "AbandonedLimit",
 ])
 
 export class WorkerChannelError extends Schema.TaggedError<WorkerChannelError, { readonly brand: unique symbol }>()(
@@ -63,6 +69,7 @@ export class WorkerChannelError extends Schema.TaggedError<WorkerChannelError, {
     channel: Schema.String,
     reason: WorkerChannelErrorReason,
     message: Schema.String,
+    cause: Schema.optionalKey(Schema.Unknown),
   }
 ) {}
 
@@ -112,11 +119,11 @@ export type WorkerWireMessage = typeof WorkerMessage.Encoded
 
 const encodePageMessage = Schema.encodeSync(PageMessage)
 
-const decodePageMessage = Schema.decodeUnknownOption(PageMessage)
+const decodePageMessage = Schema.decodeUnknownExit(PageMessage)
 
 const encodeWorkerMessage = Schema.encodeSync(WorkerMessage)
 
-const decodeWorkerMessage = Schema.decodeUnknownOption(WorkerMessage)
+const decodeWorkerMessage = Schema.decodeUnknownExit(WorkerMessage)
 
 const issueOf = (exit: Exit.Failure<unknown, Schema.SchemaError>): string =>
   Option.match(Cause.findErrorOption(exit.cause), {
@@ -160,6 +167,7 @@ export interface WorkerPort {
 }
 
 export interface WorkerCallOptions<Ops extends WorkerOperations, K extends WorkerOperationName<Ops>> {
+  readonly timeout?: Duration.Input | undefined
   readonly release?: ((value: WorkerSuccess<Ops[K]>) => WorkerCall<Ops>) | undefined
 }
 
@@ -176,7 +184,12 @@ export interface WorkerChannel<Ops extends WorkerOperations> {
 
 export interface WorkerChannelOptions {
   readonly name?: string | undefined
+  readonly readyTimeout?: Duration.Input | undefined
+  readonly callTimeout?: Duration.Input | undefined
+  readonly maxInFlight?: number | undefined
 }
+
+const DEFAULT_ABANDONED_LIMIT = 256
 
 interface PendingCall {
   readonly succeed: (reply: SuccessReply) => Exit.Exit<void, Schema.SchemaError>
@@ -216,6 +229,8 @@ export const makeWorkerChannel = <Ops extends WorkerOperations>(
     const ended = Deferred.makeUnsafe<never, WorkerChannelError>()
     const pending = new Map<number, PendingCall>()
     const abandoned = new Map<number, AbandonedCall>()
+    const limit = options?.maxInFlight
+    const abandonedLimit = limit ?? DEFAULT_ABANDONED_LIMIT
     const listening = new Set<() => void>()
     let terminal: WorkerChannelError | undefined
     let lastCallId = 0
@@ -235,15 +250,15 @@ export const makeWorkerChannel = <Ops extends WorkerOperations>(
       listening.clear()
     }
 
-    const channelError = (reason: WorkerChannelErrorReason, message: string) =>
-      new WorkerChannelError({ channel: name, reason, message })
+    const channelError = (reason: WorkerChannelErrorReason, message: string, cause?: unknown) =>
+      new WorkerChannelError({ channel: name, reason, message, cause })
 
-    const end = (reason: WorkerChannelErrorReason, message: string): WorkerChannelError => {
+    const end = (reason: WorkerChannelErrorReason, message: string, cause?: unknown): WorkerChannelError => {
       if (terminal !== undefined) {
         return terminal
       }
 
-      const failure = channelError(reason, message)
+      const failure = channelError(reason, message, cause)
       terminal = failure
       const waiting = [...pending.values()]
       pending.clear()
@@ -266,22 +281,21 @@ export const makeWorkerChannel = <Ops extends WorkerOperations>(
         return Option.some(terminal)
       }
 
-      const posted = Result.try({
-        try: () => {
-          if (workerPort !== undefined) {
-            deliverPageMessage(workerPort, message)
-          }
-        },
-        catch: String,
+      const posted = Result.try(() => {
+        if (workerPort !== undefined) {
+          deliverPageMessage(workerPort, message)
+        }
       })
 
       return Result.isSuccess(posted)
         ? Option.none()
-        : Option.some(end("PostFailed", `Couldn't post to the ${name} worker: ${posted.failure}`))
+        : Option.some(
+            end("PostFailed", `Couldn't post to the ${name} worker: ${String(posted.failure)}`, posted.failure)
+          )
     }
 
     const endOutsideProtocol = (exit: Exit.Failure<unknown, Schema.SchemaError>) => {
-      end("MalformedReply", `The ${name} worker answered outside its protocol: ${issueOf(exit)}`)
+      end("MalformedReply", `The ${name} worker answered outside its protocol: ${issueOf(exit)}`, exit.cause)
     }
 
     const settle = (id: number, settled: Exit.Exit<void, Schema.SchemaError>): void => {
@@ -390,24 +404,33 @@ export const makeWorkerChannel = <Ops extends WorkerOperations>(
         return
       }
 
-      Option.match(decodeWorkerMessage(event.data), {
-        onNone: () => {
-          end("MalformedReply", `The ${name} worker answered outside its protocol`)
-        },
-        onSome: receive,
-      })
+      const decoded = decodeWorkerMessage(event.data)
+
+      if (Exit.isFailure(decoded)) {
+        end("MalformedReply", `The ${name} worker answered outside its protocol`, decoded.cause)
+
+        return
+      }
+
+      receive(decoded.value)
     }
 
-    const onMessageError = () => {
-      end("MessageError", `The ${name} worker posted a message the page couldn't read`)
+    const onMessageError = (event: WorkerPortEvent) => {
+      end("MessageError", `The ${name} worker posted a message the page couldn't read`, event)
     }
 
     const onError = (event: WorkerPortEvent) => {
-      end("WorkerCrashed", `The ${name} worker failed: ${describeEvent(event)}`)
+      end("WorkerCrashed", `The ${name} worker failed: ${describeEvent(event)}`, event)
     }
 
     const spawnFailed = (cause: unknown) =>
-      channelError("SpawnFailed", `The ${name} worker didn't start: ${String(cause)}`)
+      channelError("SpawnFailed", `The ${name} worker didn't start: ${String(cause)}`, cause)
+
+    if (limit !== undefined && (!Number.isSafeInteger(limit) || limit < 1)) {
+      return yield* spawnFailed(new RangeError("maxInFlight must be a positive safe integer"))
+    }
+
+    const permits = limit === undefined ? undefined : Semaphore.makeUnsafe(limit)
 
     const listen = (port: WorkerPort, type: WorkerPortEventType, listener: WorkerPortListener) =>
       Effect.acquireRelease(
@@ -459,10 +482,27 @@ export const makeWorkerChannel = <Ops extends WorkerOperations>(
     ).pipe(
       Effect.tapError((failure) =>
         Effect.sync(() => {
-          end(failure.reason, failure.message)
+          end(failure.reason, failure.message, failure.cause)
         })
       )
     )
+
+    if (options?.readyTimeout !== undefined) {
+      yield* Effect.forkScoped(
+        Deferred.await(ready).pipe(
+          Effect.timeout(options.readyTimeout),
+          Effect.catchTag("TimeoutError", (cause) =>
+            Effect.sync(() => {
+              if (!Deferred.isDoneUnsafe(ready)) {
+                end("ReadyTimeout", `The ${name} worker did not become ready in time`, cause)
+              }
+            })
+          ),
+          Effect.ignore
+        ),
+        { startImmediately: true }
+      )
+    }
 
     const call = <K extends WorkerOperationName<Ops>>(
       operation: K,
@@ -489,7 +529,7 @@ export const makeWorkerChannel = <Ops extends WorkerOperations>(
 
             if (Exit.isFailure(encoded)) {
               return Effect.fail(
-                channelError("EncodeFailed", `Couldn't encode a ${operation} call: ${issueOf(encoded)}`)
+                channelError("EncodeFailed", `Couldn't encode a ${operation} call: ${issueOf(encoded)}`, encoded.cause)
               )
             }
 
@@ -532,6 +572,12 @@ export const makeWorkerChannel = <Ops extends WorkerOperations>(
                   }
 
                   if (release !== undefined) {
+                    if (abandoned.size >= abandonedLimit) {
+                      end("AbandonedLimit", `The ${name} worker has too many unacknowledged cancellations`)
+
+                      return
+                    }
+
                     abandoned.set(id, { release: (reply) => Exit.map(decodeSuccess(reply), release) })
                   }
 
@@ -543,7 +589,42 @@ export const makeWorkerChannel = <Ops extends WorkerOperations>(
         )
       )
 
-      return answer.pipe(Effect.withSpan("WorkerChannel.call", { attributes: { channel: name, operation } }))
+      const duration = callOptions?.timeout ?? options?.callTimeout
+
+      const bounded =
+        duration === undefined
+          ? answer
+          : Effect.timeoutOrElse(answer, {
+              duration,
+              orElse: () =>
+                Effect.fail(
+                  terminal ??
+                    channelError(
+                      "CallTimeout",
+                      `The ${name} worker timed out on ${operation}`,
+                      new Cause.TimeoutError()
+                    )
+                ),
+            })
+
+      const admitted =
+        permits === undefined
+          ? bounded
+          : permits
+              .withPermitsIfAvailable(1)(bounded)
+              .pipe(
+                Effect.flatMap(
+                  Option.match({
+                    onNone: () =>
+                      Effect.fail(
+                        terminal ?? channelError("InFlightLimit", `The ${name} worker reached its in-flight limit`)
+                      ),
+                    onSome: Effect.succeed,
+                  })
+                )
+              )
+
+      return admitted.pipe(Effect.withSpan("WorkerChannel.call", { attributes: { channel: name, operation } }))
     }
 
     const awaitReady: Effect.Effect<void, WorkerChannelError> = Effect.andThen(
@@ -611,18 +692,15 @@ export const attachWorkerEndpoint = <Ops extends WorkerOperations, R = never>(
     const interrupters = new Map<number, () => void>()
 
     const postReply = (reply: WorkerReply) =>
-      Result.try({
-        try: () => {
-          port.postMessage(encodeWorkerMessage(reply))
-        },
-        catch: String,
+      Result.try(() => {
+        port.postMessage(encodeWorkerMessage(reply))
       })
 
     const postAnswer = (id: number, answer: WorkerReply) => {
       const posted = postReply(answer)
 
       if (Result.isFailure(posted) && !Predicate.isTagged(answer, "Defect")) {
-        postReply(DefectMessage.make({ id, message: posted.failure }))
+        postReply(DefectMessage.make({ id, message: String(posted.failure) }))
       }
     }
 
@@ -654,7 +732,7 @@ export const attachWorkerEndpoint = <Ops extends WorkerOperations, R = never>(
 
       const failure = Cause.findErrorOption(exit.cause)
 
-      if (Option.isNone(failure)) {
+      if (Cause.hasDies(exit.cause) || Option.isNone(failure)) {
         postAnswer(id, DefectMessage.make({ id, message: Cause.pretty(exit.cause) }))
 
         return
@@ -715,18 +793,19 @@ export const attachWorkerEndpoint = <Ops extends WorkerOperations, R = never>(
     }
 
     const onMessage = (event: WorkerPortEvent) => {
-      Option.match(decodePageMessage(event.data), {
-        onNone: () => {
-          postReply(ProtocolErrorMessage.make({ message: "a message outside the protocol" }))
+      const decoded = decodePageMessage(event.data)
+
+      if (Exit.isFailure(decoded)) {
+        postReply(ProtocolErrorMessage.make({ message: `a message outside the protocol: ${issueOf(decoded)}` }))
+
+        return
+      }
+
+      Match.valueTags(decoded.value, {
+        Cancel: ({ id }) => {
+          interrupters.get(id)?.()
         },
-        onSome: (request) => {
-          Match.valueTags(request, {
-            Cancel: ({ id }) => {
-              interrupters.get(id)?.()
-            },
-            Call: accept,
-          })
-        },
+        Call: accept,
       })
     }
 

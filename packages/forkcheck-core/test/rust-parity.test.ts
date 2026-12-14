@@ -1,7 +1,7 @@
 import { assert, describe, layer } from "@effect/vitest"
 import { Effect } from "effect"
 
-import { ForkCheckEngine, scenarios } from "../src/index.ts"
+import { ForkCheckEngine, GuestExecutionError, scenarios } from "../src/index.ts"
 import type { CheckMetrics, CheckResult, PrefixStat } from "../src/index.ts"
 import { ForkCheckNodeLayer } from "../src/node.ts"
 import { capCases, exactCounterCases } from "./counters.ts"
@@ -42,6 +42,19 @@ const countersOf = (metrics: CheckMetrics) => [
 
 describe.runIf(rustAvailable)("TypeScript VM ↔ Rust VM parity", () => {
   layer(ForkCheckNodeLayer)("ForkCheckEngine on both VMs", (it) => {
+    it.effect("maps execution failures to the same model line and column on both VMs", () =>
+      Effect.gen(function* executionLocation() {
+        const engine = yield* ForkCheckEngine
+        const source = "export default function model(m) {\n  const state = null\n  return state.missing\n}"
+        const ts = yield* Effect.flip(engine.checkSource(source))
+        const rust = yield* Effect.flip(engine.checkSource(source, { vm: "rust" }))
+        assert.instanceOf(ts, GuestExecutionError)
+        assert.instanceOf(rust, GuestExecutionError)
+        assert.deepStrictEqual(ts.modelLocation, { line: 3, column: 9 })
+        assert.deepStrictEqual(rust.modelLocation, ts.modelLocation)
+      })
+    )
+
     for (const { name, source } of variants) {
       it.effect(`${name}: identical verdicts, traces, rollups, replays, spines, and expansions`, () =>
         Effect.gen(function* identicalVerdictsTracesRollupsReplays() {

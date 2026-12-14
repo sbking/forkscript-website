@@ -1,7 +1,14 @@
-import { assert, describe, it } from "@effect/vitest"
-import { Effect } from "effect"
+import { assert, describe, expectTypeOf, it } from "@effect/vitest"
+import { Context, Deferred, Effect, Exit, Fiber, Schema, Scope } from "effect"
 
-import { registerWebMcpTools, registerWebMcpToolsScoped, textResult, webMcpInspector } from "../src/webmcp.ts"
+import {
+  defineWebMcpTool,
+  registerWebMcpTools,
+  registerWebMcpToolsScoped,
+  textResult,
+  WebMcpInputError,
+  webMcpInspector,
+} from "../src/webmcp.ts"
 import type {
   WebMcpInspector,
   WebMcpModelContext,
@@ -146,6 +153,156 @@ const execute = (tool: WebMcpNativeTool): Effect.Effect<WebMcpToolResult> => Eff
 const textOf = (result: WebMcpToolResult): string => result.content.map((part) => part.text).join("")
 
 const toolNames = (inspector: WebMcpInspector): readonly string[] => inspector.listTools().map((tool) => tool.name)
+
+class RouteName extends Context.Service<RouteName, string>()("test/RouteName") {}
+
+const readInputError = Schema.decodeUnknownEffect(WebMcpInputError)
+
+describe("defineWebMcpTool", () => {
+  it.effect(
+    "advertises the encoded schema, rejects invalid inputs on both paths and executes only decoded inputs",
+    () =>
+      Effect.gen(function* pairsContract() {
+        const context = makeSignalModelContext()
+        const realm: WebMcpRealm = { document: { modelContext: context } }
+        const calls: number[] = []
+
+        const tool = defineWebMcpTool({
+          name: "read_value",
+          description: "Reads a numeric input",
+          schema: Schema.Struct({ offset: Schema.FiniteFromString }),
+          execute: ({ offset }) => {
+            expectTypeOf(offset).toEqualTypeOf<number>()
+            calls.push(offset)
+
+            return textResult({ value: offset + 1 })
+          },
+        })
+
+        const handle = registerWebMcpTools([tool], realm)
+        const inspector = yield* inspectorOf(realm)
+        const native = yield* nativeTool(context.tools, tool.name)
+
+        assert.deepStrictEqual(native.inputSchema, inspector.listTools()[0]?.inputSchema)
+        assert.strictEqual(native.inputSchema.properties?.offset?.type, "string")
+        assert.deepStrictEqual(native.inputSchema.required, ["offset"])
+        assert.strictEqual(native.inputSchema.additionalProperties, false)
+
+        for (const result of [
+          yield* Effect.promise(() => native.execute({ offset: 42 })),
+          yield* Effect.promise(() => inspector.callTool(tool.name, {})),
+          yield* Effect.promise(() => inspector.callTool(tool.name, { offset: "1", extra: true })),
+          yield* Effect.promise(() => native.execute([])),
+        ]) {
+          assert.isTrue(result.isError)
+          const error = yield* readInputError(result.structuredContent)
+
+          assert.strictEqual(error.tool, tool.name)
+          assert.isNotEmpty(error.issues)
+        }
+
+        assert.deepStrictEqual(calls, [])
+        const first = yield* Effect.promise(() => native.execute({ offset: "11" }))
+        const second = yield* Effect.promise(() => inspector.callTool(tool.name, { offset: "13" }))
+
+        assert.deepStrictEqual(first.structuredContent, { value: 12 })
+        assert.deepStrictEqual(second.structuredContent, { value: 14 })
+        assert.deepStrictEqual(calls, [11, 13])
+        handle.dispose()
+      })
+  )
+
+  it.effect("executes native and inspected Effect tools using the services captured at registration", () =>
+    Effect.gen(function* capturesServices() {
+      const context = makeSignalModelContext()
+      const realm: WebMcpRealm = { document: { modelContext: context } }
+
+      const tool = defineWebMcpTool({
+        name: "current_route",
+        description: "Reads the registered route",
+        schema: Schema.Struct({}),
+        execute: () => RouteName.pipe(Effect.map((name) => textResult({ name }))),
+      })
+
+      const registration = registerWebMcpToolsScoped([counter, tool], realm)
+
+      expectTypeOf<Effect.Services<typeof registration>>().toEqualTypeOf<Scope.Scope | RouteName>()
+      yield* registration.pipe(Effect.provideService(RouteName, "route A"))
+      const inspector = yield* inspectorOf(realm)
+      const native = yield* nativeTool(context.tools, tool.name)
+      const inspected = yield* call(inspector, tool.name).pipe(Effect.provideService(RouteName, "route B"))
+
+      assert.deepStrictEqual(inspected.structuredContent, { name: "route A" })
+      assert.deepStrictEqual((yield* execute(native)).structuredContent, { name: "route A" })
+    })
+  )
+
+  it.effect("interrupts active Effect handlers on route disposal and retires their native handles", () =>
+    Effect.gen(function* interruptsRoute() {
+      const context = makeSignalModelContext()
+      const realm: WebMcpRealm = { document: { modelContext: context } }
+      const entered = yield* Deferred.make<null>()
+      const stopped = yield* Deferred.make<null>()
+      const scope = yield* Scope.make()
+
+      const tool = defineWebMcpTool({
+        name: "wait_for_route",
+        description: "Waits for the route to finish",
+        schema: Schema.Struct({}),
+        execute: () =>
+          Deferred.succeed(entered, null).pipe(
+            Effect.andThen(Effect.never),
+            Effect.onInterrupt(() => Deferred.succeed(stopped, null))
+          ),
+      })
+
+      yield* registerWebMcpToolsScoped([tool], realm).pipe(Scope.provide(scope))
+      const native = yield* nativeTool(context.tools, tool.name)
+      const inspector = yield* inspectorOf(realm)
+      const pending = yield* Effect.forkChild(call(inspector, tool.name))
+
+      yield* Deferred.await(entered)
+      yield* Scope.close(scope, Exit.void)
+      yield* Deferred.await(stopped)
+      assert.include(textOf(yield* Fiber.join(pending)), "no longer registered")
+      assert.isTrue((yield* execute(native)).isError)
+      assert.isTrue((yield* call(inspector, tool.name)).isError)
+      assert.isEmpty(toolNames(inspector))
+      assert.strictEqual(context.tools.size, 0)
+      yield* registerWebMcpToolsScoped([echoing(tool.name, "B")], realm)
+      assert.strictEqual(textOf(yield* call(inspector, tool.name)), "B")
+      assert.isTrue((yield* execute(native)).isError)
+    })
+  )
+
+  it.effect("retires route A without unregistering route B or its replacement of a shared name", () =>
+    Effect.gen(function* changesRoutes() {
+      const context = makeUnregisteringModelContext()
+      const realm: WebMcpRealm = { document: { modelContext: context } }
+      const a = yield* Scope.make()
+      const b = yield* Scope.make()
+
+      yield* registerWebMcpToolsScoped([echoing("a", "A"), echoing("route", "A")], realm).pipe(Scope.provide(a))
+      const inspector = yield* inspectorOf(realm)
+      const stale = yield* nativeTool(context.tools, "a")
+      const replaced = yield* nativeTool(context.tools, "route")
+
+      yield* registerWebMcpToolsScoped([echoing("b", "B"), echoing("route", "B")], realm).pipe(Scope.provide(b))
+      yield* Scope.close(a, Exit.void)
+      assert.deepStrictEqual(context.unregistered, ["route", "a"])
+      assert.deepStrictEqual(toolNames(inspector), ["b", "route"])
+      assert.deepStrictEqual([...context.tools.keys()], ["b", "route"])
+      assert.include(textOf(yield* execute(stale)), "no longer registered")
+      assert.isTrue((yield* execute(replaced)).isError)
+      assert.isTrue((yield* call(inspector, "a")).isError)
+      assert.strictEqual(textOf(yield* call(inspector, "route")), "B")
+      assert.strictEqual(textOf(yield* execute(yield* nativeTool(context.tools, "b"))), "B")
+      yield* Scope.close(b, Exit.void)
+      assert.isEmpty(toolNames(inspector))
+      assert.strictEqual(context.tools.size, 0)
+    })
+  )
+})
 
 describe("textResult", () => {
   it("wraps text without structured content", () => {

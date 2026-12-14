@@ -1,5 +1,6 @@
 import { assert, describe, it } from "@effect/vitest"
-import { Deferred, Effect, Exit, Fiber, Predicate, Schema, Scope } from "effect"
+import { Cause, Deferred, Effect, Exit, Fiber, Option, Predicate, Schema, Scope } from "effect"
+import { TestClock } from "effect/testing"
 
 import {
   attachWorkerEndpoint,
@@ -44,6 +45,8 @@ const ReadyReply = Schema.TaggedStruct("Ready", {})
 
 const SuccessReply = Schema.TaggedStruct("Success", { id: Schema.Int, value: Schema.Unknown })
 
+const FailureReply = Schema.TaggedStruct("Failure", { id: Schema.Int, error: Schema.Unknown })
+
 const CancelledReply = Schema.TaggedStruct("Cancelled", { id: Schema.Int })
 
 interface ForeignMessage {
@@ -73,6 +76,7 @@ interface FakeWorker extends WorkerPort {
   readonly crash: (message: string) => void
   terminated: boolean
   throwOnPost: boolean
+  throwOnFailure: boolean
   hold: boolean
 }
 
@@ -92,9 +96,14 @@ const makeFakeWorker = (): FakeWorker => {
     outside,
     terminated: false,
     throwOnPost: false,
+    throwOnFailure: false,
     hold: false,
     scope: {
       postMessage: (message) => {
+        if (fake.throwOnFailure && Predicate.isTagged(message, "Failure")) {
+          throw new Error("failure could not be cloned")
+        }
+
         const data = structuredClone(message)
         fake.answered.push(data)
 
@@ -191,11 +200,11 @@ const connected = (overrides: Partial<WorkerHandlers<Ops>> = {}) =>
   })
 
 const expectChannelError = (
-  error: SessionError | WorkerChannelError,
+  error: SessionError | WorkerChannelError | string,
   reason: WorkerChannelErrorReason
 ): WorkerChannelError => {
   if (!Predicate.isTagged(error, "WorkerChannelError")) {
-    assert.fail(`expected a WorkerChannelError, got ${error._tag}`)
+    assert.fail(`expected a WorkerChannelError, got ${Predicate.isString(error) ? error : error._tag}`)
   }
 
   assert.strictEqual(error.reason, reason)
@@ -204,6 +213,206 @@ const expectChannelError = (
 }
 
 describe("WorkerChannel", () => {
+  it.effect("reports a defect even when the handler also failed with an expected error", () =>
+    Effect.gen(function* mixedCause() {
+      const cause = Cause.combine(
+        Cause.fail(new SessionError({ message: "expected failure" })),
+        Cause.die(new Error("unexpected defect"))
+      )
+
+      const { channel } = yield* connected({ Fail: () => Effect.failCause(cause) })
+      const error = expectChannelError(yield* failureOf(channel.call("Fail", null)), "Defect")
+
+      assert.include(error.message, "unexpected defect")
+      assert.include(error.message, "expected failure")
+      assert.strictEqual(yield* channel.call("Echo", { text: "still here" }), "still here!")
+    })
+  )
+
+  it.effect("returns a defect if the handler fails with an unencodable domain value", () =>
+    Effect.gen(function* failedEncoding() {
+      const protocol = makeWorkerProtocol({
+        Reject: { payload: Schema.Null, success: Schema.Null, error: Schema.NonEmptyString },
+      })
+
+      const fake = makeFakeWorker()
+      const channel = yield* makeWorkerChannel(protocol, () => fake)
+
+      yield* attachWorkerEndpoint(protocol, { Reject: () => Effect.fail("") }, { port: fake.scope })
+      const failure = expectChannelError(yield* failureOf(channel.call("Reject", null)), "Defect")
+
+      assert.include(failure.message, "Couldn't encode the failure")
+      assert.isFalse(fake.terminated)
+    })
+  )
+
+  it.effect("falls back to a defect reply when posting an encoded failure throws", () =>
+    Effect.gen(function* failedPost() {
+      const { channel, fake } = yield* connected()
+
+      fake.throwOnFailure = true
+      const failure = expectChannelError(yield* failureOf(channel.call("Fail", null)), "Defect")
+
+      assert.include(failure.message, "failure could not be cloned")
+      assert.strictEqual(yield* channel.call("Echo", { text: "ok" }), "ok!")
+    })
+  )
+
+  it.effect("preserves the Schema failure and settles every waiter on a malformed failure reply", () =>
+    Effect.gen(function* malformedFailure() {
+      const fake = makeFakeWorker()
+      const channel = yield* makeWorkerChannel(Protocol, () => fake)
+
+      fake.send(ReadyReply.make({}))
+      const call = yield* Effect.forkChild(channel.call("Fail", null), { startImmediately: true })
+      const other = yield* Effect.forkChild(channel.call("Hang", null), { startImmediately: true })
+
+      fake.send(FailureReply.make({ id: firstPostedId(fake), error: { message: 99 } }))
+      const error = expectChannelError(yield* failureOf(Fiber.join(call)), "MalformedReply")
+
+      if (!Cause.isCause(error.cause)) {
+        assert.fail("Missing decoder cause")
+      }
+
+      assert.isTrue(Option.exists(Cause.findErrorOption(error.cause), Schema.isSchemaError))
+      assert.strictEqual(yield* failureOf(Fiber.join(other)), error)
+      assert.strictEqual(yield* failureOf(channel.ended), error)
+      assert.isTrue(fake.terminated)
+    })
+  )
+
+  it.effect("starts one readiness deadline at registration and terminates a port that stays silent", () =>
+    Effect.gen(function* readyDeadline() {
+      const fake = makeFakeWorker()
+      const channel = yield* makeWorkerChannel(Protocol, () => fake, { readyTimeout: "2 seconds" })
+
+      yield* TestClock.adjust("1 second")
+      const call = yield* Effect.forkChild(channel.call("Hang", null), { startImmediately: true })
+
+      assert.isFalse(fake.terminated)
+      yield* TestClock.adjust("1 second")
+      const error = expectChannelError(yield* failureOf(channel.ended), "ReadyTimeout")
+
+      assert.isTrue(isTerminalWorkerChannelError(error))
+      assert.isTrue(Cause.isTimeoutError(error.cause))
+      assert.strictEqual(yield* failureOf(Fiber.join(call)), error)
+      fake.send(ReadyReply.make({}))
+      assert.strictEqual(yield* failureOf(channel.ready), error)
+      assert.strictEqual(yield* failureOf(channel.call("Hang", null)), error)
+      assert.isTrue(fake.terminated)
+      assert.isEmpty(fake.posted)
+    })
+  )
+
+  it.effect("refuses invalid in-flight limits before spawning the port", () =>
+    Effect.gen(function* validatesLimit() {
+      let spawned = 0
+
+      const spawn = () => {
+        spawned += 1
+
+        return makeFakeWorker()
+      }
+
+      for (const maxInFlight of [0, -1, 1.5, Number.NaN, Number.POSITIVE_INFINITY]) {
+        const error = yield* failureOf(makeWorkerChannel(Protocol, spawn, { maxInFlight }))
+
+        assert.strictEqual(error.reason, "SpawnFailed")
+        assert.instanceOf(error.cause, RangeError)
+      }
+
+      assert.strictEqual(spawned, 0)
+    })
+  )
+
+  it.effect("bounds waiting for readiness with the call deadline and releases admission on timeout", () =>
+    Effect.gen(function* callBeforeReady() {
+      const fake = makeFakeWorker()
+      const channel = yield* makeWorkerChannel(Protocol, () => fake, { callTimeout: "1 second", maxInFlight: 1 })
+      const first = yield* Effect.forkChild(channel.call("Hang", null), { startImmediately: true })
+
+      expectChannelError(yield* failureOf(channel.call("Hang", null)), "InFlightLimit")
+      yield* TestClock.adjust("1 second")
+      expectChannelError(yield* failureOf(Fiber.join(first)), "CallTimeout")
+      assert.isEmpty(fake.posted)
+      yield* attachWorkerEndpoint(Protocol, handlers(), { port: fake.scope })
+      assert.strictEqual(yield* channel.call("Echo", { text: "next" }), "next!")
+    })
+  )
+
+  it.effect("times out individual calls, cancels only their ids and allows per-call overrides", () =>
+    Effect.gen(function* callDeadlines() {
+      const fake = makeFakeWorker()
+
+      const channel = yield* makeWorkerChannel(Protocol, () => fake, {
+        callTimeout: "2 seconds",
+        readyTimeout: "1 second",
+        maxInFlight: 2,
+      })
+
+      fake.send(ReadyReply.make({}))
+      const first = yield* Effect.forkChild(channel.call("Hang", null), { startImmediately: true })
+
+      const second = yield* Effect.forkChild(channel.call("Hang", null, { timeout: "3 seconds" }), {
+        startImmediately: true,
+      })
+
+      const rejected = expectChannelError(yield* failureOf(channel.call("Hang", null)), "InFlightLimit")
+
+      assert.isFalse(isTerminalWorkerChannelError(rejected))
+      yield* TestClock.adjust("2 seconds")
+      const timeout = expectChannelError(yield* failureOf(Fiber.join(first)), "CallTimeout")
+
+      assert.isTrue(Cause.isTimeoutError(timeout.cause))
+      assert.isFalse(isTerminalWorkerChannelError(timeout))
+      assert.isUndefined(second.pollUnsafe())
+      assert.deepStrictEqual(fake.posted.at(-1), CancelRequest.make({ id: 1 }))
+      yield* TestClock.adjust("1 second")
+      expectChannelError(yield* failureOf(Fiber.join(second)), "CallTimeout")
+      assert.deepStrictEqual(fake.posted.at(-1), CancelRequest.make({ id: 2 }))
+      assert.lengthOf(fake.posted, 4)
+      assert.isFalse(fake.terminated)
+    })
+  )
+
+  it.effect("releases late results of timed out calls and bounds outstanding release obligations", () =>
+    Effect.gen(function* boundedAbandonment() {
+      const fake = makeFakeWorker()
+      const channel = yield* makeWorkerChannel(Protocol, () => fake, { maxInFlight: 1, callTimeout: "1 second" })
+
+      fake.send(ReadyReply.make({}))
+
+      const open = channel.call(
+        "Open",
+        { name: "room" },
+        {
+          release: ({ sessionId }) => ({ operation: "Close", payload: { sessionId } }),
+        }
+      )
+
+      const expire = Effect.gen(function* expireOpen() {
+        const call = yield* Effect.forkChild(open, { startImmediately: true })
+
+        yield* TestClock.adjust("1 second")
+
+        return yield* failureOf(Fiber.join(call))
+      })
+
+      expectChannelError(yield* expire, "CallTimeout")
+      fake.send(SuccessReply.make({ id: firstPostedId(fake), value: { sessionId: 41 } }))
+      assert.deepStrictEqual(
+        fake.posted.at(-1),
+        CallRequest.make({ id: 2, operation: "Close", payload: { sessionId: 41 } })
+      )
+      expectChannelError(yield* expire, "CallTimeout")
+      const error = expectChannelError(yield* expire, "AbandonedLimit")
+
+      assert.isTrue(isTerminalWorkerChannelError(error))
+      assert.strictEqual(yield* failureOf(channel.ended), error)
+      assert.isTrue(fake.terminated)
+    })
+  )
+
   it.effect("round-trips values, typed failures and defects, and goes on after a defect", () =>
     Effect.gen(function* roundTrips() {
       const { channel } = yield* connected()
@@ -351,6 +560,7 @@ describe("WorkerChannel", () => {
       const failure = expectChannelError(yield* failureOf(channel.call("Echo", { text: "hi" })), "PostFailed")
 
       assert.match(failure.message, /^Couldn't post to the test worker: .*could not be cloned/u)
+      assert.instanceOf(failure.cause, Error)
       fake.throwOnPost = false
       assert.strictEqual(yield* failureOf(channel.call("Echo", { text: "later" })), failure)
       assert.lengthOf(fake.posted, 0)
@@ -364,6 +574,7 @@ describe("WorkerChannel", () => {
       const failure = yield* failureOf(channel.call("Echo", { text: "" }))
 
       expectChannelError(failure, "EncodeFailed")
+      assert.isTrue(Cause.isCause(failure.cause))
       assert.lengthOf(fake.posted, 0)
       assert.strictEqual(yield* channel.call("Echo", { text: "ok" }), "ok!")
     })

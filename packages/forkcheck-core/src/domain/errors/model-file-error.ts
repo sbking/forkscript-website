@@ -5,5 +5,6 @@ export class ModelFileError extends Schema.TaggedError<ModelFileError, { readonl
   {
     path: Schema.String,
     message: Schema.String,
+    cause: Schema.optionalKey(Schema.Defect()),
   }
 ) {}

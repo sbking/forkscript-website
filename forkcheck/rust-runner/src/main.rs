@@ -1,5 +1,6 @@
 use forkscript::{Limits, Runtime};
 use serde::Deserialize;
+use serde_json::json;
 use std::io;
 use std::num::NonZeroU64;
 
@@ -27,12 +28,17 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
     match outcome.result {
         Ok(value) => println!(
             "{{\"ok\":true,\"valueTruncated\":{},\"value\":{}}}",
-            outcome.truncated,
+            outcome.value_truncated,
             value.to_json_string()
         ),
-        Err(error) => println!("{}", serde_json::json!({
-            "ok": false, "error": { "kind": error.kind.name(), "message": error.message_lossy() }
-        })),
+        Err(error) => {
+            let mut diagnostic =
+                json!({ "kind": error.kind.name(), "message": error.message_lossy() });
+            if let Some((line, column)) = error.location {
+                diagnostic["location"] = json!({ "line": line, "column": column });
+            }
+            println!("{}", json!({ "ok": false, "error": diagnostic }));
+        }
     }
     Ok(())
 }

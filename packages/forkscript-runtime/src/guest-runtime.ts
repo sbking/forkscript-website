@@ -21,6 +21,8 @@ export type GuestServices<G extends GuestGlobals> = Runtime.Services<G>
 export type NoGuestGlobals = Readonly<Record<string, never>>
 
 export interface GuestRuntimeOptions<G extends GuestGlobals = NoGuestGlobals> {
+  readonly typescript?: boolean | undefined
+  readonly translate?: Runtime.Translate | undefined
   readonly continuationKey?: string | Uint8Array | undefined
   readonly timeout?: Duration.Input | undefined
   readonly maxOutputBytes?: number | undefined
@@ -28,6 +30,7 @@ export interface GuestRuntimeOptions<G extends GuestGlobals = NoGuestGlobals> {
 }
 
 export interface GuestRunOptions {
+  readonly typescript?: boolean | undefined
   readonly bindings?: GuestBindings | undefined
 }
 
@@ -90,11 +93,16 @@ const limitsOf = (options: GuestRuntimeOptions<GuestGlobals>): Runtime.Limits =>
 const suspendOptionsOf = (options: GuestSuspendOptions | undefined): Runtime.SuspendOptions | undefined =>
   options?.maxBytes === undefined ? undefined : { maxBytes: options.maxBytes }
 
-const programOptionsOf = (run: GuestRunOptions | undefined): Runtime.ProgramOptions => ({ bindings: run?.bindings })
+const programOptionsOf = (run: GuestRunOptions | undefined): Runtime.ProgramOptions => ({
+  bindings: run?.bindings,
+  typescript: run?.typescript,
+})
 
-const toSuspendError = (failure: Runtime.SuspendError) => new VmSuspendError({ message: failure.message })
+const toSuspendError = (cause: Runtime.SuspendError) =>
+  new VmSuspendError({ message: cause.message, stage: "suspend", running: cause.running, cause })
 
-const toSnapshotError = (failure: SnapshotError) => new VmSnapshotError({ message: failure.message })
+const toSnapshotError = (cause: SnapshotError) =>
+  new VmSnapshotError({ message: cause.message, stage: "resume", cause })
 
 const neverFails = (impossible: never): never => impossible
 
@@ -111,7 +119,8 @@ export const makeGuestRuntime = <const G extends GuestGlobals = NoGuestGlobals>(
   options: GuestRuntimeOptions<G> = {}
 ): GuestRuntime<GuestServices<G>> => {
   const runtime = Runtime.make({
-    typescript: false,
+    typescript: options.typescript ?? false,
+    translate: options.translate,
     limits: limitsOf(options),
     continuationKey: options.continuationKey,
     globals: options.globals,

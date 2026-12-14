@@ -3,7 +3,14 @@ import { transform } from "sucrase"
 
 export class GuestBundleError extends Schema.TaggedError<GuestBundleError, { readonly brand: unique symbol }>()(
   "GuestBundleError",
-  { message: Schema.String }
+  {
+    message: Schema.String,
+    stage: Schema.optionalKey(Schema.Literals(["resolve", "read", "strip", "require", "isolate", "check", "write"])),
+    reason: Schema.optionalKey(Schema.Literals(["parse", "moduleSyntax", "lineCount", "missing", "unclosed", "stale"])),
+    file: Schema.optionalKey(Schema.String),
+    line: Schema.optionalKey(Schema.Int),
+    cause: Schema.optionalKey(Schema.Unknown),
+  }
 ) {}
 
 const moduleSyntax = /^\s*(?:import|export)\b/mu
@@ -16,6 +23,10 @@ export const stripGuestSource = (source: string, file = "the guest"): Effect.Eff
       try: () => transform(source, { transforms: ["typescript"], disableESTransforms: true }).code,
       catch: (cause) =>
         new GuestBundleError({
+          stage: "strip",
+          reason: "parse",
+          file,
+          cause,
           message: `${file} doesn't parse: ${Predicate.isError(cause) ? cause.message : String(cause)}`,
         }),
     })
@@ -26,12 +37,19 @@ export const stripGuestSource = (source: string, file = "the guest"): Effect.Eff
       const line = lineCount(js.slice(0, leftover.index + leftover[0].length))
 
       return yield* new GuestBundleError({
+        stage: "strip",
+        reason: "moduleSyntax",
+        file,
+        line,
         message: `${file} line ${line} is module syntax; a guest may only import and export types`,
       })
     }
 
     if (lineCount(js) !== lineCount(source)) {
       return yield* new GuestBundleError({
+        stage: "strip",
+        reason: "lineCount",
+        file,
         message: `Stripping ${file} moved its lines (${lineCount(source)} became ${lineCount(js)})`,
       })
     }
@@ -52,7 +70,14 @@ export const requireGuestFunctions = (
 
   return missing.length === 0
     ? Effect.void
-    : Effect.fail(new GuestBundleError({ message: `${file} has no top-level function ${missing.join(", ")}` }))
+    : Effect.fail(
+        new GuestBundleError({
+          stage: "require",
+          reason: "missing",
+          file,
+          message: `${file} has no top-level function ${missing.join(", ")}`,
+        })
+      )
 }
 
 export const isolateGuestFunction = (
@@ -64,13 +89,28 @@ export const isolateGuestFunction = (
   const start = declarationLine(lines, name)
 
   if (start < 0) {
-    return Effect.fail(new GuestBundleError({ message: `${file} has no top-level function ${name}` }))
+    return Effect.fail(
+      new GuestBundleError({
+        stage: "isolate",
+        reason: "missing",
+        file,
+        message: `${file} has no top-level function ${name}`,
+      })
+    )
   }
 
   const end = lines.findIndex((line, index) => index > start && line === "}")
 
   if (end === -1) {
-    return Effect.fail(new GuestBundleError({ message: `function ${name} in ${file} never closes` }))
+    return Effect.fail(
+      new GuestBundleError({
+        stage: "isolate",
+        reason: "unclosed",
+        file,
+        line: start + 1,
+        message: `function ${name} in ${file} never closes`,
+      })
+    )
   }
 
   return Effect.succeed(lines.map((line, index) => (index >= start && index <= end ? line : "")).join("\n"))
@@ -192,6 +232,12 @@ export interface SyncGuestBundleOptions {
 
 export type GuestBundleSync = "up to date" | "written"
 
+const fileError = (stage: "read" | "write" | "check", file: string) => (cause: Error) =>
+  new GuestBundleError({ stage, file, cause, message: `Couldn't ${stage} ${file}: ${cause.message}` })
+
+const resolveError = (url: URL) => (cause: Error) =>
+  new GuestBundleError({ stage: "resolve", file: url.href, cause, message: cause.message })
+
 export const compileGuestBundle = (
   options: Omit<SyncGuestBundleOptions, "bundle" | "check">
 ): Effect.Effect<string, GuestBundleError, FileSystem.FileSystem | Path.Path> =>
@@ -203,19 +249,13 @@ export const compileGuestBundle = (
     const exports: GuestExport[] = []
 
     for (const program of options.programs) {
-      const file = yield* path
-        .fromFileUrl(program.source)
-        .pipe(Effect.mapError((error) => new GuestBundleError({ message: error.message })))
+      const file = yield* path.fromFileUrl(program.source).pipe(Effect.mapError(resolveError(program.source)))
 
       const base = path.basename(file)
       let js = stripped.get(file)
 
       if (js === undefined) {
-        const text = yield* fs
-          .readFileString(file)
-          .pipe(
-            Effect.mapError((error) => new GuestBundleError({ message: `Couldn't read ${base}: ${error.message}` }))
-          )
+        const text = yield* fs.readFileString(file).pipe(Effect.mapError(fileError("read", base)))
 
         js = yield* stripGuestSource(text, base)
         stripped.set(file, js)
@@ -244,21 +284,13 @@ export const syncGuestBundle = (
     const fs = yield* FileSystem.FileSystem
     const path = yield* Path.Path
 
-    const file = yield* path
-      .fromFileUrl(options.bundle)
-      .pipe(Effect.mapError((error) => new GuestBundleError({ message: error.message })))
+    const file = yield* path.fromFileUrl(options.bundle).pipe(Effect.mapError(resolveError(options.bundle)))
 
     const base = path.basename(file)
     const expected = yield* compileGuestBundle(options)
-    const exists = yield* fs.exists(file).pipe(Effect.orElseSucceed(() => false))
 
-    const current = exists
-      ? yield* fs
-          .readFileString(file)
-          .pipe(
-            Effect.mapError((error) => new GuestBundleError({ message: `Couldn't read ${base}: ${error.message}` }))
-          )
-      : undefined
+    const exists = yield* fs.exists(file).pipe(Effect.mapError(fileError("check", base)))
+    const current = exists ? yield* fs.readFileString(file).pipe(Effect.mapError(fileError("read", base))) : undefined
 
     const freshness = guestBundleFreshness(current, expected)
 
@@ -267,12 +299,15 @@ export const syncGuestBundle = (
     }
 
     if (options.check) {
-      return yield* new GuestBundleError({ message: `${base} is ${freshness}: run \`${options.regenerate}\`` })
+      return yield* new GuestBundleError({
+        stage: "check",
+        reason: freshness,
+        file: base,
+        message: `${base} is ${freshness}: run \`${options.regenerate}\``,
+      })
     }
 
-    yield* fs
-      .writeFileString(file, expected)
-      .pipe(Effect.mapError((error) => new GuestBundleError({ message: `Couldn't write ${base}: ${error.message}` })))
+    yield* fs.writeFileString(file, expected).pipe(Effect.mapError(fileError("write", base)))
 
     return "written"
   })

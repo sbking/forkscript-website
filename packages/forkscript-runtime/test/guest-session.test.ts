@@ -1,5 +1,6 @@
 import { assert, describe, it } from "@effect/vitest"
-import { Array as Arr, Effect, Exit, Fiber, Option, Predicate, Schema, Scope } from "effect"
+import { Array as Arr, Cause, Effect, Exit, Fiber, Option, Predicate, Schema, Scope } from "effect"
+import { TestClock } from "effect/testing"
 
 import { makeGuestSession } from "../src/guest-session.ts"
 import { failureOf } from "./failure-of.ts"
@@ -35,6 +36,96 @@ const open = (program = driver) =>
   makeGuestSession<Command>({ program, bindings: { greeting: "hi" }, closeCommand: { op: "close" } })
 
 describe("GuestSession", () => {
+  it.effect("bounds a silent greeting and finishes closing its scope", () =>
+    Effect.gen(function* boundsGreeting() {
+      const scope = yield* Scope.make()
+
+      const opening = yield* Effect.forkChild(
+        makeGuestSession({ program: "while (true) {}", closeCommand: null, openTimeout: "1 second" }).pipe(
+          Scope.provide(scope)
+        ),
+        { startImmediately: true }
+      )
+
+      yield* TestClock.adjust("1 second")
+      const failure = yield* failureOf(Fiber.join(opening))
+
+      assert.strictEqual(failure.stage, "open")
+      assert.isTrue(Cause.isTimeoutError(failure.cause))
+      yield* Scope.close(scope, Exit.void)
+    })
+  )
+
+  it.effect("a timed out exchange stops its driver and fails queued and future requests consistently", () =>
+    Effect.gen(function* boundsExchange() {
+      const session = yield* makeGuestSession<number>({
+        program: "const input: number = await exchange(1); while (true) {}",
+        typescript: true,
+        closeCommand: 0,
+        exchangeTimeout: "2 seconds",
+      })
+
+      const silent = yield* Effect.forkChild(session.exchange(1), { startImmediately: true })
+      const queued = yield* Effect.forkChild(session.exchangeCancellable(2), { startImmediately: true })
+
+      yield* TestClock.adjust("2 seconds")
+      const failure = yield* failureOf(Fiber.join(silent))
+
+      assert.strictEqual(failure.stage, "exchange")
+      assert.isTrue(Cause.isTimeoutError(failure.cause))
+      assert.isTrue(yield* session.isEnded)
+      assert.strictEqual(yield* failureOf(Fiber.join(queued)), failure)
+      assert.strictEqual(yield* failureOf(session.exchange(3)), failure)
+      assert.strictEqual(yield* failureOf(session.result), failure)
+      yield* session.close
+    })
+  )
+
+  it.effect("a second interrupt cannot leave a cancellation drain waiting on a silent guest", () =>
+    Effect.gen(function* boundsCancellation() {
+      const session = yield* makeGuestSession<number>({
+        program: "await exchange(1); while (true) {}",
+        closeCommand: 0,
+        cancelDrainTimeout: "1 second",
+      })
+
+      const call = yield* Effect.forkChild(session.exchangeCancellable(1), { startImmediately: true })
+      const interrupt = yield* Effect.forkChild(Fiber.interrupt(call), { startImmediately: true })
+
+      yield* TestClock.adjust("500 millis")
+      assert.isUndefined(call.pollUnsafe())
+      const second = yield* Effect.forkChild(Fiber.interrupt(call), { startImmediately: true })
+
+      yield* TestClock.adjust("500 millis")
+      yield* Fiber.join(interrupt)
+      yield* Fiber.join(second)
+      assert.isTrue(Exit.hasInterrupts(yield* Fiber.await(call)))
+      assert.isTrue(yield* session.isEnded)
+      const failure = yield* failureOf(session.exchange(2))
+
+      assert.strictEqual(failure.stage, "cancelDrain")
+      assert.isTrue(Cause.isTimeoutError(failure.cause))
+      assert.strictEqual(yield* failureOf(session.result), failure)
+    })
+  )
+
+  it.effect("drains only the cancelled reply before handing the permit to the next transaction", () =>
+    Effect.gen(function* pairsAfterDrain() {
+      const session = yield* open()
+      const spin = yield* Effect.forkChild(session.exchangeCancellable({ op: "spin" }), { startImmediately: true })
+
+      const next = yield* Effect.forkChild(
+        session.transaction(({ exchange }) => exchange({ op: "echo", value: 17 })),
+        { startImmediately: true }
+      )
+
+      yield* Fiber.interrupt(spin)
+      assert.isTrue(Exit.hasInterrupts(yield* Fiber.await(spin)))
+      assert.deepStrictEqual(yield* Fiber.join(next), { echo: 17 })
+      assert.deepStrictEqual(yield* session.exchange({ op: "echo", value: 18 }), { echo: 18 })
+    })
+  )
+
   it.live("greets, then pairs every command with its reply", () =>
     Effect.gen(function* greetsThenPairs() {
       const session = yield* open()
@@ -95,6 +186,7 @@ describe("GuestSession", () => {
       const session = yield* open()
       const ended = yield* failureOf(session.exchange({ op: "throw" }))
       assert.strictEqual(ended.reason, "failed")
+      assert.isTrue(Cause.isCause(ended.cause))
       assert.include(ended.message, "boom")
       const cancellable = yield* failureOf(session.exchangeCancellable({ op: "spin" }))
       assert.strictEqual(cancellable.reason, "failed")
@@ -134,11 +226,12 @@ describe("GuestSession", () => {
     })
   )
 
-  it.live("closing the outer scope stops a program that ignores the close command", () =>
+  it.effect("closing the outer scope stops a program that ignores the close command", () =>
     Effect.gen(function* stopsIgnoringProgram() {
       const scope = yield* Scope.make()
       const session = yield* open(`await exchange(null); while (true) {}`).pipe(Scope.provide(scope))
-      const closing = yield* Effect.forkChild(Scope.close(scope, Exit.void))
+      const closing = yield* Effect.forkChild(Scope.close(scope, Exit.void), { startImmediately: true })
+      yield* TestClock.adjust("2 seconds")
       const error = yield* failureOf(session.result)
       assert.strictEqual(error._tag, "GuestSessionEndedError")
 
@@ -148,12 +241,12 @@ describe("GuestSession", () => {
     })
   )
 
-  it.live("closing the owner scope before the program starts fails a waiting open at once", () =>
+  it.effect("closing the owner scope before the program starts fails a waiting open at once", () =>
     Effect.gen(function* closesBeforeStart() {
       const scope = yield* Scope.make()
       const opener = yield* Effect.forkChild(open().pipe(Scope.provide(scope)), { startImmediately: true })
-      yield* Scope.close(scope, Exit.void).pipe(Effect.timeout("1 second"))
-      const exit = yield* Fiber.await(opener).pipe(Effect.timeout("1 second"))
+      yield* Scope.close(scope, Exit.void)
+      const exit = yield* Fiber.await(opener)
       assert.isTrue(Exit.isFailure(exit))
       const error = yield* failureOf(Fiber.join(opener))
       assert.strictEqual(error._tag, "GuestSessionEndedError")
@@ -161,22 +254,22 @@ describe("GuestSession", () => {
     })
   )
 
-  it.live("closing the owner scope while a running program has not greeted fails a waiting open at once", () =>
+  it.effect("closing the owner scope while a running program has not greeted fails a waiting open at once", () =>
     Effect.gen(function* closesBeforeGreeting() {
       const scope = yield* Scope.make()
       const opener = yield* Effect.forkChild(open(`while (true) {}`).pipe(Scope.provide(scope)))
       yield* Effect.yieldNow
 
       assert.isUndefined(opener.pollUnsafe())
-      yield* Scope.close(scope, Exit.void).pipe(Effect.timeout("1 second"))
-      const error = yield* failureOf(Fiber.join(opener).pipe(Effect.timeout("1 second")))
+      yield* Scope.close(scope, Exit.void)
+      const error = yield* failureOf(Fiber.join(opener))
       assert.strictEqual(error._tag, "GuestSessionEndedError")
 
-      assert.strictEqual(Predicate.isTagged(error, "GuestSessionEndedError") ? error.reason : undefined, "closed")
+      assert.strictEqual(error.reason, "closed")
     })
   )
 
-  it.live("exchanges on an ended session fail without queueing commands for the program", () =>
+  it.effect("exchanges on an ended session fail without queueing commands for the program", () =>
     Effect.gen(function* failsWithoutQueueing() {
       const session = yield* open()
       yield* failureOf(session.exchange({ op: "quit" }))
@@ -185,7 +278,7 @@ describe("GuestSession", () => {
         Arr.range(1, 16),
         (value) => failureOf(session.exchangeCancellable({ op: "echo", value })),
         { concurrency: "unbounded" }
-      ).pipe(Effect.timeout("1 second"))
+      )
 
       assert.isTrue(errors.every((error) => error.reason === "returned"))
     })
@@ -217,18 +310,20 @@ describe("GuestSession", () => {
     })
   )
 
-  it.live("giving up on an open stops its program instead of leaving it to the outer scope", () =>
+  it.effect("giving up on an open stops its program instead of leaving it to the outer scope", () =>
     Effect.gen(function* givesUpOnOpen() {
       const scope = yield* Scope.make()
 
-      const opened = yield* open(`while (true) {}`).pipe(
-        Scope.provide(scope),
-        Effect.timeoutOption("50 millis"),
-        Effect.timeout("1 second")
+      const opening = yield* Effect.forkChild(
+        open(`while (true) {}`).pipe(Scope.provide(scope), Effect.timeoutOption("50 millis")),
+        { startImmediately: true }
       )
 
+      yield* TestClock.adjust("50 millis")
+      const opened = yield* Fiber.join(opening)
+
       assert.isTrue(Option.isNone(opened))
-      yield* Scope.close(scope, Exit.void).pipe(Effect.timeout("1 second"))
+      yield* Scope.close(scope, Exit.void)
     })
   )
 })

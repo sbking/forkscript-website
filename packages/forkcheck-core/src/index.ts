@@ -104,9 +104,11 @@ export type {
 
 export { findScenario, scenarios, variantOf } from "./models/index.ts"
 
-export { ForkCheckEngine, modelCallSites } from "./services/fork-check-engine.ts"
+export { ForkCheckEngine } from "./services/fork-check-engine.ts"
 
-export type { CheckError } from "./services/fork-check-engine.ts"
+export { ForkCheckBrowserLayer, modelCallSites, SourceCheckEngine } from "./services/source-check-engine.ts"
+
+export type { CheckError } from "./services/source-check-engine.ts"
 
 export { RustRunner } from "./services/rust-runner.ts"
 

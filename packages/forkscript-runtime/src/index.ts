@@ -108,11 +108,19 @@ export type {
   WorkerWireMessage,
 } from "./worker-channel.ts"
 
-export { registerWebMcpTools, registerWebMcpToolsScoped, textResult, webMcpInspector } from "./webmcp.ts"
+export {
+  defineWebMcpTool,
+  registerWebMcpTools,
+  registerWebMcpToolsScoped,
+  textResult,
+  WebMcpInputError,
+  webMcpInspector,
+} from "./webmcp.ts"
 
 export type {
   WebMcpAnnotations,
   WebMcpClient,
+  WebMcpEffectToolDefinition,
   WebMcpInspector,
   WebMcpJsonObject,
   WebMcpJsonSchema,
@@ -127,6 +135,7 @@ export type {
   WebMcpTextContent,
   WebMcpToolDefinition,
   WebMcpToolInput,
+  WebMcpToolOptions,
   WebMcpToolResult,
   WebMcpToolSummary,
 } from "./webmcp.ts"
