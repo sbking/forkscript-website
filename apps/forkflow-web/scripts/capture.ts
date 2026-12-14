@@ -1898,9 +1898,9 @@ const main = async () => {
           if (full <= before) throw new Error(`full ${full} ≤ window ${before}`)
           return `${before} lines → ${full} lines → ${await page.locator(".source [data-line]").count()} lines`
         })
-        await step("Freeze to URL: the dialog shows the frozen snapshot, its FRKSEAL1 format inspectable", async () => {
+        await step("Freeze to URL shows the encrypted snapshot and paused step", async () => {
           await page.locator(".seal-btn").click()
-          await waitText(page, ".seal-magic", "FRKSEAL1")
+          await waitText(page, ".seal-magic", "Encrypted ForkScript snapshot")
           await dialogAtRest(page)
           token = await page.locator("#seal-token").inputValue()
           return `${await textOf(page, ".seal-captured")} · ${await textOf(page, ".seal-bytes")} · strip badge ${await textOf(page, ".size-badge")}`
@@ -2024,7 +2024,7 @@ const main = async () => {
           const disabled = await page.locator(".scenario-b .seal-lane").getAttribute("disabled")
           if (disabled === null) throw new Error("Save B is enabled on a returned scenario")
           await page.locator(".scenario-a .seal-lane").click()
-          await waitText(page, ".seal-magic", "FRKSEAL1")
+          await waitText(page, ".seal-magic", "Encrypted ForkScript snapshot")
           const captured = await textOf(page, ".seal-captured")
           await page.locator('.seal-popup button:text-is("Close")').click()
           await waitGone(page, ".seal-popup")
@@ -2375,7 +2375,7 @@ const main = async () => {
         await waitText(seal.page, ".prompt-question", "deduction")
         await live(seal.page)
         await seal.page.locator(".seal-btn").click()
-        await waitText(seal.page, ".seal-magic", "FRKSEAL1")
+        await waitText(seal.page, ".seal-magic", "Encrypted ForkScript snapshot")
         await dialogAtRest(seal.page)
         await shot(seal.page, "04-desktop-1440-seal-dialog.png")
       } finally {
@@ -2521,7 +2521,7 @@ const main = async () => {
         )
         await step("390 Run: the footer's Freeze to URL freezes the paused step and badges its size", async () => {
           await mobile.page.locator(".mobile-url-footer .url-footer-seal").click()
-          await waitText(mobile.page, ".seal-magic", "FRKSEAL1")
+          await waitText(mobile.page, ".seal-magic", "Encrypted ForkScript snapshot")
           const captured = await textOf(mobile.page, ".seal-captured")
           await mobile.page.locator('.seal-popup button:text-is("Close")').click()
           await waitGone(mobile.page, ".seal-popup")
@@ -2635,7 +2635,7 @@ const main = async () => {
             const label = await textOf(mobile.page, ".mobile-split-footer .url-footer-seal .label-long")
             if (label !== "Freeze B URL") throw new Error(`label "${label}"`)
             await mobile.page.locator(".mobile-split-footer .url-footer-seal").click()
-            await waitText(mobile.page, ".seal-magic", "FRKSEAL1")
+            await waitText(mobile.page, ".seal-magic", "Encrypted ForkScript snapshot")
             const from = await textOf(mobile.page, ".env-from dd")
             const captured = await textOf(mobile.page, ".seal-captured")
             await mobile.page.locator('.seal-popup button:text-is("Close")').click()

@@ -3,5 +3,5 @@
   "compilerOptions": {
     "noEmit": true
   },
-  "include": ["vitest.config.ts", "oxfmt.config.ts", "oxlint.config.ts"]
+  "include": ["vitest.config.ts", "oxfmt.config.ts", "oxlint.config.ts", "tools/oxlint/**/*.ts"]
 }

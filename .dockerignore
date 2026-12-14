@@ -1,5 +1,8 @@
 .git
 .gitignore
+**/.env
+**/.env.*
+scripts/deploy-gallery-live.sh
 .baseline-audit
 **/.verify-shots*
 **/node_modules

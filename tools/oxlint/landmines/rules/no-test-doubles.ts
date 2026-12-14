@@ -367,7 +367,7 @@ export const noTestDoubles = defineRule({
     return {
       CallExpression(node) {
         const { callee } = node;
-        const [first, second] = node.arguments;
+        const [first] = node.arguments;
         const method = vitestCall(source, callee);
         if (
           method === "fn" &&

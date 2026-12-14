@@ -113,11 +113,6 @@ const LinkRow = (
       )
     )
 
-/**
- * Save and restore, in one `@effect/ui-kit` Dialog: the snapshot the VM froze for the paused decision on screen (its
- * real `FRKSEAL1` envelope, named in the Format row for anyone curious), its `#save=` and `?save=` links and raw token
- * to copy, and a paste box that restores any saved link or token into a fresh session of the live VM.
- */
 export const SealDialog = SealDialogDef.make({
   init: () => ({ draft: "" }),
   update: {
@@ -189,7 +184,7 @@ export const SealDialog = SealDialogDef.make({
                                     .class("env-cell", "env-format")
                                     .children(
                                       h.dt("Snapshot format"),
-                                      h.dd.class("mono", "seal-magic").children(seal.magic)
+                                      h.dd.class("seal-magic").children("Encrypted ForkScript snapshot")
                                     ),
                                   h.div
                                     .class("env-cell", "env-bytes")

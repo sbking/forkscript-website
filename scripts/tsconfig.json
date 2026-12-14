@@ -2,9 +2,9 @@
   "extends": "../tsconfig.base.json",
   "compilerOptions": {
     "noEmit": true,
+    "lib": ["ES2023", "ES2024.Promise"],
     "allowJs": true,
-    "checkJs": true,
-    "plugins": []
+    "checkJs": true
   },
-  "include": ["serve-ssr.mjs"]
+  "include": ["**/*.mjs", "**/*.ts"]
 }

@@ -49,12 +49,9 @@ const surfaceConstructorNames = new Set([
   "Toolkit",
 ]);
 
-const browserContractModules = new Set([
-  "packages/capability/rpc-group",
-  "packages/capability/web-mcp",
-  "packages/core/contracts",
-  "packages/devtools/contracts",
-]);
+const checkerDomain = "packages/forkcheck-core/src/domain";
+const runtimeSource = "packages/forkscript-runtime/src";
+const webMcpAdapter = `${runtimeSource}/webmcp.ts`;
 
 const workspacePath = (filename: string) => {
   const relative = path
@@ -62,7 +59,7 @@ const workspacePath = (filename: string) => {
     .split(path.sep)
     .join("/");
 
-  const match = /(?:^|\/)(?<workspace>(?:apps|packages)\/.+)$/u.exec(relative);
+  const match = /(?:^|\/)(?<workspace>(?:apps|packages|scripts)\/.+)$/u.exec(relative);
 
   return match?.groups?.workspace ?? relative;
 };
@@ -70,31 +67,16 @@ const workspacePath = (filename: string) => {
 const isWithin = (filename: string, directory: string) =>
   filename === directory || filename.startsWith(`${directory}/`);
 
-const EVENTS_SEAM = "apps/site/src/events.ts";
-
-const isPackage = (filename: string) => isWithin(filename, "packages");
-
-const isCapabilityPackage = (filename: string) =>
-  isWithin(filename, "packages/capability");
-
-const isInfraApp = (filename: string) => isWithin(filename, "apps/infra");
-
-const isFeature = (filename: string) =>
-  /^apps\/[^/]+\/src\/(?:dev\/)?features\/.+/u.test(filename);
-
 const isAppServerModule = (filename: string) =>
-  /^apps\/[^/]+\/src\/(?:server|entry\.server|Server[A-Z]\w*)\.ts$/u.test(
-    filename
-  ) ||
-  /^apps\/[^/]+\/src\/services\/(?:Server\w*|\w*Server)\.ts$/u.test(filename);
-
-const isAppBrowserSource = (filename: string) =>
-  /^apps\/[^/]+\/src\/.+/u.test(filename) && !isAppServerModule(filename);
+  /^apps\/[^/]+\/src\/(?:server|entry\.server|Server[A-Z]\w*|services\/(?:Server\w*|\w*Server|RustSimRunner)|worker\/ssr-preview\.worker)(?:\.[cm]?[jt]s)?$/u.test(filename);
 
 const isBrowserZone = (filename: string) =>
-  isFeature(filename) ||
-  /^apps\/[^/]+\/src\/(?:dev\/)?client\/.+/u.test(filename) ||
-  isAppBrowserSource(filename);
+  /^apps\/[^/]+\/src\/.+/u.test(filename) && !isAppServerModule(filename);
+
+const isFeature = (filename: string) =>
+  isBrowserZone(filename) &&
+  filename !== "apps/gallery-web/src/render/audio-synth.ts" &&
+  !/^apps\/[^/]+\/src\/worker\//u.test(filename);
 
 const unwrapExpression = (node: ESTree.Expression): ESTree.Expression => {
   if (
@@ -136,6 +118,10 @@ const normalizeWorkspacePath = (
   filename: string,
   specifier: string
 ): string | null => {
+  if (specifier.startsWith("#") && isWithin(filename, "apps")) {
+    return path.posix.join(filename.split("/").slice(0, 3).join("/"), specifier.slice(1));
+  }
+
   if (specifier.startsWith(".")) {
     return path.posix.normalize(
       path.posix.join(path.posix.dirname(filename), specifier)
@@ -187,63 +173,22 @@ const importModule = (
 ) => {
   const target = normalizeWorkspacePath(filename, specifier);
 
-  if (
-    target !== null &&
-    isPackage(filename) &&
-    !isWithin(filename, "packages/events") &&
-    /^packages\/events\/(?:src\/)?basin(?:\.[cm]?[jt]s)?$/u.test(target)
-  ) {
-    context.report({ messageId: "eventsBasinOwner", node });
+  if (target === null) {
+    return;
   }
 
-  if (
-    target !== null &&
-    isWithin(target, "packages/events") &&
-    !isWithin(filename, "packages/events") &&
-    filename !== EVENTS_SEAM
-  ) {
-    context.report({ messageId: "eventsSeam", node });
-  }
-
-  if (target !== null && isPackage(filename) && isWithin(target, "apps")) {
+  if (isWithin(filename, "packages") && isWithin(target, "apps")) {
     context.report({ messageId: "packageApp", node });
   }
 
-  if (
-    target !== null &&
-    isCapabilityPackage(filename) &&
-    isWithin(target, "packages/core")
-  ) {
-    context.report({ messageId: "capabilityDomain", node });
+  if (isWithin(filename, "packages/forkscript-runtime") && isWithin(target, "packages/forkcheck-core")) {
+    context.report({ messageId: "runtimeChecker", node });
   }
 
-  if (
-    target !== null &&
-    !isInfraApp(filename) &&
-    isWithin(target, "apps/infra")
-  ) {
-    context.report({ messageId: "infraOwner", node });
+  if (isWithin(filename, "apps") && isWithin(target, "apps") &&
+    filename.split("/")[1] !== target.split("/")[1]) {
+    context.report({ messageId: "crossApp", node });
   }
-};
-
-const browserCapabilityModule = (filename: string, specifier: string) => {
-  const target = normalizeWorkspacePath(filename, specifier);
-
-  if (
-    specifier.startsWith("@") &&
-    target !== null &&
-    browserContractModules.has(target)
-  ) {
-    return false;
-  }
-
-  return (
-    target !== null &&
-    (isWithin(target, "packages/capability") ||
-      isWithin(target, "packages/core") ||
-      isWithin(target, "packages/devtools") ||
-      /^apps\/[^/]+\/src\/capabilities(?:\/|$)/u.test(target))
-  );
 };
 
 const browserServerModule = (filename: string, specifier: string) => {
@@ -263,7 +208,11 @@ const browserServerModule = (filename: string, specifier: string) => {
     normalized.includes("/httpserver") ||
     /(?:^|\/)server(?:\/|$)/u.test(normalized) ||
     /\.server(?:\.[^/]*)?$/u.test(normalized) ||
-    (target !== null && isWithin(target, "apps/infra"))
+    (target !== null && (
+      isAppServerModule(target) ||
+      /^packages\/forkcheck-core\/(?:src\/)?(?:node|cli|services\/rust-runner)(?:\.[cm]?[jt]s)?$/u.test(target) ||
+      isWithin(target, "scripts")
+    ))
   );
 };
 
@@ -913,17 +862,13 @@ const noCrossLayerImports = defineRule({
   meta: {
     docs: {
       description:
-        "Keep package, capability, and infrastructure imports inside their owning layers.",
+        "Keep applications independent and the runtime below the checker.",
     },
     messages: {
-      capabilityDomain:
-        "packages/capability cannot import packages/core domain code. Core depends on capability, so this import makes a cycle. Fix: move the shared type into `packages/capability`, or pass the value in as a parameter.",
-      eventsBasinOwner:
-        "This imports shared Basin infrastructure from the events cartridge. Deleting the cartridge would then break every other Basin user. Fix: import it from `@rat-stack/basin`.",
-      eventsSeam:
-        "This module reaches the events cartridge directly. Removing the cartridge must stay a one-line change. Fix: import from `apps/site/src/events.ts`, the only file that may import `@rat-stack/events/site`.",
-      infraOwner:
-        "This module imports Stack wiring from apps/infra. The Stack owns its wiring, and outside imports braid deploy code into runtime code. Fix: import the capability or service contract the Stack provides, for example from `@rat-stack/core/contracts`.",
+      runtimeChecker:
+        "The checker depends on the runtime. Move the checker dependency to the composition root.",
+      crossApp:
+        "Applications build independently. Share code through a package, not another app's implementation.",
       packageApp:
         "Packages cannot import application code. Dependencies run from apps to packages, so this import makes a cycle. Fix: move the shared code into a package under `packages/`, or have the app pass it in.",
     },
@@ -935,7 +880,9 @@ const noCoreAdapters = defineRule({
   create(context) {
     const filename = workspacePath(context.filename);
 
-    if (!isWithin(filename, "packages/core/src")) {
+    const runtime = isWithin(filename, runtimeSource);
+
+    if (!runtime && !isWithin(filename, checkerDomain)) {
       return {};
     }
 
@@ -949,23 +896,14 @@ const noCoreAdapters = defineRule({
       const target = normalizeWorkspacePath(filename, specifier);
 
       const domainModule =
-        target !== null &&
-        (isWithin(target, "packages/core") ||
-          isWithin(target, "packages/capability"));
+        target !== null && isWithin(target, runtime ? runtimeSource : checkerDomain);
+      const sharedContract = !runtime && specifier === "@forkscript-website/forkscript-runtime";
+      const runtimeLibrary = runtime && ["acorn", "sucrase", "forkscript/effect"].includes(specifier);
+      const domainLibrary = /^(?:effect|xstate|@xstate\/effect)(?:\/|$)/u.test(specifier);
+      const transport = /^effect\/(?:unstable\/)?(?:http[^/]*|rpc|sql|process|platform-node)(?:\/|$)/iu.test(specifier);
+      const adapter = /(?:^|\/)(?:adapters?|vendors?|services?|server)(?:\/|\.|$)/iu.test(target ?? specifier);
 
-      const domainLibrary = /^(?:effect|xstate|@xstate\/effect)(?:\/|$)/u.test(
-        specifier
-      );
-
-      const httpModule = /^effect\/(?:unstable\/)?http(?:[^/]*)(?:\/|$)/u.test(
-        specifier
-      );
-
-      const adapterModule = /(?:^|\/)(?:adapters?|vendors?)(?:\/|$)/u.test(
-        target ?? specifier
-      );
-
-      if ((!domainModule && !domainLibrary) || httpModule || adapterModule) {
+      if (transport || adapter || !(domainModule || sharedContract || runtimeLibrary || domainLibrary)) {
         context.report({ messageId: "coreAdapter", node });
       }
     };
@@ -975,11 +913,11 @@ const noCoreAdapters = defineRule({
   meta: {
     docs: {
       description:
-        "Core owns ports and domain logic; HTTP clients and vendor implementations belong in adapter cartridges.",
+        "Keep checker domain and shared VM code independent of server, transport and application adapters.",
     },
     messages: {
       coreAdapter:
-        "Core cannot import HTTP clients or adapters. Core owns job-shaped ports, so a provider inside it cannot be swapped or removed. Fix: declare a port in `packages/core`, implement it in an adapter package such as `packages/subscriber-delivery`, and provide it from the composition root.",
+        "The checker domain and shared runtime cannot import adapters. Define a port and provide its implementation in a service or server entry.",
     },
     type: "problem",
   },
@@ -996,14 +934,8 @@ const noBrowserServerImports = defineRule({
     const report = (node: ESTree.Node, source: ESTree.Expression) => {
       const specifier = isStringModule(source);
 
-      if (specifier !== null) {
-        if (browserServerModule(filename, specifier)) {
-          context.report({ messageId: "serverImport", node });
-        }
-
-        if (browserCapabilityModule(filename, specifier)) {
-          context.report({ messageId: "capabilityImport", node });
-        }
+      if (specifier !== null && browserServerModule(filename, specifier)) {
+        context.report({ messageId: "serverImport", node });
       }
     };
 
@@ -1015,10 +947,8 @@ const noBrowserServerImports = defineRule({
         "Keep Node, Alchemy, Worker, infrastructure, and server-only modules out of browser zones.",
     },
     messages: {
-      capabilityImport:
-        "Feature and client modules can import only browser-safe contract entry points. Capability handlers and domain implementation would ship server code to the browser. Fix: import from `@rat-stack/core/contracts`, `@rat-stack/capability/rpc-group`, or `@rat-stack/capability/web-mcp`, and reach the handler through the `RpcClient`.",
       serverImport:
-        "Feature and client modules cannot import Node, Alchemy, Worker, infra, or server-only modules. The browser bundle would fail to build or leak server code. Fix: put the work behind a capability and call it from a named `Command.define` in `apps/web/src/client`.",
+        "This module runs in a browser. Move Node and server-only imports to a server entry or a server service.",
     },
     type: "problem",
   },
@@ -1179,7 +1109,7 @@ const noFeatureTransport = defineRule({
     },
     messages: {
       featureTransport:
-        "Features cannot use fetch or construct transport clients. Transport, retries, and failures belong in the client program, where update folds the result into the Model. Fix: send a Message and run a named `Command.define` from `apps/web/src/client/<name>/`.",
+        "Views and feature services cannot construct transport clients. Send a Message and provide the transport from a client adapter.",
     },
     type: "problem",
   },
@@ -1282,7 +1212,7 @@ const noHandRolledSurface = defineRule({
     return {
       MemberExpression(node) {
         if (
-          filename !== "packages/capability/src/to-web-mcp.ts" &&
+          filename !== webMcpAdapter &&
           staticPropertyName(node) === "registerTool"
         ) {
           context.report({ messageId: "webMcp", node });
@@ -1290,7 +1220,7 @@ const noHandRolledSurface = defineRule({
       },
       Property(node) {
         if (
-          filename !== "packages/capability/src/to-web-mcp.ts" &&
+          filename !== webMcpAdapter &&
           node.parent?.type === "ObjectPattern" &&
           ((!node.computed &&
             node.key.type === "Identifier" &&
@@ -1301,10 +1231,6 @@ const noHandRolledSurface = defineRule({
         }
       },
       CallExpression(node) {
-        if (isCapabilityPackage(filename)) {
-          return;
-        }
-
         let callee = unwrapExpression(node.callee);
 
         if (
@@ -1333,11 +1259,11 @@ const noHandRolledSurface = defineRule({
   meta: {
     docs: {
       description:
-        "Build RPC, HTTP, MCP, and WebMCP surfaces from contracts through packages/capability projections.",
+        "Project tool surfaces from shared contracts in the runtime.",
     },
     messages: {
       webMcp:
-        "registerTool hand-rolls a browser surface. WebMCP tools must share the capability schemas and approval metadata. Fix: project the action with `toWebMcp`.",
+        "Use registerWebMcpToolsScoped from @forkscript-website/forkscript-runtime/webmcp so registrations are scoped.",
       handRolled:
         "{{call}} hand-rolls a surface. A hand-built surface drifts from the schemas every other surface shares. Fix: declare the action with `defineContract`, bind it with `implement`, and project it with `toRpcGroup`, `toRpc`, `toHttpApi`, or `toToolkit`.",
     },
@@ -1354,8 +1280,8 @@ const browserGlobals = new Set([
 ]);
 
 const isServerSource = (filename: string) =>
-  /^(?:apps|packages)\/[^/]+\/src\/.+/u.test(filename) &&
-  !isBrowserZone(filename);
+  isWithin(filename, "scripts/gateway") ||
+  (/^(?:apps|packages)\/[^/]+\/src\/.+/u.test(filename) && !isBrowserZone(filename));
 
 const noBrowserGlobalsOnServer = defineRule({
   create(context) {
@@ -1452,19 +1378,18 @@ const noBrowserGlobalsOnServer = defineRule({
   meta: {
     docs: {
       description:
-        "Keep browser-only globals in apps/*/src/client and apps/*/src/features.",
+        "Keep browser-only globals in browser components and client entries.",
     },
     messages: {
       browserGlobal:
-        "{{name}} exists only in a browser. Server, Worker, and package code runs without it, so this throws at runtime. Fix: move the code into `apps/*/src/client` or `apps/*/src/features`, or pass the value in from the browser.",
+        "{{name}} exists only in a browser. Server, Worker, and package code runs without it, so this throws at runtime. Fix: move the code into a browser component, or pass the value in from the browser.",
     },
     type: "problem",
   },
 });
 
-const isDevtoolsModule = (target: string) =>
-  isWithin(target, "packages/devtools") ||
-  /^packages\/auth\/(?:(?:src|dist)\/)?devtools(?:\/|\.|$)/u.test(target);
+const isDevtoolsModule = (specifier: string) =>
+  /^(?:@effect\/ui-devtools|effect\/devtools)(?:\/|$)/u.test(specifier);
 
 const devFolderOf = (target: string) =>
   /^(?<folder>apps\/[^/]+\/src\/dev)(?:\/|$)/u.exec(target)?.groups?.folder;
@@ -1473,8 +1398,7 @@ const isTestSource = (filename: string) =>
   /^(?:apps|packages)\/[^/]+\/test(?:\/|$)/u.test(filename);
 
 const mayUseDevtools = (filename: string) =>
-  isWithin(filename, "packages/devtools") ||
-  isWithin(filename, "apps/cli") ||
+  /^apps\/[^/]+\/vite\.config\.ts$/u.test(filename) ||
   isTestSource(filename) ||
   devFolderOf(filename) !== undefined;
 
@@ -1485,15 +1409,18 @@ const noDevtoolsInProduction = defineRule({
     const check = (node: ESTree.Node, source: ESTree.Expression) => {
       const specifier = isStringModule(source);
 
-      const target =
-        specifier === null ? null : normalizeWorkspacePath(filename, specifier);
-
-      if (target === null) {
+      if (specifier === null) {
         return;
       }
 
-      if (isDevtoolsModule(target) && !mayUseDevtools(filename)) {
+      if (isDevtoolsModule(specifier) && !mayUseDevtools(filename)) {
         context.report({ messageId: "devtools", node });
+      }
+
+      const target = normalizeWorkspacePath(filename, specifier);
+
+      if (target === null) {
+        return;
       }
 
       const folder = devFolderOf(target);
@@ -1512,13 +1439,13 @@ const noDevtoolsInProduction = defineRule({
   meta: {
     docs: {
       description:
-        "Keep devtools and test people out of anything a production entry can reach.",
+        "Keep Effect UI devtools in development builds.",
     },
     messages: {
       devFolder:
         "Only modules inside {{folder}} may import it. The dev composition is an entry of its own, and production code must not reach it. Fix: move the importing module under `{{folder}}`, or import a production module instead.",
       devtools:
-        "Devtools and test people (@rat-stack/devtools, @rat-stack/auth/devtools) belong in apps/*/src/dev/**, apps/cli, or tests. The rat_call and rat_test_person capabilities bypass per-request auth and create accounts with a fixed password, so a production composition must never include them. Fix: move this import into `apps/<app>/src/dev/`, `apps/cli`, or a test file.",
+        "Import Effect UI devtools only in Vite config, a development entry, or a test. Production entries must stay independent of the dev server.",
     },
     type: "problem",
   },
@@ -1527,7 +1454,7 @@ const noDevtoolsInProduction = defineRule({
 const noCodeSnippetsInRuntime = defineRule({
   create(context) {
     const filename = workspacePath(context.filename);
-    const runtime = /^(?:apps|packages)\/[^/]+\/src\//u.test(filename);
+    const runtime = /^(?:(?:apps|packages)\/[^/]+\/src|scripts\/gateway)\//u.test(filename);
 
     const check = (node: ESTree.Node, source: ESTree.Expression) => {
       const specifier = isStringModule(source);
@@ -1536,19 +1463,13 @@ const noCodeSnippetsInRuntime = defineRule({
         return;
       }
 
-      const target = normalizeWorkspacePath(filename, specifier);
-
-      const snippets =
-        target !== null && isWithin(target, "packages/code-snippets");
-
       const og =
-        (target !== null && isWithin(target, "packages/og")) ||
         specifier === "satori" ||
         specifier.startsWith("satori/") ||
         specifier === "@resvg/resvg-js" ||
         specifier.startsWith("@resvg/resvg-js/");
 
-      if (runtime && og && !isWithin(filename, "packages/og")) {
+      if (runtime && og) {
         context.report({ messageId: "ogBuildOnly", node });
       }
 
@@ -1557,20 +1478,8 @@ const noCodeSnippetsInRuntime = defineRule({
         specifier.startsWith("shiki/") ||
         specifier.startsWith("@shikijs/");
 
-      if (
-        runtime &&
-        !isWithin(filename, "packages/code-snippets") &&
-        (snippets || engine)
-      ) {
+      if (runtime && engine) {
         context.report({ messageId: "buildOnly", node });
-      }
-
-      if (
-        isWithin(filename, "packages/code-snippets/src") &&
-        !filename.endsWith("/shiki.ts") &&
-        engine
-      ) {
-        context.report({ messageId: "adapterOnly", node });
       }
     };
 
@@ -1579,15 +1488,13 @@ const noCodeSnippetsInRuntime = defineRule({
   meta: {
     docs: {
       description:
-        "Keep OG images and code snippets build-only and Shiki behind its adapter.",
+        "Keep social card rendering and syntax highlighting out of runtime code.",
     },
     messages: {
-      adapterOnly:
-        "Code-snippets core cannot import Shiki. Core stays adapter-free so the highlighter can be swapped or removed. Fix: depend on the `Highlighter` port and provide the adapter from `@rat-stack/code-snippets/shiki`.",
       buildOnly:
-        "Code snippets and Shiki are build-only and cannot reach runtime src modules. They would add megabytes to the Worker startup bundle. Fix: run the import from a build script under `apps/site/scripts` and read its generated output at runtime.",
+        "Run syntax highlighting in an app build script and import the generated output.",
       ogBuildOnly:
-        "OG rendering is build-only and cannot reach runtime src modules. Workers serve the prebuilt cards and cannot load the native renderer. Fix: move the import to a build script under `apps/site/scripts`.",
+        "Generate social cards in an app build script. Runtime code serves the prebuilt images.",
     },
     type: "problem",
   },

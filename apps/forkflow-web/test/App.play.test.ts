@@ -77,10 +77,9 @@ it.layer(appAt("/", warmRun), { buildPerTest: true, timeout: 180_000 })("App, as
       yield* p.click(choice("joint"))
       yield* p.expect(Locator.attr("data-node", "1")).toHaveAttribute("aria-current", "step")
 
-      // Save Link freezes the deduction into FRKSEAL1, in the kit Dialog; the format stays inspectable there.
       yield* p.click(byClass("seal-btn"))
       yield* p.expect(byClass("seal-title")).toHaveText("Freeze & Restore State")
-      yield* p.expect(byClass("seal-magic")).toHaveText("FRKSEAL1")
+      yield* p.expect(byClass("seal-magic")).toHaveText("Encrypted ForkScript snapshot")
       yield* p
         .expect(byClass("seal-captured"))
         .toHaveText(`Step 2 · line ${askLine("tax-return", "deduction")} · flow.ask("deduction")`)
@@ -246,7 +245,7 @@ const session = (flush: TestHost.Flush, vm: Context.Context<FlowVm>) =>
     yield* p.click(choice("joint"))
     yield* p.expect(byClass("prompt-question")).toHaveText("Which deduction strategy?")
     yield* p.click(byClass("seal-btn"))
-    yield* p.expect(byClass("seal-magic")).toHaveText("FRKSEAL1")
+    yield* p.expect(byClass("seal-magic")).toHaveText("Encrypted ForkScript snapshot")
     yield* p.click(Locator.attr("aria-label", "Close save and restore dialog"))
     yield* p.click(byClass("fork-btn"))
     yield* p.expect(byClass("scenario")).toHaveCount(2)

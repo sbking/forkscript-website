@@ -35,13 +35,13 @@ const workspacePath = (filename: string) => {
     .split(path.sep)
     .join("/");
 
-  const match = /(?:^|\/)(?<workspace>(?:apps|packages)\/.+)$/u.exec(relative);
+  const match = /(?:^|\/)(?<workspace>(?:apps|packages|scripts)\/.+)$/u.exec(relative);
 
   return match?.groups?.workspace ?? relative;
 };
 
 const isRuntimeSource = (filename: string) =>
-  /^(?:apps|packages)\/[^/]+\/src\/.+/u.test(filename);
+  /^(?:(?:apps|packages)\/[^/]+\/src|scripts\/gateway)\/.+/u.test(filename);
 
 const unwrapExpression = (node: ESTree.Expression): ESTree.Expression => {
   if (
@@ -1015,10 +1015,8 @@ const resolvesToName = (
 ): boolean => {
   const identity = importIdentity(expression, scope, context);
 
-  return (
-    identity?.name === expected &&
-    /^@[^/]+\/capability(?:\/contract)?$/u.test(identity.module)
-  );
+  return identity?.name === expected ||
+    (expression.type === "Identifier" && expression.name === expected);
 };
 
 const contractName = (
@@ -1110,9 +1108,6 @@ const contractBindingMatchesName = defineRule({
     type: "suggestion",
   },
 });
-
-const isCapabilityWatcherModule = (module: string) =>
-  /^@[^/]+\/capability(?:\/actor-watch)?$/u.test(module);
 
 const callTarget = (node: ESTree.CallExpression) => {
   const callee = unwrapExpression(node.callee);
@@ -1321,7 +1316,6 @@ const watchEffectActors = defineRule({
 
         if (
           identity === null ||
-          !isCapabilityWatcherModule(identity.module) ||
           identity.name !== "watchActor"
         ) {
           return;
@@ -1371,14 +1365,11 @@ const watchEffectActors = defineRule({
     },
     messages: {
       unwatched:
-        'This createEffectActor result is never passed to watchActor. Without it, rat_list_actors cannot see this machine. Fix: call `watchActor("<machine>", actor)` from `@rat-stack/capability/actor-watch` after `createEffectActor`; it is a no-op until devtools provides a watcher.',
+        'Pass the result of createEffectActor to watchActor so devtools can inspect it.',
     },
     type: "suggestion",
   },
 });
-
-const isLearnSnippet = (filename: string) =>
-  /(?:^|\/)\.brain\/data\/learn-cards\/.+\.ts$/u.test(filename);
 
 const primitiveServiceTypes = new Set([
   "TSAnyKeyword",
@@ -1420,12 +1411,12 @@ const staticLayerOf = (body: ESTree.ClassBody) =>
       member.type === "PropertyDefinition" &&
       member.static &&
       member.key.type === "Identifier" &&
-      member.key.name === "layer"
+      /^layer(?:[A-Z].*)?$/u.test(member.key.name)
   );
 
-const learnSnippetIdiom = defineRule({
+const serviceIdiom = defineRule({
   create(context) {
-    if (!isLearnSnippet(workspacePath(context.filename))) {
+    if (!/^(?:apps|packages)\/[^/]+\/src\/services\//u.test(workspacePath(context.filename))) {
       return {};
     }
 
@@ -1456,12 +1447,18 @@ const learnSnippetIdiom = defineRule({
 
       const className = node.id?.name;
 
-      const usesOf =
-        layer !== undefined &&
-        className !== undefined &&
-        context.sourceCode.getText(layer).includes(`${className}.of(`);
+      const value = layer?.type === "PropertyDefinition" ? layer.value : null;
+      const directLayer =
+        value?.type === "CallExpression" &&
+        value.callee.type === "MemberExpression" &&
+        value.callee.object.type === "Identifier" &&
+        value.callee.object.name === "Layer" &&
+        ["effect", "succeed", "sync"].includes(staticPropertyName(value.callee) ?? "") &&
+        value.arguments[0]?.type === "Identifier" &&
+        value.arguments[0].name === className;
 
-      if (!usesOf) {
+      if (!directLayer && (layer === undefined || className === undefined ||
+        !context.sourceCode.getText(layer).includes(`${className}.of(`))) {
         context.report({ messageId: "staticLayer", node: layer ?? node });
       }
     };
@@ -1482,7 +1479,7 @@ const learnSnippetIdiom = defineRule({
   meta: {
     docs: {
       description:
-        "Keep learn card snippets on the installed effect/AGENTS.md service idiom.",
+        "Keep service keys namespaced and their layers next to their declarations.",
     },
     messages: {
       namespacedKey:
@@ -1492,7 +1489,7 @@ const learnSnippetIdiom = defineRule({
       provideLayer:
         "This provides the service with provideService. A provideService call hides how the implementation is built. Fix: provide the service's static layer at the edge with `Effect.provide(Service.layer)`.",
       staticLayer:
-        "This service has no static layer beside it. The implementation belongs beside the interface, where a reader finds both. Fix: attach `static readonly layer` to the service and build its value with `Service.of(...)`.",
+        "This service has no static layer beside it. The implementation belongs beside the interface, where a reader finds both. Fix: attach a static layer built with Layer.effect, Layer.succeed or Layer.sync.",
     },
     type: "problem",
   },
@@ -1597,13 +1594,7 @@ const flagRemovalDate = defineRule({
           node.callee.type === "Identifier" &&
           node.callee.name === "defineFlag";
 
-        if (
-          !direct &&
-          !(
-            identity?.name === "defineFlag" &&
-            /^@rat-stack\/(?:core\/flags|flags)$/u.test(identity.module)
-          )
-        ) {
+        if (!direct && identity?.name !== "defineFlag") {
           return;
         }
 
@@ -1815,6 +1806,25 @@ const mappedPosition = (node: ESTree.CallExpression, name: string) => {
   return false;
 };
 
+const isPositionKey = (node: ESTree.CallExpression, input: ESTree.Expression): boolean => {
+  const value = unwrapExpression(input);
+
+  if (value.type === "Identifier") return mappedPosition(node, value.name);
+  if (value.type === "TemplateLiteral") {
+    return value.expressions.some((part) => isPositionKey(node, part));
+  }
+  if (value.type !== "CallExpression") return false;
+
+  if (value.callee.type === "MemberExpression" && staticPropertyName(value.callee) === "toString") {
+    return isPositionKey(node, value.callee.object);
+  }
+
+  const [argument] = value.arguments;
+
+  return value.callee.type === "Identifier" && value.callee.name === "String" &&
+    argument !== undefined && argument.type !== "SpreadElement" && isPositionKey(node, argument);
+};
+
 const unkeyedHtmlRow = (node: ESTree.Expression): boolean => {
   const value = unwrapExpression(node);
 
@@ -1849,17 +1859,9 @@ const effectUiViewBoundaries = defineRule({
       CallExpression(node) {
         const [argument] = node.arguments;
 
-        const keyParts =
-          argument?.type === "TemplateLiteral"
-            ? argument.expressions
-            : [argument];
-
         if (
-          isMemberCall(node, "key") &&
-          keyParts.some(
-            (part) =>
-              part?.type === "Identifier" && mappedPosition(node, part.name)
-          )
+          isMemberCall(node, "key") && argument !== undefined &&
+          argument.type !== "SpreadElement" && isPositionKey(node, argument)
         ) {
           context.report({ messageId: "position", node });
         }
@@ -1932,7 +1934,7 @@ export default definePlugin({
     "contract-binding-matches-name": contractBindingMatchesName,
     "effect-ui-view-boundaries": effectUiViewBoundaries,
     "flag-removal-date": flagRemovalDate,
-    "learn-snippet-idiom": learnSnippetIdiom,
+    "service-idiom": serviceIdiom,
     "no-hand-rolled-hex": noHandRolledHex,
     "no-module-level-mutable-state": noModuleLevelMutableState,
     "no-shared-pending-cache": noSharedPendingCache,

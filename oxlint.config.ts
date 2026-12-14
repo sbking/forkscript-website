@@ -12,7 +12,6 @@ export default defineConfig({
     "**/*.bundle.ts",
     "**/src/guest/**",
     "**/.verify-shots*/**",
-    "tools/oxlint/**",
     "jobs/**",
     "concepts/**",
     "**/*-backup-*/**",
@@ -60,11 +59,6 @@ export default defineConfig({
       files: ["apps/*/src/**"],
       rules: {
         "rat-stack-boundaries/no-browser-server-imports": "error",
-      },
-    },
-    {
-      files: ["apps/*/src/features/**", "apps/*/src/dev/features/**"],
-      rules: {
         "rat-stack-boundaries/no-feature-transport": "error",
       },
     },
@@ -120,7 +114,7 @@ export default defineConfig({
     "rat-stack-patterns/contract-binding-matches-name": "error",
     "rat-stack-patterns/effect-ui-view-boundaries": "error",
     "rat-stack-patterns/flag-removal-date": "error",
-    "rat-stack-patterns/learn-snippet-idiom": "error",
+    "rat-stack-patterns/service-idiom": "error",
     "rat-stack-patterns/no-hand-rolled-hex": "error",
     "rat-stack-patterns/no-module-level-mutable-state": "error",
     "rat-stack-patterns/no-shared-pending-cache": "error",

@@ -843,7 +843,7 @@ it.layer(appAt("/", warmSession("tax-return")), { buildPerTest: true, timeout: 1
       yield* p.expect(Locator.className("prompt-question")).toHaveText("Which deduction strategy?")
       yield* p.click(Locator.attr("data-node", "0"))
       yield* p.click(Locator.className("seal-btn"))
-      yield* p.expect(Locator.className("seal-magic")).toHaveText("FRKSEAL1")
+      yield* p.expect(Locator.className("seal-magic")).toHaveText("Encrypted ForkScript snapshot")
       yield* p.click(Locator.attr("aria-label", "Close save and restore dialog"))
       const log = p.root.log()
       const mounted = log.filter((entry) => entry._tag === "Mounted")

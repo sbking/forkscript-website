@@ -15,8 +15,10 @@
   "localChanges": [
     "oxlint-plugin-boundaries.ts, oxlint-plugin-patterns.ts: repoRoot resolves three directories up from tools/oxlint/rat-stack",
     "oxlint-plugin-patterns.ts: imports ./source-regex-policy.ts",
-    "oxlint-plugin-boundaries.ts: isBrowserZone also covers apps/*/src/** except server modules (src/server.ts, src/entry.server.ts, src/Server*.ts, src/services/Server*.ts, src/services/*Server.ts)",
-    "oxlint-plugin-patterns.ts: effect-ui-view-boundaries runs on apps/*/src/** instead of apps/web/src/{client,features}/**"
+    "oxlint-plugin-boundaries.ts: map the two domain roots, package dependencies, WebMCP projection, browser modules, app server entries, feature directories and gateway to this workspace.",
+    "oxlint-plugin-patterns.ts: cover the gateway and application views, recognize stringified index keys, and check service modules in place of the upstream learn cards. Recognize local contract and flag helpers.",
+    "anti-slop/effect/rules/no-service-constructor-imports.ts: parse local exports with Vite and allow only parameter/literal record factories.",
+    "landmines and anti-slop test files: apply workspace spacing and redundant spread rules. Drop an unused binding in no-test-doubles.ts."
   ],
   "omitted": [
     "@xstate/effect oxlint plugin and xstate-effect/no-inline-effect: the lab does not use XState",

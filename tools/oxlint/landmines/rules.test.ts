@@ -8,13 +8,19 @@ import { noUnsignaledPoll } from "./rules/no-unsignaled-poll.ts";
 const tester = new RuleTester({
   languageOptions: { parserOptions: { lang: "ts" } },
 });
+
 const js = 'import { test, it, beforeEach, afterEach, vi } from "vitest";';
+
 const fx =
   'import { it, flakyTest } from "@effect/vitest"; import { Effect } from "effect";';
+
 const provider =
   'import * as Test from "@alchemy.run/test/Vitest"; import { Effect } from "effect"; const { test: run } = Test.make({});';
+
 const poll = 'import { expect, vi } from "vitest";';
+
 const config = 'import { defineConfig as config } from "vitest/config";';
+
 const clock = "await new Promise((done) => setTimeout(done, 50));";
 
 const reported = (code: string, messageId: string) => ({
@@ -142,19 +148,17 @@ tester.run("landmines/no-flake-masking retries", noFlakeMasking, {
     `${js} queue.retry({ delaySeconds: 30 }); const policy = { retry: { maxAttempts: 1 } };`,
   ],
   invalid: [
-    ...[
-      `${js} test('x', { retry: 2 }, async () => {});`,
-      `${js} test.concurrent('x', async () => {}, { retry: 1 });`,
-      `${js} test.each([1, 2])('x %i', { retry: 1 }, async () => {});`,
-      `${js} it('x', { retry: 1 }, callback);`,
-      `${js} vi.setConfig({ retry: 2 });`,
-      `${fx} flakyTest(Effect.void);`,
-      `import { flakyTest as retryTest } from '@effect/vitest'; retryTest(work);`,
-      `${fx} it.layer(service)((test) => { test.flakyTest(Effect.void); });`,
-      `${config} export default config({ test: { retry: process.env.CI ? 2 : 0 } });`,
-      `${config} export default config({ test: { projects: [{ test: { name: 'node', retry: 1 } }] } });`,
-    ].map((code) => reported(code, "retry")),
-  ],
+    `${js} test('x', { retry: 2 }, async () => {});`,
+    `${js} test.concurrent('x', async () => {}, { retry: 1 });`,
+    `${js} test.each([1, 2])('x %i', { retry: 1 }, async () => {});`,
+    `${js} it('x', { retry: 1 }, callback);`,
+    `${js} vi.setConfig({ retry: 2 });`,
+    `${fx} flakyTest(Effect.void);`,
+    `import { flakyTest as retryTest } from '@effect/vitest'; retryTest(work);`,
+    `${fx} it.layer(service)((test) => { test.flakyTest(Effect.void); });`,
+    `${config} export default config({ test: { retry: process.env.CI ? 2 : 0 } });`,
+    `${config} export default config({ test: { projects: [{ test: { name: 'node', retry: 1 } }] } });`,
+  ].map((code) => reported(code, "retry")),
 });
 
 const timeout = (code: string) => ({
@@ -202,6 +206,7 @@ tester.run("landmines/no-flake-masking timeouts", noFlakeMasking, {
 });
 
 const layer = 'import { Effect, Layer } from "effect";';
+
 const doubled = (code: string) => reported(code, "double");
 
 tester.run("landmines/no-test-doubles", noTestDoubles, {

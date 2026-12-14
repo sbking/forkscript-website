@@ -204,7 +204,7 @@ const AudioBankCacheBuster = "v4"
 
 export const browserAudioPlatform = (): AudioPlatform => ({
   createContext: "AudioContext" in globalThis ? () => new AudioContext() : null,
-  http: "window" in globalThis && "fetch" in globalThis ? FetchHttpClient.layer : null,
+  http: "AudioContext" in globalThis && "window" in globalThis && "fetch" in globalThis ? FetchHttpClient.layer : null,
   baseUrl: "window" in globalThis ? resolveAudioBaseUrl() : "/audio/",
 })
 

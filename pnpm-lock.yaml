@@ -692,6 +692,15 @@ importers:
         specifier: 3.35.1
         version: 3.35.1
 
+  scripts:
+    dependencies:
+      '@effect/platform-node':
+        specifier: 4.1.7
+        version: 4.1.7(effect@4.1.7)(redis@6.4.0)
+      effect:
+        specifier: 4.1.7
+        version: 4.1.7
+
 packages:
 
   '@babel/helper-string-parser@7.29.15':

@@ -15,7 +15,7 @@ export default defineConfig({
     "**/.verify-shots*/**",
     "**/test/fixtures/**/*.json",
     "**/target/**",
-    "tools/oxlint/**",
+    "tools/oxlint/*/**",
     "jobs/**",
     "concepts/**",
     "**/*-backup-*/**",

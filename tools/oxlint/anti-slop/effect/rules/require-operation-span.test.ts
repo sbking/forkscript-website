@@ -5,11 +5,13 @@ import { requireOperationSpanRule } from "./require-operation-span.ts";
 const tester = new RuleTester({
   languageOptions: { parserOptions: { lang: "ts" } },
 });
+
 const imports = `
 	import * as Context from "effect/Context";
 	import * as Effect from "effect/Effect";
 	import * as Layer from "effect/Layer";
 `;
+
 const missingSpan = (operation: string, service: string) => ({
   messageId: "missingSpan",
   data: { operation, service },

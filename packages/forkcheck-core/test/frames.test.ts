@@ -403,11 +403,11 @@ layer(ForkCheckNodeLayer)("live VM counters", (it) => {
     })
   )
 
-  it.effect("count continuation captures, resumptions, and forked worlds in every scenario", () =>
-    Effect.gen(function* countContinuationCapturesResumptionsForked() {
-      const engine = yield* ForkCheckEngine
+  for (const scenario of scenarios) {
+    it.effect(`${scenario.meta.id}: count continuation captures, resumptions, and forked worlds`, () =>
+      Effect.gen(function* countContinuationCapturesResumptionsForked() {
+        const engine = yield* ForkCheckEngine
 
-      for (const scenario of scenarios) {
         for (const variant of ["buggy", "fixed"] as const) {
           const result = yield* engine.checkSource(scenario[variant].source)
           const { continuationsCaptured, continuationsResumed, worldsForked } = result.metrics
@@ -419,9 +419,9 @@ layer(ForkCheckNodeLayer)("live VM counters", (it) => {
           const again = yield* engine.checkSource(scenario[variant].source)
           assert.deepStrictEqual(again.metrics, result.metrics, name)
         }
-      }
-    })
-  )
+      })
+    )
+  }
 })
 
 layer(ForkCheckNodeLayer)("findAll counterexample cap", (it) => {

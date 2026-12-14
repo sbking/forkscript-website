@@ -7,6 +7,7 @@ import { works } from "#domain/catalog"
 
 import { App } from "../src/app.ts"
 import { CargoInstallCommand, NpmInstallCommand } from "../src/components/spec-plate.ts"
+import { browserAudioPlatform } from "../src/render/audio-synth.ts"
 import { AppRouteSchema } from "../src/routes.ts"
 import { appAt } from "./fixtures.ts"
 
@@ -34,6 +35,12 @@ const bannedVisitorTerms: readonly RegExp[] = [
   /Fork\.choose/u,
   /Exhibition Catalogue/iu,
 ]
+
+it("does not fetch the audio bank on a DOM without Web Audio", () => {
+  const platform = browserAudioPlatform()
+  assert.isNull(platform.createContext)
+  assert.isNull(platform.http)
+})
 
 it.layer(appAt("/"), { buildPerTest: true })("App SSR, the Eurorack patchbay", (testIt) => {
   testIt.effect("renders live VM telemetry, 10 ROM cartridges, and spec plate cleanly and adopts without refetch", () =>

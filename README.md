@@ -34,7 +34,9 @@ packages/
   forkcheck-core/       Shared concurrency model checker engine and models
 forkcheck/              Standalone CLI, models, and optional native Rust runner
 scripts/
-  serve-ssr.mjs         Multi-app Node SSR and static asset gateway
+  gateway/              Node HTTP adapter, route manifest, SSR mounts and cache policy
+  serve-ssr.mjs         Production entry point
+  smoke-ssr.ts          HTTP probes for every entry point and its client assets
 tools/                  Workspace lint plugins
 ```
 
@@ -42,41 +44,55 @@ tools/                  Workspace lint plugins
 
 ### Prerequisites
 
-- Node.js >= 24 and `pnpm` (see `packageManager` in `package.json`).
-- A sibling checkout of the core [ForkScript](https://github.com/sbking/forkscript) repository at `../forkscript`. `packages/forkscript-runtime` links it locally via `file:../../../forkscript`.
-- Optional: a Rust toolchain if building the native runners (`pnpm build:rust` / `pnpm test`).
+Use Node.js 26 or newer and the pnpm version pinned in [package.json](./package.json). ForkFlow’s server-side save preview uses the typed-array Base64 APIs. A page shell can still render on a runtime that cannot restore a saved decision.
+
+The VM bridge depends on a built [ForkScript](https://github.com/sbking/forkscript) checkout at `../forkscript`. Build that dependency with Bun before installing the website. Keep both checkouts at compatible revisions.
 
 ```sh
-git clone https://github.com/sbking/forkscript.git ../forkscript
-pnpm install
+(cd ../forkscript && bun install --frozen-lockfile && bun run build)
+pnpm install --frozen-lockfile
 ```
 
-### Build, Check, Test, and Serve
+### Checks
+
+`pnpm run check:foundation` checks formatting, lint with warnings denied, types, guest bundles and tests for the shared packages, gateway and Gallery. It also checks the root configs, typechecks the lint plugins and runs their tests against the installed CLI tools. Run `lint:foundation`, `typecheck:foundation` or `test:foundation` individually to diagnose a failure.
+
+`pnpm run lint` and `pnpm run check` include all ten standalone apps. Those apps still have outstanding diagnostics. The foundation gate does not change their rules.
+
+`pnpm run test:unit` runs all Vitest projects. For native parity, build the locked Rust runners with `pnpm run build:rust` or use `pnpm test` for the native build and full suite. To require ForkCheck parity in the foundation tests, set `FORKCHECK_REQUIRE_RUST=1` and point `FORKCHECK_RUST_RUNNER` at a compatible executable.
+
+### Build and serve
 
 ```sh
-# Format, lint, typecheck, and verify guest bundles
-pnpm check
-
-# Build all packages and all 11 SSR/client app bundles
-pnpm build
-
-# Run unit tests (no Rust toolchain required)
-pnpm test:unit
-
-# Build native Rust runners and run the full test suite including Rust parity
-pnpm test
-
-# Serve the built gallery and all 10 apps (default http://127.0.0.1:4748)
+pnpm run build
+pnpm run smoke:ssr
 node scripts/serve-ssr.mjs
 ```
 
-Set `HOST`, `PORT`, and `PUBLIC_ORIGIN` (default `https://forkscript.dev`) to override the bind address or canonical origin of `scripts/serve-ssr.mjs`.
+The [route manifest](./scripts/gateway/routes.ts) supplies the production base paths for the build, gateway and smoke test. The smoke test opens an ephemeral loopback server, sends HEAD before GET on each cold route and checks the body, validators, entry assets, redirects, compression and readiness. To check a running instance, use `pnpm run smoke:ssr http://127.0.0.1:4748` with the same `PUBLIC_ORIGIN` as the server.
 
-## Deploy (Fly.io)
+| Setting | Default | Valid values |
+| --- | --- | --- |
+| `HOST` | `127.0.0.1` | Hostname, IPv4 or bare IPv6 address |
+| `PORT` | `4748` | 0–65535, with 0 selecting an ephemeral port |
+| `PUBLIC_ORIGIN` | `https://forkscript.dev` | HTTP(S) origin without credentials, path, query or fragment |
+| `HTML_CACHE_BYTES` | 8388608 | 0–268435456 bytes |
+| `ASSET_CACHE_BYTES` | 33554432 | 0–268435456 bytes |
+| `REQUEST_TIMEOUT_MS` | 15000 | 1–300000 milliseconds |
+| `DRAIN_TIMEOUT_MS` | 5000 | 1–300000 milliseconds |
 
-Build and deploy the multi-stage Node 24 container with [fly.toml](./fly.toml) and [Dockerfile](./Dockerfile):
-- Before `forkscript` is published to npm (while `packages/forkscript-runtime` links `../forkscript`), pass the sibling checkout as a BuildKit context: `docker build --build-context forkscript=../forkscript -t forkscript-website .`
-- Once `forkscript@0.2.0-alpha.1` is published and referenced from npm, run `fly deploy` directly (override `PUBLIC_ORIGIN` in `fly.toml` or via `fly secrets`/`--env` for staging domains).
+A zero byte budget disables that cache. Each cache counts identity, gzip and Brotli payloads together. Page requests carrying a query, cookies or authorization bypass the shared root cache. `GET /readyz` checks all eleven mounted handlers directly, including hydration state and the initial ForkFlow question. SIGTERM and SIGINT stop new connections and drain active requests before disposing the handlers.
+
+## Container and Fly.io
+
+Build with a named BuildKit context for the same prebuilt VM. The image checks both VM entry points before installing dependencies and runs the HTTP smoke test as the unprivileged runtime user.
+
+```sh
+docker buildx build --load --build-context forkscript=../forkscript -t forkscript-website .
+docker run --rm -p 127.0.0.1:4748:4748 forkscript-website
+```
+
+For Fly.io, build the image for the target architecture with that named context, publish it to the app registry and deploy the prebuilt image with `fly deploy --image <image-reference>`. A plain remote build of this checkout lacks the sibling VM. [fly.toml](./fly.toml) routes health checks to `/readyz`.
 
 ## License
 

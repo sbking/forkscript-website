@@ -20,6 +20,19 @@ export default defineConfig({
     projects: [
       {
         test: {
+          name: "gateway",
+          include: ["scripts/test/**/*.test.ts"],
+        },
+      },
+      {
+        test: {
+          name: "oxlint-plugins",
+          include: ["tools/oxlint/**/*.test.ts"],
+          globals: true,
+        },
+      },
+      {
+        test: {
           name: "forkscript-runtime",
           root: "./packages/forkscript-runtime",
           include: ["test/**/*.test.ts"],
@@ -30,7 +43,6 @@ export default defineConfig({
           name: "forkcheck-core",
           root: "./packages/forkcheck-core",
           include: ["test/**/*.test.ts"],
-          testTimeout: 60_000,
         },
       },
       ...appsWithTheirOwnVitestConfig.map((name) => ({
