@@ -1,0 +1,12 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="120" height="120">
+  <pattern id="weave" width="4" height="4" patternUnits="userSpaceOnUse">
+    <path fill="none" stroke="#6b4d28" stroke-opacity=".078" d="M0 0h2M2 2h2M0 2v2M2 0v2"/>
+    <path fill="none" stroke="white" stroke-opacity=".35" d="M2 1h2M0 3h2"/>
+  </pattern>
+  <filter id="fiber" color-interpolation-filters="sRGB">
+    <feTurbulence type="fractalNoise" baseFrequency=".25 .57" numOctaves="2" seed="27" stitchTiles="stitch"/>
+    <feColorMatrix values="0 0 0 0 .21 0 0 0 0 .09 0 0 0 0 .05 0 0 0 .3 -.16"/>
+  </filter>
+  <rect width="100%" height="100%" fill="url(#weave)"/>
+  <rect width="100%" height="100%" filter="url(#fiber)"/>
+</svg>

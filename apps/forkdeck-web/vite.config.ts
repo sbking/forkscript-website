@@ -2,30 +2,41 @@ import { DevToolsVite } from "@effect/ui-devtools/node"
 import { plugin as htmlServer } from "@effect/ui/html/HtmlServerVite"
 import { defineConfig } from "vite"
 
-/** The public base path, such as `/forkdeck/` behind a reverse proxy. Always starts and ends with `/`. */
 const basePath = (raw: string | undefined): string => {
-  const trimmed = (raw ?? "/").trim().replace(/^\/+|\/+$/g, "")
+  const trimmed = (raw ?? "/").trim().replaceAll(/^\/+|\/+$/gu, "")
+
   return trimmed === "" ? "/" : `/${trimmed}/`
 }
 
+const sharedGroups = [
+  { name: "effect", test: /\/node_modules\/effect\//u },
+  { name: "parser", test: /\/(?:acorn\/|forkscript\/dist\/(?:compiler\/typescript|runtime\/model)\.js$)/u },
+  { name: "prelude", test: /\/forkscript\/dist\/prelude\/(?:bytecode\.json|source\.js)$/u },
+]
+
 export default defineConfig({
-  base: basePath(process.env["BASE_PATH"]),
+  base: basePath(process.env.BASE_PATH),
   plugins: [
-    // `vite dev` renders every page on the server; `vite build` builds the client, then the server entry into
-    // `dist/server/index.js` (the handler `src/server.ts` serves), and prerenders `prerender`.
     htmlServer({ entry: "/src/entry.server.ts", serverOutDir: "dist/server" }),
-    // Auto-Play's waits are noise in the overlay's message log.
+
     DevToolsVite.plugin({ overlay: { position: "BottomLeft", exclude: ["CompletedWaitBeforeAutoStep"] } }),
   ],
   build: {
     outDir: "dist/client",
     emptyOutDir: true,
     target: "es2022",
-    // The guest reaches the ForkScript VM as string literals (`src/guest/deck.guest.bundle.ts`, built by
-    // `scripts/build-guest.ts`), which a minifier keeps byte for byte: minify like any other app.
     minify: true,
+    rolldownOptions: {
+      output: {
+        codeSplitting: {
+          includeDependenciesRecursively: false,
+          groups: [...sharedGroups, { name: "ui", test: /\/@effect\/ui(?:-kit)?\//u }],
+        },
+      },
+    },
   },
   worker: {
     format: "es",
+    rolldownOptions: { output: { codeSplitting: { includeDependenciesRecursively: false, groups: sharedGroups } } },
   },
 })

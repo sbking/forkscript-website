@@ -1,14 +1,10 @@
 import { Mount } from "@effect/ui"
-import { registerWebMcpToolsScoped, textResult } from "@forkscript-website/forkscript-runtime/webmcp"
-import type {
-  WebMcpToolDefinition,
-  WebMcpToolInput,
-  WebMcpToolResult,
-} from "@forkscript-website/forkscript-runtime/webmcp"
+import { defineWebMcpTool, registerWebMcpToolsScoped, textResult } from "@forkscript-website/forkscript-runtime/webmcp"
+import type { WebMcpEffectToolDefinition, WebMcpToolResult } from "@forkscript-website/forkscript-runtime/webmcp"
 import { Context, Duration, Effect, Layer, Option, Predicate, Queue, Schema, Stream, SubscriptionRef } from "effect"
 
-import { explainTopicContent, XRAY_REGIONS } from "#domain/ExplainContent"
-import { maxSeed, minSeed, sheetIds, sheets, wrapSeed } from "#domain/Sheet"
+import { explainTopicContent, XRAY_REGIONS } from "#domain/explain-content"
+import { maxSeed, minSeed, sheetIds, sheets, wrapSeed } from "#domain/sheet"
 
 import { PlaybackSpeed, SheetWorkspaceMessage, WorkspaceExplainTopic } from "../sheet-workspace-message.ts"
 import { ForkgenSnapshot, sheetIdOf, WebMcpSheet, webMcpSheetOf } from "./forkgen-snapshot.ts"
@@ -58,10 +54,12 @@ const ReplayMove = Schema.Literals(["first", "previous", "next", "final"])
 
 const StateInput = Schema.Struct({ waitForSolve: Schema.optionalKey(Schema.Boolean) })
 
-const SelectSheetInput = Schema.Struct({ sheet: WebMcpSheet, seed: Schema.optionalKey(Schema.Int) })
+const DialSeed = Schema.Int.check(Schema.isBetween({ minimum: minSeed, maximum: maxSeed }))
+
+const SelectSheetInput = Schema.Struct({ sheet: WebMcpSheet, seed: Schema.optionalKey(DialSeed) })
 
 const SetSeedInput = Schema.Struct({
-  seed: Schema.optionalKey(Schema.Int),
+  seed: Schema.optionalKey(DialSeed),
   step: Schema.optionalKey(Schema.Literals(["next", "previous", "random"])),
 })
 
@@ -77,7 +75,7 @@ const ToggleInput = Schema.Struct({
 })
 
 const EditInput = Schema.Struct({
-  source: Schema.optionalKey(Schema.String),
+  source: Schema.optionalKey(Schema.NonEmptyString),
   reset: Schema.optionalKey(Schema.Boolean),
   run: Schema.optionalKey(Schema.Boolean),
   showCode: Schema.optionalKey(Schema.Boolean),
@@ -92,27 +90,12 @@ type ToggleRequest = typeof ToggleInput.Type
 
 const failure = (message: string): WebMcpToolResult => textResult(message, true)
 
-const decoded =
-  <A>(schema: Schema.Decoder<A>, run: (input: A) => Effect.Effect<WebMcpToolResult>) =>
-  (input: WebMcpToolInput): Promise<WebMcpToolResult> =>
-    Effect.runPromise(
-      Schema.decodeUnknownEffect(schema)(input).pipe(
-        Effect.matchEffect({
-          onFailure: (issue) => Effect.succeed(failure(`Invalid input: ${issue.message}`)),
-          onSuccess: run,
-        })
-      )
-    )
-
 const sheetCatalog = sheetIds.map((id) => ({
   sheet: webMcpSheetOf[id],
   number: sheets[id].number,
   title: sheets[id].title,
   impossibleConstraint: sheets[id].constraints.find((spec) => spec.impossible)?.key ?? null,
 }))
-
-const seedOutOfRange = (seed: number): string | undefined =>
-  seed < minSeed || seed > maxSeed ? `Seed ${seed} is off the dial: pick ${minSeed}–${maxSeed}.` : undefined
 
 const dialOf = (state: ForkgenState): number => state.pendingSeed ?? state.seed
 
@@ -222,63 +205,32 @@ const setPlaying = (bridge: ForkgenBridge, from: Settled, play: boolean | undefi
     ? Effect.succeed(from)
     : bridge.send([SheetWorkspaceMessage.ClickedTogglePlay()], (next) => next.overlays.playing === play)
 
-const getState = (bridge: ForkgenBridge): WebMcpToolDefinition => ({
-  name: "forkgen_get_state",
-  title: "Read the Forkgen drafting table",
-  description:
-    "Returns the live Forkgen sheet: which generator is on the table (dungeon, pipes, pcb or roster) and its seed, the verdict (verified; impossible = proved impossible by exhausting every world; exhausted = a sample found nothing, which proves nothing; budget_exhausted; unverified; error), the search summary (branches, rewinds, conflicts, undone writes, solve time, the host verifier's checks), the dead-end conflicts grouped by reason, every hard constraint with whether it is on and which one is the impossible switch, the heatmap, ghosts and replay state, any code failure, the live generator source code, and which explainers are open. Waits for an in-flight solve unless waitForSolve is false. Read it before teaching.",
-  inputSchema: {
-    type: "object",
-    properties: {
-      waitForSolve: {
-        type: "boolean",
-        default: true,
-        description: "Wait for a solve in progress to finish before answering.",
-      },
-    },
-    additionalProperties: false,
-  },
-  annotations: { readOnlyHint: true, idempotentHint: true },
-  execute: decoded(
-    StateInput,
-    Effect.fn("ForkgenWebMcp.getState")(function* getStateTool({ waitForSolve = true }) {
+const getState = (bridge: ForkgenBridge): WebMcpEffectToolDefinition =>
+  defineWebMcpTool({
+    name: "forkgen_get_state",
+    title: "Read the Forkgen drafting table",
+    description:
+      "Returns the live Forkgen sheet: which generator is on the table (dungeon, pipes, pcb or roster) and its seed, the verdict (verified; impossible = no solution by exhaustive search or contradiction; exhausted = a sample found nothing, which proves nothing; budget_exhausted; unverified; error), the search summary (branches, rewinds, conflicts, undone writes, solve time, the host verifier's checks), the dead-end conflicts grouped by reason, every hard constraint with whether it is on and which one is the impossible switch, the heatmap, ghosts and replay state, any code failure, the live generator source code, and which explainers are open. Waits for an in-flight solve unless waitForSolve is false. Read it before teaching.",
+    annotations: { readOnlyHint: true, idempotentHint: true },
+    schema: StateInput,
+    execute: Effect.fn("ForkgenWebMcp.getState")(function* getStateTool({ waitForSolve = true }) {
       const now = yield* bridge.read
       const { settled, state } = now.busy && waitForSolve ? yield* bridge.send([], () => true) : unchanged(now)
 
       return textResult({ settled, ...state, sheets: sheetCatalog, seedRange: { min: minSeed, max: maxSeed } })
-    })
-  ),
-})
+    }),
+  })
 
-const selectSheet = (bridge: ForkgenBridge): WebMcpToolDefinition => ({
-  name: "forkgen_select_sheet",
-  title: "Switch Forkgen sheet",
-  description:
-    "Puts another generator on the drafting table and solves it: dungeon (lock-and-key dungeon), pipes (pipe network collapse), pcb (circuit trace router) or roster (shift roster). Optionally jumps straight to a seed. Waits for the new plate's solve and returns its state.",
-  inputSchema: {
-    type: "object",
-    properties: {
-      sheet: { type: "string", enum: ["dungeon", "pipes", "pcb", "roster"] },
-      seed: {
-        type: "integer",
-        minimum: minSeed,
-        maximum: maxSeed,
-        description: "Keeps the current seed when omitted.",
-      },
-    },
-    required: ["sheet"],
-    additionalProperties: false,
-  },
-  execute: decoded(
-    SelectSheetInput,
-    Effect.fn("ForkgenWebMcp.selectSheet")(function* selectSheetTool({ seed, sheet }) {
+const selectSheet = (bridge: ForkgenBridge): WebMcpEffectToolDefinition =>
+  defineWebMcpTool({
+    name: "forkgen_select_sheet",
+    title: "Switch Forkgen sheet",
+    description:
+      "Puts another generator on the drafting table and solves it: dungeon (lock-and-key dungeon), pipes (pipe network collapse), pcb (circuit trace router) or roster (shift roster). Optionally jumps straight to a seed. Waits for the new plate's solve and returns its state.",
+    schema: SelectSheetInput,
+    execute: Effect.fn("ForkgenWebMcp.selectSheet")(function* selectSheetTool({ seed, sheet }) {
       const before = yield* bridge.read
       const target = seed ?? dialOf(before)
-      const outOfRange = seedOutOfRange(target)
-
-      if (outOfRange !== undefined) {
-        return failure(outOfRange)
-      }
 
       if (before.sheet === sheet && before.seed === target && before.pendingSeed === null) {
         return textResult({ changed: false, ...unchanged(before) })
@@ -295,36 +247,22 @@ const selectSheet = (bridge: ForkgenBridge): WebMcpToolDefinition => ({
         settled,
         state,
       })
-    })
-  ),
-})
+    }),
+  })
 
-const setSeed = (bridge: ForkgenBridge): WebMcpToolDefinition => ({
-  name: "forkgen_set_seed",
-  title: "Turn the Forkgen seed dial",
-  description:
-    "Changes the seed of the sheet on the table and solves the new plate: pass seed for an exact seed, or step next, previous or random (the New Seed button). A seed fixes every shuffle in the generator, so the same seed always draws the same plate. Waits for the solve and returns the new state.",
-  inputSchema: {
-    type: "object",
-    properties: {
-      seed: { type: "integer", minimum: minSeed, maximum: maxSeed },
-      step: { type: "string", enum: ["next", "previous", "random"] },
-    },
-    additionalProperties: false,
-  },
-  execute: decoded(
-    SetSeedInput,
-    Effect.fn("ForkgenWebMcp.setSeed")(function* setSeedTool({ seed, step }) {
+const setSeed = (bridge: ForkgenBridge): WebMcpEffectToolDefinition =>
+  defineWebMcpTool({
+    name: "forkgen_set_seed",
+    title: "Turn the Forkgen seed dial",
+    description:
+      "Changes the seed of the sheet on the table and solves the new plate: pass seed for an exact seed, or step next, previous or random (the New Seed button). A seed fixes every shuffle in the generator, so the same seed always draws the same plate. Waits for the solve and returns the new state.",
+    schema: SetSeedInput,
+    execute: Effect.fn("ForkgenWebMcp.setSeed")(function* setSeedTool({ seed, step }) {
       if ((seed === undefined) === (step === undefined)) {
         return failure("Pass exactly one of seed or step.")
       }
 
       const before = yield* bridge.read
-      const outOfRange = seed === undefined ? undefined : seedOutOfRange(seed)
-
-      if (outOfRange !== undefined) {
-        return failure(outOfRange)
-      }
 
       if (seed === before.seed && before.pendingSeed === null) {
         return textResult({ changed: false, ...unchanged(before) })
@@ -346,37 +284,17 @@ const setSeed = (bridge: ForkgenBridge): WebMcpToolDefinition => ({
       )
 
       return textResult({ changed: state.seed !== before.seed, from: before.seed, to: state.seed, settled, state })
-    })
-  ),
-})
+    }),
+  })
 
-const toggleConstraints = (bridge: ForkgenBridge): WebMcpToolDefinition => ({
-  name: "forkgen_toggle_constraints",
-  title: "Flip Forkgen constraints and overlays",
-  description:
-    "Flips the switches on the sheet. impossible turns the sheet's prove-impossible constraint on or off (the solver then has to exhaust every world to prove that no plate exists). constraint names one hard constraint by key or label (enabled sets it; omit enabled to toggle it). heatmap and ghosts switch the plate's conflict heatmap and the ghosts of rewound writes; speed sets the replay speed. step moves the replay (a 0-based step index, or first, previous, next, final) and play starts or pauses Watch Replay. A constraint change re-solves the sheet; the tool waits for the solve and returns the new state.",
-  inputSchema: {
-    type: "object",
-    properties: {
-      impossible: { type: "boolean", description: "Turn impossible mode on (true) or off (false)." },
-      constraint: { type: "string", description: "A constraint key or part of its label, such as minPath." },
-      enabled: { type: "boolean", description: "The state for constraint; omit it to toggle." },
-      heatmap: { type: "boolean" },
-      ghosts: { type: "boolean" },
-      speed: { type: "string", enum: ["1x", "2x"] },
-      step: {
-        oneOf: [
-          { type: "integer", minimum: 0 },
-          { type: "string", enum: ["first", "previous", "next", "final"] },
-        ],
-      },
-      play: { type: "boolean", description: "true to watch the replay, false to pause it." },
-    },
-    additionalProperties: false,
-  },
-  execute: decoded(
-    ToggleInput,
-    Effect.fn("ForkgenWebMcp.toggleConstraints")(function* toggleConstraintsTool(input) {
+const toggleConstraints = (bridge: ForkgenBridge): WebMcpEffectToolDefinition =>
+  defineWebMcpTool({
+    name: "forkgen_toggle_constraints",
+    title: "Flip Forkgen constraints and overlays",
+    description:
+      "Flips the switches on the sheet. impossible turns the sheet's prove-impossible constraint on or off (the solver checks for a contradiction or exhausts the available branches). constraint names one hard constraint by key or label (enabled sets it; omit enabled to toggle it). heatmap and ghosts switch the plate's conflict heatmap and the ghosts of rewound writes; speed sets the replay speed. step moves the replay (a 0-based step index, or first, previous, next, final) and play starts or pauses Watch Replay. A constraint change re-solves the sheet; the tool waits for the solve and returns the new state.",
+    schema: ToggleInput,
+    execute: Effect.fn("ForkgenWebMcp.toggleConstraints")(function* toggleConstraintsTool(input) {
       const asked = [
         input.impossible,
         input.constraint,
@@ -426,28 +344,17 @@ const toggleConstraints = (bridge: ForkgenBridge): WebMcpToolDefinition => ({
         settled: played.settled,
         state: played.state,
       })
-    })
-  ),
-})
+    }),
+  })
 
-const editGenerator = (bridge: ForkgenBridge): WebMcpToolDefinition => ({
-  name: "forkgen_edit_generator",
-  title: "Edit the live Forkgen generator",
-  description:
-    "Replaces the sheet's generator with source (plain imperative JavaScript that writes into the grid, forks with g.choose and rewinds with g.fail) and re-solves it in the ForkScript VM, or puts the sheet's own generator back with reset. Shows the Generator Code tab unless showCode is false; pass run false to leave the edit unrun. Returns the verdict, the search summary, and any compile, syntax or runtime failure with its line. Read the current source with forkgen_get_state first.",
-  inputSchema: {
-    type: "object",
-    properties: {
-      source: { type: "string", minLength: 1, description: "The whole generator source." },
-      reset: { type: "boolean", description: "true to restore the sheet's own generator." },
-      run: { type: "boolean", default: true },
-      showCode: { type: "boolean", default: true },
-    },
-    additionalProperties: false,
-  },
-  execute: decoded(
-    EditInput,
-    Effect.fn("ForkgenWebMcp.editGenerator")(function* editGeneratorTool({
+const editGenerator = (bridge: ForkgenBridge): WebMcpEffectToolDefinition =>
+  defineWebMcpTool({
+    name: "forkgen_edit_generator",
+    title: "Edit the live Forkgen generator",
+    description:
+      "Replaces the sheet's generator with source (plain imperative JavaScript that writes into the grid, forks with gen.choose and rewinds with gen.fail) and re-solves it in the ForkScript VM, or puts the sheet's own generator back with reset. Shows the Code tab unless showCode is false; pass run false to leave the edit unrun. Returns the verdict, the search summary, and any compile, syntax or runtime failure with its line. Read the current source with forkgen_get_state first.",
+    schema: EditInput,
+    execute: Effect.fn("ForkgenWebMcp.editGenerator")(function* editGeneratorTool({
       reset = false,
       run = true,
       showCode = true,
@@ -496,9 +403,8 @@ const editGenerator = (bridge: ForkgenBridge): WebMcpToolDefinition => ({
         search: ran.state.search,
         ...ran,
       })
-    })
-  ),
-})
+    }),
+  })
 
 const explainGuide = Effect.fn("ForkgenWebMcp.explainGuide")(function* explainGuide(
   bridge: ForkgenBridge,
@@ -568,26 +474,14 @@ const explainTopic = Effect.fn("ForkgenWebMcp.explainTopic")(function* explainTo
   })
 })
 
-const toggleExplain = (bridge: ForkgenBridge): WebMcpToolDefinition => ({
-  name: "forkgen_toggle_explain",
-  title: "Open Forkgen explainers",
-  description:
-    "Shows the viewer an explainer on the page and returns its text so you can teach from it. topic guide (the default) toggles the numbered ? Explain blueprint guide over the whole table; overview, plate, seed, replay, constraints, summary or code opens that inline ? popover (constraints and summary switch to the Constraints tab, code to the Generator Code tab). Pass open to force it on or off.",
-  inputSchema: {
-    type: "object",
-    properties: {
-      topic: {
-        type: "string",
-        enum: ["guide", "overview", "plate", "seed", "replay", "constraints", "summary", "code"],
-        default: "guide",
-      },
-      open: { type: "boolean", description: "true to show it, false to hide it; omit it to toggle." },
-    },
-    additionalProperties: false,
-  },
-  execute: decoded(
-    ExplainInput,
-    Effect.fn("ForkgenWebMcp.toggleExplain")(function* toggleExplainTool({ open, topic = "guide" }) {
+const toggleExplain = (bridge: ForkgenBridge): WebMcpEffectToolDefinition =>
+  defineWebMcpTool({
+    name: "forkgen_toggle_explain",
+    title: "Open Forkgen explainers",
+    description:
+      "Shows the viewer an explainer on the page and returns its text so you can teach from it. topic guide (the default) toggles the numbered ? Explain blueprint guide over the whole table; overview, plate, seed, replay, constraints, summary or code opens the corresponding explanation (constraints and summary switch to the Constraints tab, code to the Code tab). Pass open to force it on or off.",
+    schema: ExplainInput,
+    execute: Effect.fn("ForkgenWebMcp.toggleExplain")(function* toggleExplainTool({ open, topic = "guide" }) {
       const before = yield* bridge.read
 
       if (topic === "guide") {
@@ -599,11 +493,10 @@ const toggleExplain = (bridge: ForkgenBridge): WebMcpToolDefinition => ({
       }
 
       return yield* explainTopic(bridge, before, topic, open)
-    })
-  ),
-})
+    }),
+  })
 
-export const forkgenTools = (bridge: ForkgenBridge): readonly WebMcpToolDefinition[] => [
+export const forkgenTools = (bridge: ForkgenBridge): readonly WebMcpEffectToolDefinition[] => [
   getState(bridge),
   selectSheet(bridge),
   setSeed(bridge),

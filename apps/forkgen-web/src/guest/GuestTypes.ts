@@ -50,6 +50,7 @@ export interface GenConfig {
   readonly sheet: string
   readonly seed: number
   readonly constraints: Readonly<Record<string, boolean>>
+  readonly pinnedWalls?: ReadonlyArray<number>
 }
 
 /** What a generator may return: a caption for the solved plate, or nothing. */
@@ -83,7 +84,7 @@ export type GuestEvent =
       readonly u: number
       readonly s: number
     }
-  | { readonly k: "fail"; readonly r: string; readonly c: number; readonly d: number; readonly s: number }
+  | { readonly k: "fail"; readonly proof: boolean; readonly r: string; readonly c: number; readonly d: number; readonly s: number }
   | { readonly k: "solved"; readonly s: number }
   | { readonly k: "exhausted"; readonly s: number }
   | { readonly k: "budget"; readonly s: number }

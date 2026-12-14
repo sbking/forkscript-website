@@ -1,10 +1,10 @@
-/**
- * What `scripts/build-guest.ts` compiles, shared with the freshness test: the solver handler and the four generators,
- * each isolated to its one entry function so a program carries nothing else.
- */
 import type { SyncGuestBundleOptions } from "@forkscript-website/forkscript-runtime/GuestBundle"
 
-const guest = (file: string) => new URL(`../src/guest/${file}`, import.meta.url)
+const scriptUrl = import.meta.url
+
+const sourceDirectory = new URL("../src/guest/", scriptUrl)
+
+const guest = (file: string) => new URL(file, sourceDirectory)
 
 export const guestBundleUrl = guest("solver.guest.bundle.ts")
 

@@ -1,10 +1,12 @@
 import { defineConfig } from "vitest/config"
 
-// Tests run without the SSR and devtools Vite plugins: `vite.config.ts` is for `vite dev` and `vite build` only.
+const browserTests = ["test/app.ssr.test.ts", "test/app.play.test.ts", "test/forkdeck-webmcp.test.ts"]
+
 export default defineConfig({
   test: {
-    include: ["test/**/*.test.ts"],
-    testTimeout: 120_000,
-    hookTimeout: 60_000,
+    projects: [
+      { test: { name: "guest", environment: "node", include: ["test/**/*.test.ts"], exclude: browserTests } },
+      { test: { name: "browser", environment: "happy-dom", include: browserTests } },
+    ],
   },
 })

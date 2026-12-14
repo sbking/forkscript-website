@@ -40,7 +40,7 @@ import type {
   SolveStep,
   TurnOutcome,
   TurnView
-} from "../domain/Turn.ts"
+} from "../domain/turn.ts"
 
 declare const Fx: FxGlobal
 /** Host function: hands the host a reply and waits for its next command (interactive sessions only). */
@@ -108,6 +108,7 @@ const RelicTuning = {
   AegisBroochBlock: 6,
   AegisBroochDamage: 4,
   VenomChalicePoison: 3,
+  DawnSigilDamage: 2,
   ClockworkShurikenStrength: 2,
   BrassPendulumEnergy: 1,
   CatalystPoisonMultiplier: 2,
@@ -151,8 +152,10 @@ function playTurn(puzzle: PuzzleSpec): Ended {
     if (!rules) throw new Error(`Unknown card ${card}`)
     return rules
   }
+  const dawnSigil = relics.find((relic) => relic.id === "dawn-sigil")
   const hitDamage = (rules: CardRules) => {
     let damage = rules.damage + hero.strength * rules.strengthScale
+    if (rules.hits === 1 && dawnSigil?.counter === 0) damage += RelicTuning.DawnSigilDamage
     if (hero.weak > 0) damage *= WeakDamageMultiplier
     if (enemy.vulnerable > 0) damage *= VulnerableDamageMultiplier
     return Math.max(0, Math.floor(damage))
@@ -268,6 +271,13 @@ function playTurn(puzzle: PuzzleSpec): Ended {
 
   function applyRelics(rules: CardRules) {
     for (const relic of relics) {
+      if (relic.id === "dawn-sigil" && relic.counter === 0) {
+        relic.counter = 1
+        if (rules.hits === 1) {
+          fire(relic)
+          say("relic", "Dawn Sigil adds 2 damage to the opening hit")
+        }
+      }
       if (relic.id === "venom-chalice" && rules.cost === 0 && enemy.hp > 0) {
         fire(relic)
         debuff("poison", RelicTuning.VenomChalicePoison, "Venom Chalice")
@@ -408,7 +418,8 @@ const UnexploredScoreFloor = -1e9
 function solveOptimal(root: Node, objective: Objective, maxStates: number): Omit<OptimalReport, "stats"> & {
   readonly stats: Omit<OptimalReport["stats"], "durationMs">
 } {
-  const seen = Fx.shared(new Set<string>())
+  const memo = Fx.shared(new Map<string, SolveLine>())
+  const starts: Array<{ step: SolveStep; line: SolveLine | undefined; worldsForked: number }> = []
   const stats = {
     statesExplored: 0,
     worldsForked: 0,
@@ -470,59 +481,97 @@ function solveOptimal(root: Node, objective: Objective, maxStates: number): Omit
     return JSON.stringify([
       hero.hp, hero.block, hero.energy, hero.strength, hero.weak, hero.frail,
       enemy.hp, enemy.block, enemy.vulnerable, enemy.weak, enemy.poison, enemy.artifact,
-      view.hand.map((card) => card.card).sort(), view.drawPile,
+      view.hand.map((card) => card.uid).sort(), view.drawPile,
       view.relics.map((relic) => relic.counter), view.played.length, view.attacksPlayed
     ])
   }
   // Every non-root node this search reached is its to abort, exactly once, in `finally`: a throw anywhere below
   // still releases every continuation on the way out.
-  function explore(node: Node, steps: Array<SolveStep>, isRoot: boolean) {
+  function explore(node: Node, steps: Array<SolveStep>, isRoot: boolean): SolveLine | undefined {
     if (node.kind === "ended") {
       if (node.outcome.result === "dead") stats.deadEndsPruned++
       record(steps, node.outcome)
-      return
+      return { steps: [], outcome: node.outcome }
     }
     try {
-      if (stopped) return
+      if (stopped) return undefined
       if (node.kind === "draw") {
         assumedDraws = true
         stats.worldsForked++
         const topUid = node.uids[0]
         const topCard = node.cardIds[0]
-        if (topUid === undefined || topCard === undefined) return
+        if (topUid === undefined || topCard === undefined) return undefined
         const drawn: SolveStep = { kind: "draw", choice: topUid, card: topCard }
-        explore(node.k.resume(0), steps.concat(drawn), false)
-        return
+        const child = explore(node.k.resume(0), steps.concat(drawn), false)
+        return child && { steps: [drawn, ...child.steps], outcome: child.outcome }
       }
       const key = fingerprint(node.view)
-      if (!isRoot && seen.value.has(key)) {
+      const known = memo.value.get(key)
+      if (known !== undefined) {
         stats.transpositionHits++
-        return
+        record(steps.concat(known.steps), known.outcome)
+        return known
       }
-      seen.value.add(key)
       stats.statesExplored++
       if (stats.statesExplored > maxStates || (stats.statesExplored % CancelPollInterval === 0 && cancelled())) {
         stats.truncated = true
         stopped = true
-        return
+        return undefined
       }
+      let winner: SolveLine | undefined
+      const options: Array<SolveStep> = []
       for (const card of node.view.hand) {
-        if (!card.playable) continue
-        stats.worldsForked++
-        explore(node.k.resume(card.uid), steps.concat({ kind: "play", choice: card.uid, card: card.card }), false)
+        if (card.playable) options.push({ kind: "play", choice: card.uid, card: card.card })
       }
-      stats.worldsForked++
-      explore(node.k.resume(EndTurnChoice), steps.concat({ kind: "end", choice: EndTurnChoice, card: null }), false)
+      options.push({ kind: "end", choice: EndTurnChoice, card: null })
+      for (const step of options) {
+        const before = stats.worldsForked
+        let line: SolveLine | undefined
+        if (!stopped && step.choice !== null) {
+          stats.worldsForked++
+          const child = explore(node.k.resume(step.choice), steps.concat(step), false)
+          if (child !== undefined) {
+            line = { steps: [step, ...child.steps], outcome: child.outcome }
+            if (winner === undefined || better(line, winner)) winner = line
+          }
+        }
+        if (isRoot) starts.push({ step, line, worldsForked: stats.worldsForked - before })
+      }
+      if (!stopped && winner !== undefined) memo.value.set(key, winner)
+      return winner
     } finally {
       if (!isRoot) node.k.abort()
     }
   }
 
   explore(root, [], true)
+  starts.sort((left, right) => {
+    if (left.line === undefined) return right.line === undefined ? 0 : 1
+    if (right.line === undefined) return -1
+    return better(left.line, right.line) ? -1 : better(right.line, left.line) ? 1 : 0
+  })
+  const openings: Array<Opening> = starts.map(({ step, line, worldsForked }) => {
+    const outcome = line?.outcome
+    const alive = outcome !== undefined && outcome.result !== "dead" && outcome.heroHp > 0
+    return {
+      choice: step.choice ?? EndTurnChoice,
+      card: step.card,
+      worldsForked,
+      lethal: alive && outcome?.result === "lethal" ? 1 : 0,
+      alive: alive ? 1 : 0,
+      unexplored: outcome === undefined ? 1 : 0,
+      enemyHp: outcome?.enemyHp ?? null,
+      heroHp: outcome?.heroHp ?? null,
+      damage: outcome?.damageDealt ?? null,
+      overkill: outcome?.overkill ?? null,
+      branches: line === undefined ? [] : [{ draws: [], probability: 1, steps: line.steps, outcome: line.outcome }],
+    }
+  })
   return {
     mode: "optimal",
     objective,
     assumedDraws,
+    openings,
     lines: best.map(({ outcome, steps }) => ({ steps, outcome })),
     stats
   }
@@ -716,11 +765,13 @@ function solveExpectimax(root: Node, objective: Objective, maxStates: number): O
   }
 
   /** An opening as the report states it: with nothing explored, no expected HP or damage is claimed at all. */
-  function opening(choice: string, card: CardId | null, value: Value): Opening {
+  function opening(choice: string, card: CardId | null, value: Value, worldsForked: number, branches: Array<DrawBranch>): Opening {
     const known = explored(value)
     return {
       choice,
       card,
+      worldsForked,
+      branches,
       lethal: value.lethal,
       alive: value.alive,
       unexplored: value.unexplored,
@@ -739,7 +790,7 @@ function solveExpectimax(root: Node, objective: Objective, maxStates: number): O
   }
 
   // The root's alternatives, each solved fully, so the folio can compare openings.
-  const openings: Array<{ readonly choice: string; readonly card: CardId | null; readonly value: Value }> = []
+  const openings: Array<{ choice: string; card: CardId | null; value: Value; plan: Plan; worldsForked: number }> = []
   let rootPlan: Plan = { kind: "cut" }
   let rootValue: Value = zero
   const prefix: Array<SolveStep> = []
@@ -755,12 +806,13 @@ function solveExpectimax(root: Node, objective: Objective, maxStates: number): O
     stats.statesExplored++
     let bestSolved: Solved | undefined
     for (const option of choicesOf(root.view)) {
+      const before = stats.worldsForked
       stats.worldsForked++
       const next = root.k.resume(option.choice)
       const child = solve(next, drawnAfter([], root.view, next), false)
       const card = option.card
-      openings.push({ choice: option.choice, card, value: child.value })
       const candidate: Solved = { value: child.value, plan: { kind: "play", choice: option.choice, card, next: child.plan } }
+      openings.push({ choice: option.choice, card, value: child.value, plan: candidate.plan, worldsForked: stats.worldsForked - before })
       if (bestSolved === undefined || beats(candidate.value, bestSolved.value)) bestSolved = candidate
     }
     if (bestSolved !== undefined) {
@@ -770,23 +822,27 @@ function solveExpectimax(root: Node, objective: Objective, maxStates: number): O
   }
   openings.sort((left, right) => (beats(left.value, right.value) ? -1 : beats(right.value, left.value) ? 1 : 0))
 
-  // Every draw world the winning plan meets, with the line it plays there; a world the budget cut has no outcome.
-  const branches: Array<DrawBranch> = []
-  function walk(plan: Plan, steps: Array<SolveStep>, draws: Array<CardId>, probability: number) {
+  function walk(plan: Plan, steps: Array<SolveStep>, draws: Array<CardId>, probability: number, branches: Array<DrawBranch>) {
     if (plan.kind === "leaf" || plan.kind === "cut") {
       branches.push({ draws, probability, steps, outcome: plan.kind === "leaf" ? plan.outcome : null })
       return
     }
     if (plan.kind === "play") {
-      walk(plan.next, steps.concat({ kind: plan.card === null ? "end" : "play", choice: plan.choice, card: plan.card }), draws, probability)
+      walk(plan.next, steps.concat({ kind: plan.card === null ? "end" : "play", choice: plan.choice, card: plan.card }), draws, probability, branches)
       return
     }
     for (const world of plan.worlds) {
       const drawStep: SolveStep = { kind: "draw", choice: world.uid, card: world.card }
-      walk(world.next, steps.concat(drawStep), draws.concat(world.card), probability * world.probability)
+      walk(world.next, steps.concat(drawStep), draws.concat(world.card), probability * world.probability, branches)
     }
   }
-  walk(rootPlan, [], [], 1)
+  const priced = openings.map(({ choice, card, value, plan, worldsForked }) => {
+    const worlds: Array<DrawBranch> = []
+    walk(plan, [], [], 1, worlds)
+    return opening(choice, card, value, worldsForked, worlds)
+  })
+  const branches: Array<DrawBranch> = []
+  walk(rootPlan, [], [], 1, branches)
   let cursor: Plan = rootPlan
   while (cursor.kind === "play") {
     prefix.push({ kind: cursor.card === null ? "end" : "play", choice: cursor.choice, card: cursor.card })
@@ -796,8 +852,8 @@ function solveExpectimax(root: Node, objective: Objective, maxStates: number): O
   return {
     mode: "expectimax",
     objective,
-    best: opening(prefix[0]?.choice ?? EndTurnChoice, prefix[0]?.card ?? null, rootValue),
-    openings: openings.slice(0, TopLinesKept).map((entry) => opening(entry.choice, entry.card, entry.value)),
+    best: priced[0] ?? opening(EndTurnChoice, null, rootValue, stats.worldsForked, branches),
+    openings: priced,
     prefix,
     branches,
     stats,

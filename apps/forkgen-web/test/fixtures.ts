@@ -1,31 +1,30 @@
-/** The services the App tests run with, solved plates to load, and helpers that run a story's pending Commands. */
 import { Command } from "@effect/ui"
-import { type Steps, Story } from "@effect/ui/testing"
-import { Effect, Layer, Option } from "effect"
+import { Story } from "@effect/ui/testing"
+import type { Steps } from "@effect/ui/testing"
+import { Effect, Layer, Option, Schedule, Schema } from "effect"
 import { AsyncResult } from "effect/reactivity"
 
-import { defaultConstraints, defaultSeed, type SheetId } from "#domain/Sheet"
-import { reportKey, requestKey, type SolveReport, type SolveRequest } from "#domain/Solve"
+import { defaultConstraints, defaultSeed } from "#domain/sheet"
+import type { SheetId } from "#domain/sheet"
+import { reportKey, requestKey } from "#domain/solve"
+import type { SolveReport, SolveRequest } from "#domain/solve"
 
-import { AppCommandLayers } from "../src/App.ts"
-import { InitialSolve } from "../src/queries/InitialSolve.ts"
+import { AppCommandLayers } from "../src/app.ts"
+import { InitialSolve } from "../src/queries/initial-solve.ts"
+import type { StudioRoute } from "../src/routes.ts"
 import { AppRoute } from "../src/routes.ts"
-import { SolverClient } from "../src/services/SolverClient.ts"
-import { generatorCode } from "../src/services/SolverEngine.ts"
-import {
-  defaultViewPrefs,
-  SheetWorkspaceNoDeps,
-  type SheetWorkspaceProps,
-  workspaceSnapshot,
-} from "../src/SheetWorkspace.ts"
+import { SolverClient } from "../src/services/solver-client.ts"
+import { generatorCode } from "../src/services/solver-engine.ts"
+import { RunSolve, RunSolveArgs } from "../src/sheet-workspace-commands.ts"
+import { defaultViewPrefs, SheetWorkspaceNoDeps, workspaceSnapshot } from "../src/sheet-workspace.ts"
+import type { SheetWorkspaceProps } from "../src/sheet-workspace.ts"
 import { ForkgenWebMcp, ForkgenWebMcpHub } from "../src/webmcp/forkgen-webmcp.ts"
 
-/** Every Command and the query over the inline solver, as `entry.server.ts` runs them. */
 export const TestServices = Layer.mergeAll(...AppCommandLayers, InitialSolve.layer, ForkgenWebMcpHub.layer).pipe(
   Layer.provideMerge(SolverClient.layerInline)
 )
 
-export const routeAt = (url: string): AppRoute => Option.getOrThrow(AppRoute.parse(url))
+export const routeAt = (url: string): StudioRoute => Option.getOrThrow(AppRoute.parse(url))
 
 export const defaultRequest = (sheet: SheetId, seed = defaultSeed): SolveRequest => ({
   sheet,
@@ -34,7 +33,6 @@ export const defaultRequest = (sheet: SheetId, seed = defaultSeed): SolveRequest
   code: null,
 })
 
-/** A sheet workspace's props at a seed, as the App passes them before any switch or edit. */
 export const workspaceProps = (
   sheet: SheetId,
   seed = defaultSeed,
@@ -50,84 +48,72 @@ export const workspaceProps = (
   ...overrides,
 })
 
-/** The WebMCP mount a workspace starts with props, while its opening plate is still loading. */
 export const webMcpMountAt = (props: SheetWorkspaceProps) =>
   ForkgenWebMcp({
     snapshot: workspaceSnapshot(Story.start(SheetWorkspaceNoDeps, props).model, props, AsyncResult.initial(true)),
   })
 
-/** A sheet's plate at a seed, as the `initial` query loads it. */
 export const initialReport = (sheet: SheetId, seed = defaultSeed): Effect.Effect<SolveReport, never, SolverClient> =>
   solveOrDie(defaultRequest(sheet, seed))
 
 const solveOrDie = (request: SolveRequest): Effect.Effect<SolveReport, never, SolverClient> =>
-  Effect.gen(function* () {
+  Effect.gen(function* runSolveOrDie() {
     const solver = yield* SolverClient
+
     return yield* Effect.orDie(solver.solve(request))
   })
 
-/** What the test layer provides: every pending Command's work runs against it. */
-type TestContext = Layer.Success<typeof TestServices>
+type WorkspaceSteps = Steps.Steps<typeof SheetWorkspaceNoDeps>
 
-/**
- * Runs the oldest running `definition` Command a story or scene holds with its real implementation, against the
- * inline solver, and returns what its body returned, without resolving it.
- */
-export const runPending = <S extends Steps.Steps.Any>(steps: S, definition: Command.Definition.Any) =>
-  Effect.gen(function* () {
-    const name = Command.nameOf(definition)
-    const entry = steps.pending.find((pending) => pending.status === "running" && pending.command.name === name)
-    if (entry === undefined) {
-      return yield* Effect.die(
-        new Error(`No running ${name}; pending: ${steps.pending.map((pending) => pending.command.name).join(", ")}`)
-      )
-    }
-    const { command } = entry
-    if (command._tag !== "Effect") return yield* Effect.die(new Error(`${name} is a stream Command`))
-    const work: Effect.Effect<unknown, never, TestContext> = command.effect
-    return yield* work
+const decodeRun = Schema.decodeUnknownSync(RunSolveArgs)
+
+export const pendingSolve = (steps: WorkspaceSteps) => {
+  const entry = steps.pending.findLast(
+    ({ status, command }) => status === "running" && command.name === Command.nameOf(RunSolve)
+  )
+
+  return decodeRun(entry?.command.args)
+}
+
+export const settleSolve = (steps: WorkspaceSteps) =>
+  Effect.gen(function* resolvePendingSolve() {
+    const result = yield* RunSolve.make(pendingSolve(steps)).effect
+    steps.resolve(RunSolve, result)
   })
 
-/** Runs the oldest running `definition` Command with its real implementation and resolves it with the result. */
-export const settle = <S extends Steps.Steps.Any>(steps: S, definition: Command.Definition.Any) =>
-  Effect.gen(function* () {
-    const result = yield* runPending(steps, definition)
-    steps.resolve(definition, result)
-    return result
-  })
+export const eventually = <E>(assertion: Effect.Effect<void, E>) =>
+  assertion.pipe(
+    Effect.sandbox,
+    Effect.retry({ schedule: Schedule.spaced("20 millis"), times: 500 }),
+    Effect.matchEffect({ onFailure: Effect.failCause, onSuccess: Effect.succeed })
+  )
 
-/**
- * The inline solver, answering the requests in `reports` at once. `ssr` ends its server phase once the tree is idle
- * on the test clock, but the ForkScript VM yields between slices on real `setImmediate` turns it doesn't wait for; the
- * real server waits on its wall-clock budget instead.
- */
-export const presolved = (reports: ReadonlyArray<SolveReport>) =>
+export const presolved = (reports: readonly SolveReport[]) =>
   Layer.effect(
     SolverClient,
-    Effect.gen(function* () {
+    Effect.gen(function* runPresolved() {
       const inline = yield* SolverClient
       const known = new Map(reports.map((report) => [reportKey(report, null), report] as const))
+
       return SolverClient.of({
         kind: inline.kind,
         solve: (request) => {
           const report = known.get(requestKey(request))
+
           return report === undefined ? inline.solve(request) : Effect.succeed(report)
         },
       })
     })
   ).pipe(Layer.provide(SolverClient.layerInline))
 
-/**
- * Every Command and the query over an inline solver that never answers the requests `hold` picks, like a worker still
- * searching: a test can leave a workspace while its solve is in flight.
- */
 export const holdingServices = (hold: (request: SolveRequest) => boolean) =>
   Layer.mergeAll(...AppCommandLayers, InitialSolve.layer, ForkgenWebMcpHub.layer).pipe(
     Layer.provideMerge(
       Layer.effect(
         SolverClient,
-        Effect.gen(function* () {
+        Effect.gen(function* runHoldingServices() {
           const inline = yield* SolverClient
+
           return SolverClient.of({
             kind: inline.kind,
             solve: (request) => (hold(request) ? Effect.never : inline.solve(request)),
@@ -137,6 +123,5 @@ export const holdingServices = (hold: (request: SolveRequest) => boolean) =>
     )
   )
 
-/** Solves `requests` once, up front, with an inline solver of its own. */
-export const solveAll = (requests: ReadonlyArray<SolveRequest>) =>
-  Effect.forEach(requests, solveOrDie).pipe(Effect.provide(SolverClient.layerInline))
+export const solveAll = (requests: readonly SolveRequest[]) =>
+  Effect.forEach(solveOrDie)(requests).pipe(Effect.provide(SolverClient.layerInline))

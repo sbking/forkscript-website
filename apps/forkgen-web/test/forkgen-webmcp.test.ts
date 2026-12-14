@@ -1,27 +1,27 @@
 import { Command, Router } from "@effect/ui"
 import { Story } from "@effect/ui/testing"
 import { assert, describe, layer } from "@effect/vitest"
-import { registerWebMcpTools, webMcpInspector } from "@forkscript-website/forkscript-runtime/webmcp"
+import { registerWebMcpToolsScoped, webMcpInspector } from "@forkscript-website/forkscript-runtime/webmcp"
 import type { WebMcpRealm, WebMcpToolInput, WebMcpToolResult } from "@forkscript-website/forkscript-runtime/webmcp"
 import { Effect, Fiber, Option, Predicate, Queue, SubscriptionRef } from "effect"
 import { constFalse, constVoid } from "effect/Function"
 import { AsyncResult } from "effect/reactivity"
 
-import { XRAY_REGIONS } from "#domain/ExplainContent"
-import { defaultConstraints, defaultSeed } from "#domain/Sheet"
-import type { SheetId } from "#domain/Sheet"
+import { XRAY_REGIONS } from "#domain/explain-content"
+import { defaultConstraints, defaultSeed } from "#domain/sheet"
+import type { SheetId } from "#domain/sheet"
 
 import { studioRoute } from "../src/routes.ts"
-import { SolverClient } from "../src/services/SolverClient.ts"
-import { generatorCode } from "../src/services/SolverEngine.ts"
+import { SolverClient } from "../src/services/solver-client.ts"
+import { generatorCode } from "../src/services/solver-engine.ts"
 import { SheetWorkspaceMessage } from "../src/sheet-workspace-message.ts"
 import {
   defaultViewPrefs,
   SheetWorkspaceEvents,
   SheetWorkspaceNoDeps,
   workspaceSnapshot,
-} from "../src/SheetWorkspace.ts"
-import type { SheetWorkspaceProps } from "../src/SheetWorkspace.ts"
+} from "../src/sheet-workspace.ts"
+import type { SheetWorkspaceProps } from "../src/sheet-workspace.ts"
 import type { ForkgenState } from "../src/webmcp/forkgen-snapshot.ts"
 import { ForkgenWebMcpHub, forkgenTools, hubBridge } from "../src/webmcp/forkgen-webmcp.ts"
 import type { CodePopoverDom, ForkgenBridge } from "../src/webmcp/forkgen-webmcp.ts"
@@ -91,7 +91,7 @@ const call = (bridge: ForkgenBridge, name: string, input: WebMcpToolInput = {}) 
       return assert.fail(`no tool ${name}`)
     }
 
-    return yield* Effect.promise(() => Promise.resolve(tool.execute(input, client)))
+    return yield* tool.executeEffect(input, client)
   })
 
 const closedPopover: CodePopoverDom = { shown: constFalse, press: constVoid, watch: () => constVoid }
@@ -154,7 +154,7 @@ layer(TestServices, { timeout: "180 seconds", excludeTestServices: true })("Fork
         )
         assert.isFalse(state.impossibleMode)
         assert.isTrue(state.replay?.atEnd)
-        assert.deepStrictEqual(state.overlays, { heatmap: true, ghosts: false, speed: "1x", playing: false })
+        assert.deepStrictEqual(state.overlays, { heatmap: true, ghosts: true, speed: "1x", playing: false })
         assert.strictEqual(state.code.source, generatorCode("dungeon"))
         assert.isFalse(state.code.edited)
         assert.deepStrictEqual(state.explain, { guide: false, topic: null })
@@ -197,32 +197,50 @@ layer(TestServices, { timeout: "180 seconds", excludeTestServices: true })("Fork
       Effect.gen(function* registersSixTools() {
         const { state } = yield* solvedWorkspace()
         const realm: WebMcpRealm = { document: {} }
-        const handle = registerWebMcpTools(forkgenTools(recording(state).bridge), realm)
-        const inspector = webMcpInspector(realm) ?? assert.fail("no inspector")
-        const tools = inspector.listTools()
 
-        assert.deepStrictEqual(
-          tools.map((tool) => tool.name),
-          [
-            "forkgen_get_state",
-            "forkgen_select_sheet",
-            "forkgen_set_seed",
-            "forkgen_toggle_constraints",
-            "forkgen_edit_generator",
-            "forkgen_toggle_explain",
-          ]
+        const inspector = yield* Effect.scoped(
+          Effect.gen(function* registerTools() {
+            yield* registerWebMcpToolsScoped(forkgenTools(recording(state).bridge), realm)
+            const mounted = webMcpInspector(realm) ?? assert.fail("no inspector")
+            const tools = mounted.listTools()
+
+            assert.deepStrictEqual(
+              tools.map((tool) => tool.name),
+              [
+                "forkgen_get_state",
+                "forkgen_select_sheet",
+                "forkgen_set_seed",
+                "forkgen_toggle_constraints",
+                "forkgen_edit_generator",
+                "forkgen_toggle_explain",
+              ]
+            )
+            assert.deepStrictEqual(
+              tools.filter((tool) => tool.annotations?.readOnlyHint === true).map((tool) => tool.name),
+              ["forkgen_get_state"]
+            )
+
+            const result = yield* Effect.promise(() => mounted.callTool("forkgen_get_state"))
+
+            assert.isUndefined(result.isError)
+            assert.match(textOf(result), /"verdict":"verified"/u)
+            assert.match(textOf(result), /"sheet":"pipes"/u)
+            const seed = tools.find((tool) => tool.name === "forkgen_set_seed")
+            assert.strictEqual(seed?.inputSchema.properties?.seed?.minimum, 1)
+            assert.strictEqual(seed?.inputSchema.properties?.seed?.maximum, 9999)
+            assert.strictEqual(seed?.inputSchema.additionalProperties, false)
+
+            const invalid = yield* Effect.promise(() =>
+              mounted.callTool("forkgen_set_seed", { seed: 10_000, surprise: true })
+            )
+
+            assert.isTrue(invalid.isError)
+            assert.include(textOf(invalid), "WebMcpInputError")
+
+            return mounted
+          })
         )
-        assert.deepStrictEqual(
-          tools.filter((tool) => tool.annotations?.readOnlyHint === true).map((tool) => tool.name),
-          ["forkgen_get_state"]
-        )
 
-        const result = yield* Effect.promise(() => inspector.callTool("forkgen_get_state"))
-
-        assert.isUndefined(result.isError)
-        assert.match(textOf(result), /"verdict":"verified"/u)
-        assert.match(textOf(result), /"sheet":"pipes"/u)
-        handle.dispose()
         assert.lengthOf(inspector.listTools(), 0)
       })
     )
@@ -245,7 +263,7 @@ layer(TestServices, { timeout: "180 seconds", excludeTestServices: true })("Fork
 
         const unknown = yield* call(bridge, "forkgen_select_sheet", { sheet: "circuit" })
 
-        assert.match(textOf(unknown), /^Invalid input/u)
+        assert.match(textOf(unknown), /Invalid input/u)
         yield* call(bridge, "forkgen_set_seed", { step: "next" })
         yield* call(bridge, "forkgen_set_seed", { step: "random" })
         yield* call(bridge, "forkgen_set_seed", { seed: 777 })
@@ -284,7 +302,7 @@ layer(TestServices, { timeout: "180 seconds", excludeTestServices: true })("Fork
 
         assert.isUndefined(impossible.isError)
         yield* call(bridge, "forkgen_toggle_constraints", { constraint: "min path" })
-        yield* call(bridge, "forkgen_toggle_constraints", { heatmap: false, ghosts: true, speed: "2x" })
+        yield* call(bridge, "forkgen_toggle_constraints", { heatmap: false, ghosts: false, speed: "2x" })
         yield* call(bridge, "forkgen_toggle_constraints", { step: "first", play: true })
 
         const atEnd = yield* call(bridge, "forkgen_toggle_constraints", { step: "final" })
@@ -303,7 +321,7 @@ layer(TestServices, { timeout: "180 seconds", excludeTestServices: true })("Fork
           [SheetWorkspaceMessage.ToggledConstraintSwitch({ key: "minPath", checked: false })],
           [
             SheetWorkspaceMessage.ToggledHeatmapSwitch({ checked: false }),
-            SheetWorkspaceMessage.ToggledGhostsSwitch({ checked: true }),
+            SheetWorkspaceMessage.ToggledGhostsSwitch({ checked: false }),
             SheetWorkspaceMessage.ToggledSpeedGroup({ value: ["2x"] }),
           ],
           [SheetWorkspaceMessage.ScrubbedReplay({ index: 0 })],

@@ -1,16 +1,23 @@
 import { Predicate, Schema } from "effect"
 
-import { ExplainTopic } from "#components/Explain"
-import { cardName, cardRules, cardText, RelicCatalog, StatusText } from "#domain/Cards"
-import { PuzzleId, puzzleOf } from "#domain/Puzzles"
-import type { Puzzle } from "#domain/Puzzles"
-import { modeLabels, objectiveLabels } from "#domain/Table"
-import type { TableMode } from "#domain/Table"
-import { activeNode, percent, recommendedSteps } from "#domain/Timeline"
-import { CardId, LogEntry, Objective, SolveMode, TurnResult } from "#domain/Turn"
-import type { HeroState, EnemyState, SolveReport, SolveStep, TurnOutcome, TurnView } from "#domain/Turn"
+import { ExplainTopicSchema } from "#components/explain-content"
+import { cardName, cardRules, cardText, RelicCatalog, StatusText } from "#domain/cards"
+import { PuzzleIdSchema, puzzleOf } from "#domain/puzzles"
+import type { Puzzle } from "#domain/puzzles"
+import { modeLabels, objectiveLabels } from "#domain/table"
+import type { TableMode } from "#domain/table"
+import { activeNode, percent, recommendedSteps } from "#domain/timeline"
+import {
+  CardIdSchema,
+  LogEntrySchema,
+  ObjectiveSchema,
+  OpeningSchema,
+  SolveModeSchema,
+  TurnResultSchema,
+} from "#domain/turn"
+import type { CardId, HeroState, EnemyState, SolveReport, SolveStep, TurnOutcome, TurnView } from "#domain/turn"
 
-import type { AppModel } from "../App.ts"
+import type { AppModel } from "../app-state.ts"
 
 export const WebMcpMode = Schema.Literals(["play", "optimal", "expectimax"])
 
@@ -31,7 +38,7 @@ const StatusSummary = Schema.Struct({ status: Schema.String, stacks: Schema.Int,
 const HandCardSummary = Schema.Struct({
   index: Schema.Int,
   uid: Schema.String,
-  card: CardId,
+  card: CardIdSchema,
   name: Schema.String,
   type: Schema.String,
   cost: Schema.Int,
@@ -48,12 +55,13 @@ const LineSummary = Schema.Struct({
 })
 
 const SolverSummary = Schema.Struct({
-  mode: SolveMode,
-  objective: Objective,
+  mode: SolveModeSchema,
+  objective: ObjectiveSchema,
   verdict: Schema.String,
   selectedLine: Schema.Int,
   nextMove: Schema.NullOr(Schema.String),
   lines: Schema.Array(LineSummary),
+  openings: Schema.Array(OpeningSchema),
   statesExplored: Schema.Int,
   worldsForked: Schema.Int,
   truncated: Schema.Boolean,
@@ -78,7 +86,7 @@ const EnemySummary = Schema.Struct({
 })
 
 const OutcomeSummary = Schema.Struct({
-  result: TurnResult,
+  result: TurnResultSchema,
   enemyHp: Schema.Int,
   heroHp: Schema.Int,
   overkill: Schema.Int,
@@ -90,7 +98,7 @@ export const ForkDeckSnapshot = Schema.Struct({
   page: Schema.Literals(["table", "not-found"]),
   puzzle: Schema.Struct({
     numeral: Schema.String,
-    id: PuzzleId,
+    id: PuzzleIdSchema,
     title: Schema.String,
     boss: Schema.String,
     brief: Schema.String,
@@ -99,7 +107,7 @@ export const ForkDeckSnapshot = Schema.Struct({
   solvedByHand: Schema.Array(Schema.String),
   mode: WebMcpMode,
   modeLabel: Schema.String,
-  objective: Objective,
+  objective: ObjectiveSchema,
   objectiveLabel: Schema.String,
   ready: Schema.Boolean,
   busy: Schema.Boolean,
@@ -127,10 +135,10 @@ export const ForkDeckSnapshot = Schema.Struct({
     discard: Schema.Array(Schema.String),
     exhaust: Schema.Array(Schema.String),
   }),
-  log: Schema.Array(LogEntry),
+  log: Schema.Array(LogEntrySchema),
   outcome: Schema.NullOr(OutcomeSummary),
   solver: Schema.NullOr(SolverSummary),
-  explain: Schema.Struct({ guide: Schema.Boolean, topic: Schema.NullOr(ExplainTopic) }),
+  explain: Schema.Struct({ guide: Schema.Boolean, topic: Schema.NullOr(ExplainTopicSchema) }),
   notice: Schema.NullOr(Schema.String),
 })
 
@@ -185,7 +193,7 @@ const solverLines = (report: SolveReport): (typeof LineSummary.Type)[] =>
         moves: playedMoves(entry.steps),
         result: lineResult(entry.outcome),
       }))
-    : report.openings.slice(0, 5).map((opening, rank) => ({
+    : report.openings.map((opening, rank) => ({
         rank,
         moves: [opening.card === null ? "End turn" : cardName(opening.card)],
         result: `${percent(opening.lethal)} lethal, ${percent(opening.alive)} survive`,
@@ -203,6 +211,7 @@ const solverOf = (
   selectedLine: line,
   nextMove: nextMoveOf(report, line, view),
   lines: solverLines(report),
+  openings: report.openings,
   statesExplored: report.stats.statesExplored,
   worldsForked: report.stats.worldsForked,
   truncated: report.stats.truncated,

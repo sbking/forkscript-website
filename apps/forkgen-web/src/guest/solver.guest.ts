@@ -218,6 +218,7 @@ function solve(request: SolveRequestBinding, generate: Generate): GuestSolveResu
     state().heat[key] = (state().heat[key] ?? 0) + 1
     record({
       k: "fail",
+      proof: op.proof,
       r: op.reason,
       c: op.cell,
       d: state().depth,

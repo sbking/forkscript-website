@@ -1,20 +1,23 @@
 import { UiSchema } from "@effect/ui"
 import { Schema } from "effect"
 
-import { CodeFailure } from "#components/CodeEditor"
-import { SheetId } from "#domain/Sheet"
-import { SolveReport } from "#domain/Solve"
+import { CodeFailureSchema } from "#components/code-drawer"
+import { SheetIdSchema } from "#domain/sheet"
+import { SolveReportSchema } from "#domain/solve"
 
 export const PlaybackSpeed = Schema.Literals(["1x", "2x"])
 
 export const WorkspaceExplainTopic = Schema.Literals(["overview", "seed", "plate", "replay", "constraints", "summary"])
 
-export const ReplayKey = Schema.Literals(["ArrowLeft", "ArrowRight", " ", "Escape"])
+export const ReplayKey = Schema.Literals(["ArrowLeft", "ArrowRight", " ", "Escape", "?"])
 
 export const SheetWorkspaceMessage = UiSchema.TaggedEnum({
   SelectedSheetTabs: { value: Schema.String },
   SelectedInspectorTabs: { value: Schema.String },
   ClickedHome: {},
+  ToggledSound: {},
+  ToggledWall: { cell: Schema.Int },
+  ClearedWalls: {},
   ClickedDemosLink: {},
   ClickedPreviousSeed: {},
   ClickedNextSeed: {},
@@ -38,11 +41,11 @@ export const SheetWorkspaceMessage = UiSchema.TaggedEnum({
   EditedCodeEditor: { source: Schema.String },
   RequestedRunCodeEditor: {},
   RequestedResetCodeEditor: {},
-  SucceededRunSolve: { request: Schema.Int, report: SolveReport },
-  FailedRunSolve: { request: Schema.Int, failure: CodeFailure },
+  SucceededRunSolve: { request: Schema.Int, report: SolveReportSchema },
+  FailedRunSolve: { request: Schema.Int, failure: CodeFailureSchema },
   ToggledExplainOverlay: {},
   ClosedExplainOverlay: {},
   OpenedExplainTopic: { topic: WorkspaceExplainTopic },
   ClosedExplainTopic: { topic: WorkspaceExplainTopic },
-  RequestedSheetWebMcp: { sheet: SheetId, seed: Schema.Int },
+  RequestedSheetWebMcp: { sheet: SheetIdSchema, seed: Schema.Int },
 })

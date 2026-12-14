@@ -35,6 +35,13 @@ function generate(gen: Gen, config: GenConfig) {
   gen.track(cells, [route])
   const [entry, exit] = survey()
 
+  for (const cell of config.pinnedWalls ?? []) {
+    const inside = row(cell) > 0 && row(cell) < GRID_HEIGHT - 1 && col(cell) > 0 && col(cell) < GRID_WIDTH - 1
+    if (Number.isInteger(cell) && inside && cell !== entry && cell !== exit && col(cell) !== GATE_COLUMN) {
+      cells[cell] = CELL_BEDROCK
+    }
+  }
+
   // 1. LOCKED GATE: any inner wall row.
   const gates = gen.shuffle(doorways())
   const gate = gen.choose("gate", gates, GATE_COLUMN)

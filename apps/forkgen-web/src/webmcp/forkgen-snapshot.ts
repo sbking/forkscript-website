@@ -1,9 +1,9 @@
 import { Schema } from "effect"
 
-import { CodeFailure } from "#components/CodeEditor"
-import { InspectorTab } from "#domain/Sheet"
-import type { SheetId } from "#domain/Sheet"
-import { SolveStatus, Verification } from "#domain/Solve"
+import { CodeFailureSchema } from "#components/code-drawer"
+import { InspectorTabSchema } from "#domain/sheet"
+import type { SheetId } from "#domain/sheet"
+import { SolveStatusSchema, VerificationSchema } from "#domain/solve"
 
 import { PlaybackSpeed, WorkspaceExplainTopic } from "../sheet-workspace-message.ts"
 
@@ -59,7 +59,7 @@ export const verdictOf = {
 } as const satisfies Record<typeof WorkspaceStatus.Type, typeof WebMcpVerdict.Type>
 
 const SearchSummary = Schema.Struct({
-  status: SolveStatus,
+  status: SolveStatusSchema,
   custom: Schema.Boolean,
   proof: Schema.Literals(["exhausted", "contradiction", "none"]),
   complete: Schema.Boolean,
@@ -72,7 +72,7 @@ const SearchSummary = Schema.Struct({
   undoneWrites: Schema.Int,
   recordedSteps: Schema.Int,
   elapsedMs: Schema.Finite,
-  verification: Verification,
+  verification: VerificationSchema,
 })
 
 const ConflictReason = Schema.Struct({ label: Schema.String, count: Schema.Int, firstStep: Schema.Int })
@@ -100,7 +100,8 @@ export const ForkgenSnapshot = Schema.Struct({
   title: Schema.String,
   seed: Schema.Int,
   pendingSeed: Schema.NullOr(Schema.Int),
-  tab: InspectorTab,
+  pinnedWalls: Schema.Array(Schema.Int),
+  tab: InspectorTabSchema,
   verdict: WebMcpVerdict,
   badge: Schema.String,
   busy: Schema.Boolean,
@@ -116,7 +117,7 @@ export const ForkgenSnapshot = Schema.Struct({
     playing: Schema.Boolean,
   }),
   replay: Schema.NullOr(ReplayState),
-  failure: Schema.NullOr(CodeFailure),
+  failure: Schema.NullOr(CodeFailureSchema),
   code: Schema.Struct({
     source: Schema.String,
     edited: Schema.Boolean,

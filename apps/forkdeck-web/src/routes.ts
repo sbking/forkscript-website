@@ -1,28 +1,29 @@
 import { Route } from "@effect/ui"
-import { Effect, Schema } from "effect"
+import { Effect, Predicate, Schema } from "effect"
 
-import { PuzzleId } from "#domain/Puzzles"
-import { TableMode } from "#domain/Table"
-import { Objective } from "#domain/Turn"
+import { PuzzleIdSchema } from "#domain/puzzles"
+import type { PuzzleId } from "#domain/puzzles"
+import { TableModeSchema } from "#domain/table"
+import type { TableMode } from "#domain/table"
+import { ObjectiveSchema } from "#domain/turn"
+import type { Objective } from "#domain/turn"
 
-/**
- * ForkDeck's one table. Its search holds what a link should reproduce: the puzzle, the mode and the objective. Each
- * has a default, so `/` is Puzzle I's optimal line for exact lethal, and `print` leaves defaults out of the URL.
- */
-export const AppRoute = Route.union({
+export const AppRoutes = Route.union({
   Table: Route.make("/", {
     search: {
-      puzzle: PuzzleId.pipe(Schema.withDecodingDefaultKey(Effect.succeed("brass-warden" as const))),
-      mode: TableMode.pipe(Schema.withDecodingDefaultKey(Effect.succeed("optimal" as const))),
-      objective: Objective.pipe(Schema.withDecodingDefaultKey(Effect.succeed("exact-lethal" as const))),
+      puzzle: PuzzleIdSchema.pipe(Schema.withDecodingDefaultKey(Effect.succeed("brass-warden" as const))),
+      mode: TableModeSchema.pipe(Schema.withDecodingDefaultKey(Effect.succeed("expectimax" as const))),
+      objective: ObjectiveSchema.pipe(Schema.withDecodingDefaultKey(Effect.succeed("exact-lethal" as const))),
     },
   }),
   NotFound: Route.make("/*"),
 })
-export type AppRoute = typeof AppRoute.Type
 
-export const TableRoute = AppRoute.subset(["Table"])
-export type TableRoute = typeof TableRoute.Type
+export type AppRoute = typeof AppRoutes.Type
+
+export const TableRoutes = AppRoutes.subset(["Table"])
+
+export type TableRoute = typeof TableRoutes.Type
 
 export interface TableSearch {
   readonly puzzle: PuzzleId
@@ -30,7 +31,7 @@ export interface TableSearch {
   readonly objective: Objective
 }
 
-export const DefaultSearch: TableSearch = { puzzle: "brass-warden", mode: "optimal", objective: "exact-lethal" }
+export const DefaultSearch: TableSearch = { puzzle: "brass-warden", mode: "expectimax", objective: "exact-lethal" }
 
-/** What a route puts on the table; the 404 keeps the default puzzle under its message. */
-export const searchOfRoute = (route: AppRoute): TableSearch => (route._tag === "Table" ? route.search : DefaultSearch)
+export const searchOfRoute = (route: AppRoute): TableSearch =>
+  Predicate.isTagged(route, "Table") ? route.search : DefaultSearch

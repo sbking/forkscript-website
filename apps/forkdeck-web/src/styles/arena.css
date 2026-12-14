@@ -1,0 +1,459 @@
+.arena {
+  --hand-h: clamp(244px, calc(var(--board-h) * 0.367), 358px);
+  --bust-size: clamp(195px, calc(var(--board-h) * 0.315), 326px);
+  --space: clamp(12px, 1.1vw, 22px);
+  display: grid;
+  grid-template-rows: minmax(0, 1fr) clamp(76px, 9.8vh, 105px) var(--hand-h) clamp(48px, 6.5vh, 66px) clamp(
+      53px,
+      7.4vh,
+      76px
+    );
+  min-height: 0;
+  min-width: 0;
+  padding-inline: var(--space);
+}
+.boss,
+.hero-row,
+.hero-vitals,
+.vitality,
+.block,
+.bound-relics,
+.relic,
+.energy,
+.threat,
+.intent,
+.statuses,
+.pill,
+.boss-health {
+  display: flex;
+  align-items: center;
+}
+.boss {
+  position: relative;
+  justify-content: center;
+  gap: clamp(20px, 2.5vw, 50px);
+  min-width: 0;
+  text-shadow: 0 2px 4px #00150da8;
+}
+.boss-portrait {
+  position: relative;
+  width: var(--bust-size);
+  height: var(--bust-size);
+  flex: none;
+  isolation: isolate;
+  background: radial-gradient(ellipse at 50% 57%, #f9c85e4d, transparent 67%);
+}
+.astrolabe,
+.bust {
+  position: absolute;
+  width: 100%;
+  height: 100%;
+  inset: 0;
+}
+.astrolabe {
+  width: 109%;
+  height: 109%;
+  inset: -4.5%;
+  color: #ecc467a6;
+  filter: drop-shadow(0 1px #241f123b);
+  z-index: -1;
+}
+.bust {
+  background: url("../artwork/wardens.webp") no-repeat 0 0/200% 200%;
+  filter: drop-shadow(3px 7px 6px #0008);
+  transform-origin: 50% 72%;
+}
+.bust[data-boss="gilded-sentinel"] {
+  background-position: 100% 0;
+}
+.bust[data-boss="clockwork-sovereign"] {
+  background-position: 0 100%;
+}
+.bust[data-boss="thorned-automaton"] {
+  background-position: 100% 100%;
+}
+.bust[data-boss="mirror-oracle"],
+.hero-portrait {
+  background: url("../artwork/oracle-and-hero.webp") no-repeat 0 0/200% 100%;
+}
+.bust.vanquished {
+  opacity: 0.63;
+  filter: sepia(0.3) saturate(0.4) drop-shadow(3px 7px 6px #0008);
+}
+.boss-info {
+  width: min(56%, 560px);
+  position: relative;
+}
+.puzzle-caption,
+.eyebrow,
+.section-caption {
+  color: var(--glint);
+  font: bold clamp(11px, 0.86vw, 13px)/1.4 var(--sans);
+  letter-spacing: 0.175em;
+  text-transform: uppercase;
+}
+.boss-name {
+  color: #fff1d3;
+  font: normal clamp(32px, 3.14vw, 55px)/1.12 var(--serif);
+  letter-spacing: -0.033em;
+  margin: 4px 0 10px;
+  text-wrap: balance;
+}
+.boss-health {
+  gap: 14px;
+  font-size: 15px;
+  color: #fff0d5;
+}
+.hp-track {
+  position: relative;
+  flex: auto;
+  height: 16px;
+  border-radius: 10px;
+  background: linear-gradient(#240f0a, #301913);
+  border: 1px solid #f0c675b8;
+  overflow: hidden;
+  box-shadow:
+    0 2px 3px #001e19a3,
+    inset 0 2px 4px #130b0a;
+}
+.hp-fill,
+.hp-hatch {
+  position: absolute;
+  inset-block: 1px;
+  border-radius: 6px;
+}
+.hp-fill {
+  background: linear-gradient(#fa7b5f, #bd3d30 55%, #90251e);
+  left: 0;
+  transition: width 0.2s var(--ease);
+}
+.hp-hatch {
+  background: repeating-linear-gradient(-54deg, #ffbe9d78 0 2px, transparent 2px 6px);
+  box-shadow: inset 1px 0 #fee6a2;
+  transition:
+    width 0.12s,
+    left 0.12s;
+}
+.threat {
+  gap: 14px;
+  margin: 6px 0;
+  min-height: 29px;
+}
+.intent,
+.pill {
+  font-size: 13px;
+  font-weight: 550;
+  gap: 5px;
+  line-height: 1.35;
+}
+.intent {
+  color: var(--coral);
+}
+.intent strong {
+  font-size: 16px;
+}
+.status-glyph {
+  width: 18px;
+  height: 18px;
+}
+.statuses {
+  gap: 7px;
+}
+.statuses:empty {
+  display: none;
+}
+.pill {
+  color: #efcf88;
+}
+.pill-poison,
+.pill-strength {
+  color: #b6f2a6;
+}
+.pill-vulnerable,
+.pill-weak,
+.pill-frail,
+.pill-thorns {
+  color: #ffc1ad;
+}
+.brief {
+  max-width: 58ch;
+  color: #e1e9d9;
+  font-size: clamp(13px, 1.08vw, 17px);
+  line-height: 1.43;
+  text-wrap: pretty;
+}
+.hero-row {
+  justify-content: space-between;
+  gap: var(--space);
+  position: relative;
+  padding-inline: clamp(11px, 1.65vw, 30px);
+  margin: 7px 0;
+  background: linear-gradient(90deg, transparent, #051e1973 12% 88%, transparent);
+}
+.hero-row::before,
+.hero-row::after {
+  content: "";
+  position: absolute;
+  inset-inline: 0;
+  height: 1px;
+  background: linear-gradient(90deg, transparent, #d7b2688c 11%, #d7b2685e 90%, transparent);
+}
+.hero-row::before {
+  top: 0;
+}
+.hero-row::after {
+  bottom: 0;
+}
+.hero-vitals {
+  gap: 12px;
+  position: relative;
+}
+.avatar,
+.socket,
+.orb {
+  flex: none;
+  display: grid;
+  place-items: center;
+  border-radius: 50%;
+  background: var(--brass);
+  box-shadow:
+    0 0 0 1px #140e07,
+    0 2px 4px #02130c8c,
+    inset 0 1px #fff3cfa1;
+}
+.avatar {
+  width: clamp(49px, 6.7vh, 68px);
+  aspect-ratio: 1;
+  padding: 2px;
+}
+.hero-portrait {
+  width: 100%;
+  height: 100%;
+  border-radius: 50%;
+  overflow: hidden;
+  background-position: 100% 0;
+  background-color: #162820;
+  box-shadow: inset 0 0 5px 2px #0e0b0791;
+}
+.vitals {
+  display: grid;
+  gap: 2px;
+}
+.vitality,
+.block {
+  white-space: nowrap;
+  gap: 6px;
+}
+.vitality {
+  font-size: 14px;
+  color: #fdebd4;
+}
+.vitality strong {
+  font-size: 17px;
+}
+.vitality svg {
+  width: 17px;
+  height: 17px;
+  color: #ed8369;
+}
+.block {
+  font-size: 14px;
+  color: #cee9ef;
+}
+.statuses-hero {
+  flex-direction: column;
+  gap: 1px;
+}
+.energy {
+  --orb: clamp(54px, 7.35vh, 78px);
+  gap: 10px;
+  color: var(--glint);
+  font: bold 16px var(--serif);
+}
+.orb {
+  width: var(--orb);
+  height: var(--orb);
+  padding: 4px;
+  box-shadow:
+    0 0 0 1px #1f170e,
+    0 0 0 2px #ad863f,
+    0 4px 8px #061b13,
+    0 0 21px #f5be4924;
+}
+.orb-inner {
+  width: 100%;
+  height: 100%;
+  border-radius: 50%;
+  background: radial-gradient(ellipse at 39% 23%, #fff2b2 1%, #e7b85b 28%, #b77d2c 76%, #f4d18a);
+  box-shadow:
+    inset 0 0 0 1px #33200a,
+    inset 0 0 0 2px #f8df96,
+    inset 0 -3px 7px #74410c;
+  text-align: center;
+  align-content: center;
+  color: #43240c;
+  text-shadow: 0 1px #f7d98d;
+  font-size: 15px;
+}
+.orb-inner strong {
+  font-size: calc(var(--orb) * 0.47);
+  font-weight: 600;
+  letter-spacing: -0.04em;
+}
+.bound-relics {
+  gap: clamp(12px, 1.6vw, 28px);
+}
+.relic {
+  gap: 9px;
+  text-align: left;
+  min-height: 44px;
+}
+.socket {
+  width: 41px;
+  height: 41px;
+  padding: 2px;
+}
+.relic-glyph {
+  width: 100%;
+  height: 100%;
+  border-radius: 50%;
+  padding: 3px;
+  color: var(--glint);
+  background: radial-gradient(ellipse at 38% 26%, #554226, #21180f);
+  box-shadow: inset 0 0 4px #0c0a06;
+}
+.relic:hover .socket,
+.relic.fired .socket {
+  box-shadow: 0 0 14px #f2ba4885;
+}
+.relic.fired .relic-glyph {
+  background: #2a503a;
+}
+.relic-details {
+  display: grid;
+  gap: 2px;
+}
+.relic-name {
+  color: var(--glint);
+  font: 600 clamp(13px, 1.05vw, 17px) var(--serif);
+}
+.relic-short,
+.no-relics {
+  font-size: clamp(11px, 0.86vw, 14px);
+  color: var(--felt-secondary);
+}
+.bound-relics[data-count="3"] {
+  gap: 10px;
+}
+.bound-relics[data-count="3"] .relic-name {
+  max-width: 15ch;
+}
+.bound-relics[data-count="3"] .relic-short {
+  display: none;
+}
+.tip-anchor {
+  display: inline-flex;
+}
+.tip-positioner {
+  margin: 0;
+  padding: 0;
+  border: 0;
+  background: transparent;
+  overflow: visible;
+  z-index: 60;
+}
+.tip {
+  max-width: min(270px, 86vw);
+  padding: 9px 12px;
+  font-size: 14px;
+  line-height: 1.45;
+  text-align: left;
+  border-radius: 7px;
+  border: 1px solid #b98c43;
+  background: #1b1812;
+  color: #f8eccc;
+  box-shadow: 0 5px 18px #0006;
+}
+.popups {
+  position: absolute;
+  inset: 23% 0 0 0;
+  pointer-events: none;
+  text-align: center;
+  z-index: 7;
+}
+.popup {
+  display: table;
+  margin: 0 auto;
+  opacity: 0;
+  font: bold 23px var(--serif);
+  text-shadow:
+    -1px 0 1px #0d0a07,
+    1px 0 1px #0d0a07,
+    0 2px 4px #000;
+  animation: combat-rise 0.88s var(--ease) var(--lag) both;
+  color: #ffdb97;
+}
+.popup-damage {
+  color: #ff8969;
+  font-size: 31px;
+}
+.popup-block {
+  color: #b2e9f2;
+}
+.popup-poison,
+.popup-buff {
+  color: #b8fd93;
+}
+.bust.recoil {
+  animation:
+    recoil 0.35s ease-out var(--impact),
+    contact 33ms steps(1, end) var(--impact);
+}
+.orb.pulse {
+  animation: spend 0.3s ease-in-out;
+}
+@keyframes recoil {
+  0% {
+    transform: none;
+  }
+  20% {
+    transform: translate(-7px, -3px) rotate(-3deg);
+  }
+  62% {
+    transform: translate(2px, 1px) rotate(1deg);
+  }
+  100% {
+    transform: none;
+  }
+}
+@keyframes contact {
+  0% {
+    filter: brightness(1.96) sepia(0.42) drop-shadow(0 0 10px #ffd283);
+  }
+  100% {
+    filter: none;
+  }
+}
+@keyframes combat-rise {
+  0% {
+    opacity: 0;
+    transform: translateY(7px) scale(0.84);
+  }
+  13%,
+  62% {
+    opacity: 1;
+  }
+  20% {
+    transform: translateY(-11px) scale(1.05);
+  }
+  100% {
+    opacity: 0;
+    transform: translateY(-53px);
+  }
+}
+@keyframes spend {
+  32% {
+    transform: scale(0.91);
+    filter: brightness(1.24);
+  }
+}
