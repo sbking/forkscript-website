@@ -3,10 +3,12 @@ import { Dialog, Tabs, ToggleGroup, Tooltip, TooltipProvider } from "@effect/ui-
 import { HtmlLocator, HtmlPlay } from "@effect/ui/html/testing"
 import { Locator, Story, TestHost } from "@effect/ui/testing"
 import { assert, it as suite } from "@effect/vitest"
-import { Effect, Predicate } from "effect"
+import { Effect, Layer, Predicate } from "effect"
 
 import { CodeDrawer } from "#components/code-drawer"
 import { CombatLog } from "#components/combat-log"
+import { DeckVm } from "#services/deck-vm"
+import { SoundEngine } from "#services/sound-engine"
 
 import { App } from "../src/app.ts"
 import { AppRoutes } from "../src/routes.ts"
@@ -110,6 +112,26 @@ suite.layer(appAt("/"), { buildPerTest: true, excludeTestServices: true })("App,
   )
 })
 
+const deterministicDeckVm = Layer.effect(
+  DeckVm,
+  Effect.gen(function* makeDeterministicDeckVm() {
+    const vm = yield* DeckVm
+
+    return DeckVm.of({
+      ...vm,
+      solve: (sessionId, nodeId, mode, objective) =>
+        vm
+          .solve(sessionId, nodeId, mode, objective)
+          .pipe(Effect.map((report) => ({ ...report, stats: { ...report.stats, durationMs: 0 } }))),
+    })
+  })
+).pipe(Layer.provide(DeckVm.layerInline))
+
+const deterministicAppAt = (url: string, flush: TestHost.Flush) =>
+  Layer.mergeAll(Router.memory({ routes: AppRoutes, url }), SoundEngine.layerNoop, deterministicDeckVm).pipe(
+    Layer.provideMerge(TestHost.layer({ flush }))
+  )
+
 const session = (flush: TestHost.Flush) =>
   Effect.gen(function* runSession() {
     const p = yield* play
@@ -145,7 +167,7 @@ const session = (flush: TestHost.Flush) =>
       model: current === undefined ? undefined : { ...current, solves: Object.keys(current.solves) },
       text: p.root.text(),
     }
-  }).pipe(Effect.scoped, Effect.provide(appAt("/", flush)))
+  }).pipe(Effect.scoped, Effect.provide(deterministicAppAt("/", flush)))
 
 suite.live("plays the same steps to the same table wherever the render runs", () =>
   Effect.gen(function* replayAcrossSchedulers() {

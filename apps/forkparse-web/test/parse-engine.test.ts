@@ -488,16 +488,20 @@ layer(ParseEngine.layerInline)("the parse engine", (it) => {
   })
 
   describe("04 ReDoS: the backtracking matcher", () => {
-    it.effect("explores 2^(n+1) − 1 paths for (a+)+$ on aⁿ!, and stops cleanly at the cap from n = 11", () =>
-      Effect.gen(function* exploresNPathsStopsCleanlyAt() {
-        for (const n of [4, 6, 8, 10]) {
+    for (const n of [4, 6, 8, 10] as const) {
+      it.effect(`explores 2^(${n} + 1) − 1 paths for (a+)+$ on a^${n}!`, () =>
+        Effect.gen(function* exploresNPaths() {
           const { report } = yield* parse(redosWith("(a+)+$", `${"a".repeat(n)}!`))
           assert.strictEqual(report.telemetry.branches, 2 ** (n + 1) - 1, `n = ${n}`)
           assert.isFalse(report.telemetry.capped)
           assert.isFalse(report.regex?.matched)
           assertBookkeeping(report)
-        }
+        })
+      )
+    }
 
+    it.effect("stops cleanly at the cap from n = 11 and plots the exponential vs linear curves", () =>
+      Effect.gen(function* stopsCleanlyAtCap() {
         const { report } = yield* parse(redosWith("(a+)+$", `${"a".repeat(12)}!`))
         assert.isTrue(report.telemetry.capped)
         assert.strictEqual(report.telemetry.branches, DefaultMaxBranches)

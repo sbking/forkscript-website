@@ -1,19 +1,45 @@
 import { defineConfig } from "vitest/config"
 
-const appsWithTheirOwnVitestConfig = [
-  "forkcheck-web",
-  "forkgame-web",
-  "forkprob-web",
-  "forkdeck-web",
-  "forkgen-web",
-  "forkstory-web",
-  "forkflow-web",
-  "forkparse-web",
-  "forkrace-web",
-  "forksim-web",
-] as const
+const domOnlyApps = ["forkcheck-web", "forkgen-web"] as const
 
-const galleryServerRenderTests = "test/app-ssr.test.ts"
+const splitApps = [
+  {
+    name: "forkdeck-web",
+    dom: ["test/app.ssr.test.ts", "test/app.play.test.ts", "test/forkdeck-webmcp.test.ts"],
+  },
+  {
+    name: "forkflow-web",
+    dom: ["test/app-*.test.ts"],
+  },
+  {
+    name: "forkgame-web",
+    dom: ["test/app-play.test.ts", "test/app-scene.test.ts", "test/app-ssr.test.ts", "test/preferences.test.ts"],
+  },
+  {
+    name: "forkparse-web",
+    dom: ["test/app-*.test.ts"],
+  },
+  {
+    name: "forkprob-web",
+    dom: ["test/app.*.test.ts"],
+  },
+  {
+    name: "forkrace-web",
+    dom: ["test/app-*.test.ts"],
+  },
+  {
+    name: "forksim-web",
+    dom: ["test/app-*.test.ts"],
+  },
+  {
+    name: "forkstory-web",
+    dom: ["test/app-ssr.test.ts", "test/app-play.test.ts", "test/forkstory-webmcp-play.test.ts"],
+  },
+  {
+    name: "gallery-web",
+    dom: ["test/app-ssr.test.ts"],
+  },
+] as const
 
 export default defineConfig({
   test: {
@@ -45,30 +71,33 @@ export default defineConfig({
           include: ["test/**/*.test.ts"],
         },
       },
-      ...appsWithTheirOwnVitestConfig.map((name) => ({
-        extends: `./apps/${name}/vitest.config.ts`,
+      ...domOnlyApps.map((name) => ({
         test: {
           name,
           root: `./apps/${name}`,
+          environment: "happy-dom" as const,
+          include: ["test/**/*.test.ts"],
         },
       })),
-      {
-        test: {
-          name: "gallery-web",
-          root: "./apps/gallery-web",
-          environment: "node",
-          include: ["test/**/*.test.ts"],
-          exclude: [galleryServerRenderTests],
+      ...splitApps.flatMap(({ name, dom }) => [
+        {
+          test: {
+            name,
+            root: `./apps/${name}`,
+            environment: "node" as const,
+            include: ["test/**/*.test.ts"],
+            exclude: [...dom],
+          },
         },
-      },
-      {
-        test: {
-          name: "gallery-web-dom",
-          root: "./apps/gallery-web",
-          environment: "happy-dom",
-          include: [galleryServerRenderTests],
+        {
+          test: {
+            name: `${name}-dom`,
+            root: `./apps/${name}`,
+            environment: "happy-dom" as const,
+            include: [...dom],
+          },
         },
-      },
+      ]),
     ],
   },
 })

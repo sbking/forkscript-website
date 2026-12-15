@@ -259,7 +259,7 @@ export const ForkCheckWebMcp = Mount.makeStream(
           Effect.andThen(
             Queue.offer(messages, message),
             SubscriptionRef.changes(latest).pipe(
-              Stream.filter((next) => !next.check.running && reached(next)),
+              Stream.filter((next) => !next.check.running && !next.check.stale && reached(next)),
               Stream.runHead,
               Effect.timeoutOption("20 seconds"),
               Effect.flatMap((result) =>

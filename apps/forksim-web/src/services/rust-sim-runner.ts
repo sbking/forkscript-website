@@ -58,7 +58,9 @@ const resolveBinary = Effect.gen(function* resolveBinary() {
   const explicit = yield* Config.option(Config.String("FORKSIM_RUST_RUNNER"))
 
   if (Option.isSome(explicit) && explicit.value.trim() !== "") {
-    return path.resolve(explicit.value)
+    const value = explicit.value.trim()
+
+    return value === "off" || value === "none" || value === "disabled" ? "" : path.resolve(value)
   }
 
   const targetDir = yield* Config.option(Config.String("CARGO_TARGET_DIR"))
@@ -111,7 +113,7 @@ export class RustSimRunner extends Context.Service<
       const fs = yield* FileSystem.FileSystem
       const spawner = yield* ChildProcessSpawner.ChildProcessSpawner
       const binary = yield* resolveBinary.pipe(Effect.orElseSucceed(() => binaryName))
-      const available = yield* fs.exists(binary).pipe(Effect.orElseSucceed(() => false))
+      const available = binary !== "" && (yield* fs.exists(binary).pipe(Effect.orElseSucceed(() => false)))
 
       const spawn = Effect.fnUntraced(function* spawn(payload: string) {
         const handle = yield* spawner

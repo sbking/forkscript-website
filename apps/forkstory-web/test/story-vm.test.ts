@@ -97,32 +97,35 @@ const auditItems = (source: string, listName: string) => {
 }
 
 layer(StoryVmInline, { timeout: "120 seconds" })("StoryVm inline", (it) => {
-  it.effect(
-    "proves all 7 endings of The Glass Ledger reachable with 0 dead ends, and Broken Draft catches The Ghost Ledger unreachable",
-    () =>
-      Effect.gen(function* storyVmStep2() {
-        const vm = yield* StoryVm
-        const proof = yield* vm.proveStory("glass-ledger", null)
-        assert.isTrue(isConclusive(proof))
-        assert.strictEqual(proof.deadEnds, 0)
-        assert.isAbove(proof.explored, 100)
-        assert.sameMembers(
-          Object.keys(proof.endings),
-          endingsOf("glass-ledger").map((e) => e.name)
-        )
-        assert.sameMembers([...proof.passages], ["clearinghouse", "counting", "vault-latch", "study", "belfry", "gate"])
-        assert.strictEqual(present(proof.endings["The Shattered Vault"]).steps, 2)
-        assert.strictEqual(present(proof.endings["The Ghost Ledger"]).steps, 7)
-        assert.strictEqual(present(proof.endings["The Bearer's Ransom"]).steps, 7)
-        yield* replayWitnesses("glass-ledger", null, proof)
+  it.effect("proves all 7 endings of The Glass Ledger reachable with 0 dead ends", () =>
+    Effect.gen(function* storyVmStep2() {
+      const vm = yield* StoryVm
+      const proof = yield* vm.proveStory("glass-ledger", null)
+      assert.isTrue(isConclusive(proof))
+      assert.strictEqual(proof.deadEnds, 0)
+      assert.isAbove(proof.explored, 100)
+      assert.sameMembers(
+        Object.keys(proof.endings),
+        endingsOf("glass-ledger").map((e) => e.name)
+      )
+      assert.sameMembers([...proof.passages], ["clearinghouse", "counting", "vault-latch", "study", "belfry", "gate"])
+      assert.strictEqual(present(proof.endings["The Shattered Vault"]).steps, 2)
+      assert.strictEqual(present(proof.endings["The Ghost Ledger"]).steps, 7)
+      assert.strictEqual(present(proof.endings["The Bearer's Ransom"]).steps, 7)
+      yield* replayWitnesses("glass-ledger", null, proof)
+    })
+  )
 
-        const broken = Option.getOrThrow(injectStoryBug("glass-ledger", canonicalStoryTypeScript("glass-ledger")))
-        const brokenProof = yield* vm.proveStory("glass-ledger", broken)
-        assert.isTrue(isConclusive(brokenProof))
-        assert.strictEqual(brokenProof.deadEnds, 0)
-        assert.strictEqual(Object.keys(brokenProof.endings).length, 6)
-        assert.strictEqual(verdictOf(brokenProof, secretEndingOf("glass-ledger")).kind, "unreachable")
-      })
+  it.effect("catches The Ghost Ledger unreachable in Broken Draft of The Glass Ledger", () =>
+    Effect.gen(function* storyVmStep2Broken() {
+      const vm = yield* StoryVm
+      const broken = Option.getOrThrow(injectStoryBug("glass-ledger", canonicalStoryTypeScript("glass-ledger")))
+      const brokenProof = yield* vm.proveStory("glass-ledger", broken)
+      assert.isTrue(isConclusive(brokenProof))
+      assert.strictEqual(brokenProof.deadEnds, 0)
+      assert.strictEqual(Object.keys(brokenProof.endings).length, 6)
+      assert.strictEqual(verdictOf(brokenProof, secretEndingOf("glass-ledger")).kind, "unreachable")
+    })
   )
 
   it.effect(

@@ -3,7 +3,7 @@ import { Dialog, Tabs, ToggleGroup, ToggleGroupEvents } from "@effect/ui-kit"
 import { HtmlPlay, HtmlScene } from "@effect/ui/html/testing"
 import { Locator, Story, TestHost } from "@effect/ui/testing"
 import { assert, describe, it as test } from "@effect/vitest"
-import { Effect, Predicate, Schema } from "effect"
+import { Effect, Layer, Predicate, Schema } from "effect"
 
 import {
   browserSandboxConfirmed,
@@ -75,7 +75,15 @@ import {
 } from "../src/domain/sim.ts"
 import type { Check, SimRun, StressReport } from "../src/domain/sim.ts"
 import { AppRoute } from "../src/routes.ts"
-import { appAt, BundledRuns, consoleAt, FinishedTransition, LeavePanel, requestFor, restoredModel } from "./fixtures.ts"
+import {
+  BundledRuns,
+  consoleAt,
+  FinishedTransition,
+  LeavePanel,
+  PrecomputedEngine,
+  requestFor,
+  restoredModel,
+} from "./fixtures.ts"
 
 type ConsoleRoute = ReturnType<typeof consoleRoute>
 
@@ -1965,6 +1973,12 @@ const byId = (id: string) => Locator.attr("id", id)
 const domainTab = (domain: string) =>
   Locator.inside(Locator.className("domain-tabs"), Locator.attr("data-domain", domain))
 
+const playHostAt = (url: string, options?: { readonly flush?: TestHost.Flush }) =>
+  Layer.mergeAll(
+    Router.memory({ routes: AppRoute, url }),
+    TestHost.layer(options?.flush === undefined ? undefined : { flush: options.flush })
+  )
+
 const session = (flush: TestHost.Flush) =>
   Effect.gen(function* exerciseConsole() {
     const p = yield* HtmlPlay.make(App, Router.props(AppRoute))
@@ -1984,70 +1998,72 @@ const session = (flush: TestHost.Flush) =>
     const log = p.root.log()
 
     return { log, timeline: TestHost.formatTimeline(log).replaceAll(/#\d+/gu, "#") }
-  }).pipe(Effect.scoped, Effect.provide(appAt("/", { flush })))
+  }).pipe(Effect.scoped, Effect.provide(playHostAt("/", { flush })))
 
-test.effect("logs the same timeline wherever the render runs", () =>
-  Effect.gen(function* verify() {
-    const { timeline } = yield* session("queued")
-    assert.match(timeline, /\(dom click\)/u)
+test.layer(PrecomputedEngine)("App as a Play", (it) => {
+  it.effect("logs the same timeline wherever the render runs", () =>
+    Effect.gen(function* verify() {
+      const { timeline } = yield* session("queued")
+      assert.match(timeline, /\(dom click\)/u)
 
-    for (const flush of ["first", "last", { seed: 1 }, { seed: 2 }] as const) {
-      assert.strictEqual((yield* session(flush)).timeline, timeline, JSON.stringify(flush))
-    }
-  })
-)
+      for (const flush of ["first", "last", { seed: 1 }, { seed: 2 }] as const) {
+        assert.strictEqual((yield* session(flush)).timeline, timeline, JSON.stringify(flush))
+      }
+    })
+  )
 
-test.effect("replays every instance's messages from the log to the same Models, Commands and events", () =>
-  Effect.gen(function* verify() {
-    const { log } = yield* session("last")
-    const mounted = log.filter((entry) => Predicate.isTagged(entry, "Mounted"))
+  it.effect("replays every instance's messages from the log to the same Models, Commands and events", () =>
+    Effect.gen(function* verify() {
+      const { log } = yield* session("last")
+      const mounted = log.filter((entry) => Predicate.isTagged(entry, "Mounted"))
 
-    const pathsOf = (
-      component: typeof App | typeof LivePolicyEditor | typeof Tabs | typeof ToggleGroup | typeof Dialog
-    ) => mounted.flatMap((entry) => (Object.is(entry.component, component) ? [entry.path] : []))
+      const pathsOf = (
+        component: typeof App | typeof LivePolicyEditor | typeof Tabs | typeof ToggleGroup | typeof Dialog
+      ) => mounted.flatMap((entry) => (Object.is(entry.component, component) ? [entry.path] : []))
 
-    const replays = [
-      ...pathsOf(App).map((path) => Story.fromLog(App, log, { path })),
-      ...pathsOf(LivePolicyEditor).map((path) => Story.fromLog(LivePolicyEditor, log, { path })),
-      ...pathsOf(Tabs).map((path) => Story.fromLog(Tabs, log, { path })),
-      ...pathsOf(ToggleGroup).map((path) => Story.fromLog(ToggleGroup, log, { path })),
-      ...pathsOf(Dialog).map((path) => Story.fromLog(Dialog, log, { path })),
-    ]
+      const replays = [
+        ...pathsOf(App).map((path) => Story.fromLog(App, log, { path })),
+        ...pathsOf(LivePolicyEditor).map((path) => Story.fromLog(LivePolicyEditor, log, { path })),
+        ...pathsOf(Tabs).map((path) => Story.fromLog(Tabs, log, { path })),
+        ...pathsOf(ToggleGroup).map((path) => Story.fromLog(ToggleGroup, log, { path })),
+        ...pathsOf(Dialog).map((path) => Story.fromLog(Dialog, log, { path })),
+      ]
 
-    assert.sameMembers(
-      replays.map((replay) => replay.path),
-      mounted.map((entry) => entry.path)
-    )
-    assert.include(
-      replays.map((replay) => replay.path),
-      "/App"
-    )
-    assert.isAtLeast(pathsOf(LivePolicyEditor).length, 2)
+      assert.sameMembers(
+        replays.map((replay) => replay.path),
+        mounted.map((entry) => entry.path)
+      )
+      assert.include(
+        replays.map((replay) => replay.path),
+        "/App"
+      )
+      assert.isAtLeast(pathsOf(LivePolicyEditor).length, 2)
 
-    for (const replay of replays) {
-      assert.isUndefined(replay.divergence, replay.path)
-    }
-  })
-)
+      for (const replay of replays) {
+        assert.isUndefined(replay.divergence, replay.path)
+      }
+    })
+  )
 
-test.effect("opens a single Guide, changes topics, and controls sound independently", () =>
-  Effect.gen(function* verify() {
-    const p = yield* HtmlPlay.make(App, Router.props(AppRoute))
-    yield* p.expect(byId("open-guide")).toHaveText("Guide")
-    yield* p.expect(byId("toggle-explain")).toBeAbsent()
+  it.effect("opens a single Guide, changes topics, and controls sound independently", () =>
+    Effect.gen(function* verify() {
+      const p = yield* HtmlPlay.make(App, Router.props(AppRoute))
+      yield* p.expect(byId("open-guide")).toHaveText("Guide")
+      yield* p.expect(byId("toggle-explain")).toBeAbsent()
 
-    for (const topic of ExplainTopicSchema.literals) {
-      yield* p.expect(byId(`explain-btn-${topic}`)).toBeAbsent()
-    }
+      for (const topic of ExplainTopicSchema.literals) {
+        yield* p.expect(byId(`explain-btn-${topic}`)).toBeAbsent()
+      }
 
-    yield* p.click(byId("open-guide"))
-    yield* p.expect(Locator.className("dialog-title")).toHaveText("Wind Tunnel Guide")
-    yield* p.click(Locator.attr("data-topic", "params"))
-    yield* p.expect(Locator.attr("data-lesson", "params")).toHaveText(/Try this/u)
-    yield* p.click(byId("close-guide"))
-    yield* p.expect(byId("open-guide")).toHaveAttribute("aria-expanded", "false")
-    yield* p.expect(byId("sound-toggle")).toHaveAttribute("aria-pressed", "true")
-    yield* p.click(byId("sound-toggle"))
-    yield* p.expect(byId("sound-toggle")).toHaveAttribute("aria-pressed", "false")
-  }).pipe(Effect.scoped, Effect.provide(appAt("/")))
-)
+      yield* p.click(byId("open-guide"))
+      yield* p.expect(Locator.className("dialog-title")).toHaveText("Wind Tunnel Guide")
+      yield* p.click(Locator.attr("data-topic", "params"))
+      yield* p.expect(Locator.attr("data-lesson", "params")).toHaveText(/Try this/u)
+      yield* p.click(byId("close-guide"))
+      yield* p.expect(byId("open-guide")).toHaveAttribute("aria-expanded", "false")
+      yield* p.expect(byId("sound-toggle")).toHaveAttribute("aria-pressed", "true")
+      yield* p.click(byId("sound-toggle"))
+      yield* p.expect(byId("sound-toggle")).toHaveAttribute("aria-pressed", "false")
+    }).pipe(Effect.scoped, Effect.provide(playHostAt("/")))
+  )
+})

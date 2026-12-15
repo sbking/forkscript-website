@@ -1,6 +1,7 @@
 import { Router } from "@effect/ui"
 import { HtmlPlay } from "@effect/ui/html/testing"
 import { Locator } from "@effect/ui/testing"
+import type { TestHost } from "@effect/ui/testing"
 import { assert, it } from "@effect/vitest"
 import { registerWebMcpToolsScoped, webMcpInspector } from "@forkscript-website/forkscript-runtime/webmcp"
 import type { WebMcpToolInput, WebMcpToolResult } from "@forkscript-website/forkscript-runtime/webmcp"
@@ -13,7 +14,7 @@ import { App } from "../src/app.ts"
 import { AppRoutes } from "../src/routes.ts"
 import { forkDeckTools, ForkDeckWebMcp } from "../src/webmcp/forkdeck-webmcp.ts"
 import type { ForkDeckBridge } from "../src/webmcp/forkdeck-webmcp.ts"
-import { appAt } from "./fixtures.ts"
+import { appAt, settleGuest } from "./fixtures.ts"
 
 const textOf = (result: WebMcpToolResult) => result.content.map((part) => part.text).join("")
 
@@ -33,13 +34,19 @@ it.layer(appAt("/?mode=optimal"), { buildPerTest: true })("ForkDeck WebMCP, moun
   test.effect("drives the live table through the mount: a real card flight, the guide, undo and a mode switch", () =>
     Effect.gen(function* drivesLiveTable() {
       const p = yield* play
+      yield* settleGuest(p.root)
+      const services = yield* Effect.context<TestHost.TestHost>()
       const vm = yield* DeckVm
       const initial = yield* vm.initial("brass-warden", "optimal", "exact-lethal")
       const read = Effect.sync(() => tableSnapshot(present(p.root.model(), "the App model"), initial, false))
 
       const bridge: ForkDeckBridge = {
         read,
-        send: (message) => Effect.andThen(Effect.orDie(p.mounted(ForkDeckWebMcp, message)), read),
+        send: (message) =>
+          Effect.andThen(
+            Effect.orDie(p.mounted(ForkDeckWebMcp, message)),
+            Effect.andThen(Effect.orDie(settleGuest(p.root).pipe(Effect.provide(services))), read)
+          ),
       }
 
       yield* p.expectMount(ForkDeckWebMcp({ snapshot: yield* read }))

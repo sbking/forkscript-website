@@ -213,7 +213,8 @@
 }
 
 .cell-value {
-  font: 600 clamp(10px, 0.79vw, 12.5px)/1.2 var(--mono);
+  font: 600 clamp(9.5px, 0.72vw, 12px)/1.2 var(--mono);
+  letter-spacing: -0.02em;
   white-space: nowrap;
 }
 

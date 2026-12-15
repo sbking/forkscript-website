@@ -31,12 +31,12 @@ import { AppRoute } from "../src/routes.ts"
 import { AgentBridge } from "../src/webmcp/agent-bridge.ts"
 import {
   required,
-  appAt,
   BundledRuns,
   infer,
   labAt,
   leftPanel,
   LeavePanel,
+  PrecomputedEngine,
   requestFor,
   restoredModel,
 } from "./fixtures.ts"
@@ -679,6 +679,12 @@ const demoTab = (demo: string) => Locator.inside(Locator.className("demo-tabs"),
 
 const plateTab = (plate: string) => Locator.inside(Locator.className("plate-tabs"), Locator.attr("data-plate", plate))
 
+const playHostAt = (url: string, options?: { readonly flush?: TestHost.Flush }) =>
+  Layer.mergeAll(
+    Router.memory({ routes: AppRoute, url }),
+    TestHost.layer(options?.flush === undefined ? undefined : { flush: options.flush })
+  )
+
 const session = (flush: TestHost.Flush) =>
   Effect.gen(function* runSession() {
     const p = yield* HtmlPlay.make(App, Router.props(AppRoute))
@@ -698,54 +704,56 @@ const session = (flush: TestHost.Flush) =>
     const log = p.root.log()
 
     return { log, timeline: TestHost.formatTimeline(log).replaceAll(/#\d+/gu, "#") }
-  }).pipe(Effect.scoped, Effect.provide(appAt("/", { flush })))
+  }).pipe(Effect.scoped, Effect.provide(playHostAt("/", { flush })))
 
-it.effect("logs the same timeline wherever the render runs", () =>
-  Effect.gen(function* logsTheSameTimelineWhereverThe() {
-    const { timeline } = yield* session("queued")
-    assert.match(timeline, /\(dom click\)/u)
+it.layer(PrecomputedEngine)("App as a Play", (play) => {
+  play.effect("logs the same timeline wherever the render runs", () =>
+    Effect.gen(function* logsTheSameTimelineWhereverThe() {
+      const { timeline } = yield* session("queued")
+      assert.match(timeline, /\(dom click\)/u)
 
-    for (const flush of ["first", "last", { seed: 1 }, { seed: 2 }] as const) {
-      assert.strictEqual((yield* session(flush)).timeline, timeline, JSON.stringify(flush))
-    }
-  })
-)
+      for (const flush of ["first", "last", { seed: 1 }, { seed: 2 }] as const) {
+        assert.strictEqual((yield* session(flush)).timeline, timeline, JSON.stringify(flush))
+      }
+    })
+  )
 
-it.effect("replays every instance's messages from the log to the same Models, Commands and events", () =>
-  Effect.gen(function* replaysEveryInstanceSMessagesFrom() {
-    const { log } = yield* session("last")
-    const mounted = log.filter((entry) => Predicate.isTagged(entry, "Mounted"))
+  play.effect("replays every instance's messages from the log to the same Models, Commands and events", () =>
+    Effect.gen(function* replaysEveryInstanceSMessagesFrom() {
+      const { log } = yield* session("last")
+      const mounted = log.filter((entry) => Predicate.isTagged(entry, "Mounted"))
 
-    const pathsOf = (
-      component: (typeof mounted)[number]["component"] | typeof Tabs | typeof Dialog | typeof ToggleGroup
-    ) => mounted.filter((entry) => entry.component === component).map((entry) => entry.path)
+      const pathsOf = (
+        component: (typeof mounted)[number]["component"] | typeof Tabs | typeof Dialog | typeof ToggleGroup
+      ) => mounted.filter((entry) => entry.component === component).map((entry) => entry.path)
 
-    const replays = [
-      ...pathsOf(App).map((path) => Story.fromLog(App, log, { path })),
-      ...pathsOf(LiveModelEditor).map((path) => Story.fromLog(LiveModelEditor, log, { path })),
-      ...pathsOf(Tabs).map((path) => Story.fromLog(Tabs, log, { path })),
-      ...pathsOf(ToggleGroup).map((path) => Story.fromLog(ToggleGroup, log, { path })),
-      ...pathsOf(Dialog).map((path) => Story.fromLog(Dialog, log, { path })),
-      ...pathsOf(AgentBridge).map((path) => Story.fromLog(AgentBridge, log, { path })),
-    ]
+      const replays = [
+        ...pathsOf(App).map((path) => Story.fromLog(App, log, { path })),
+        ...pathsOf(LiveModelEditor).map((path) => Story.fromLog(LiveModelEditor, log, { path })),
+        ...pathsOf(Tabs).map((path) => Story.fromLog(Tabs, log, { path })),
+        ...pathsOf(ToggleGroup).map((path) => Story.fromLog(ToggleGroup, log, { path })),
+        ...pathsOf(Dialog).map((path) => Story.fromLog(Dialog, log, { path })),
+        ...pathsOf(AgentBridge).map((path) => Story.fromLog(AgentBridge, log, { path })),
+      ]
 
-    assert.sameMembers(
-      replays.map((replay) => replay.path),
-      mounted.map((entry) => entry.path)
-    )
-    assert.include(
-      replays.map((replay) => replay.path),
-      "/App"
-    )
-    assert.include(
-      replays.map((replay) => replay.path),
-      "/App/AgentBridge[webmcp]"
-    )
-    assert.isAbove(pathsOf(LiveModelEditor).length, 0)
-    assert.isAbove(pathsOf(Tabs).length, 1)
+      assert.sameMembers(
+        replays.map((replay) => replay.path),
+        mounted.map((entry) => entry.path)
+      )
+      assert.include(
+        replays.map((replay) => replay.path),
+        "/App"
+      )
+      assert.include(
+        replays.map((replay) => replay.path),
+        "/App/AgentBridge[webmcp]"
+      )
+      assert.isAbove(pathsOf(LiveModelEditor).length, 0)
+      assert.isAbove(pathsOf(Tabs).length, 1)
 
-    for (const replay of replays) {
-      assert.isUndefined(replay.divergence, replay.path)
-    }
-  })
-)
+      for (const replay of replays) {
+        assert.isUndefined(replay.divergence, replay.path)
+      }
+    })
+  )
+})
