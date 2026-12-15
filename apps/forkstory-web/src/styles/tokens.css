@@ -1,0 +1,26 @@
+:root {
+  color-scheme: light;
+  --stock: #faf7f0;
+  --laid: #f3ede0;
+  --folio: #fffdf8;
+  --well: #ede6d6;
+  --ink: #221b18;
+  --ink-2: #433932;
+  --ink-muted: #5c5148;
+  --claret: #8c1d2c;
+  --claret-deep: #6b1420;
+  --brass: #8a5a12;
+  --brass-wash: #f5e8c8;
+  --emerald: #1b5e3f;
+  --emerald-wash: #e6f1eb;
+  --slate: #1f4e6b;
+  --rule: #d8ceba;
+  --rule-soft: #e8e0cf;
+  --serif: "Iowan Old Style", "Palatino Linotype", "Book Antiqua", Palatino, Georgia, serif;
+  --sans: "Inter", system-ui, -apple-system, "Segoe UI", sans-serif;
+  --mono: "JetBrains Mono", "SFMono-Regular", Menlo, Consolas, monospace;
+  --code-line: 19px;
+  --edge: clamp(22px, 3vw, 55px);
+  --spread: 1400px;
+  --double: 3px double var(--rule);
+}

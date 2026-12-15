@@ -1,15 +1,10 @@
 import { Route } from "@effect/ui"
-import { Option, Schema } from "effect"
+import { Option, Predicate, Schema } from "effect"
 
-import { type Bookmark, SealToken, type StoryId } from "#domain/SealToken"
+import { SealTokenSchema, bookmarkOf } from "#domain/seal-token"
+import type { Bookmark, StoryId } from "#domain/seal-token"
 
-/**
- * Forkstory's pages. `?story=` picks the story (`glass-ledger` or `room-4b`) and `?mode=prove` opens Verify mode,
- * so a link renders identically on the server and in the browser. `?save=` wakes a bookmark on the server too; a
- * bookmark's own shareable link keeps its token in the `#save=` hash, which never hits the server until the browser
- * reads it.
- */
-export const AppRoute = Route.union({
+export const AppRouteSchema = Route.union({
   Home: Route.make("/", {
     search: {
       story: Schema.optional(Schema.String),
@@ -20,38 +15,35 @@ export const AppRoute = Route.union({
   }),
   NotFound: Route.make("/*"),
 })
-export type AppRoute = typeof AppRoute.Type
 
-/** Read the story interactively, or verify every reachable path and ending. */
-export const Mode = Schema.Literals(["read", "prove"])
-export type Mode = typeof Mode.Type
+export type AppRoute = typeof AppRouteSchema.Type
 
-/** The story a route shows: The Glass Ledger by default, or Room 4B when `?story=room-4b`. */
+export const ModeSchema = Schema.Literals(["read", "prove"])
+
+export type Mode = typeof ModeSchema.Type
+
 export const storyOfRoute = (route: AppRoute): StoryId =>
-  route._tag === "Home" && route.search.story === "room-4b" ? "room-4b" : "glass-ledger"
+  Predicate.isTagged(route, "Home") && route.search.story === "room-4b" ? "room-4b" : "glass-ledger"
 
 export const modeOfRoute = (route: AppRoute): Mode =>
-  route._tag === "Home" && route.search.mode === "prove" ? "prove" : "read"
+  Predicate.isTagged(route, "Home") && route.search.mode === "prove" ? "prove" : "read"
 
-const decodeToken = Schema.decodeOption(SealToken)
+const decodeToken = Schema.decodeOption(SealTokenSchema)
 
-/** The bookmark a route's `?save=` names, if it names a well-formed one. */
 export const bookmarkOfRoute = (route: AppRoute): Bookmark | null => {
-  if (route._tag !== "Home" || route.search.save === undefined) return null
+  if (!Predicate.isTagged(route, "Home") || route.search.save === undefined) {
+    return null
+  }
+
   return Option.getOrNull(
-    Option.map(decodeToken(route.search.save), (token): Bookmark => ({
-      token,
-      story: storyOfRoute(route),
-      ...(route.search.edited === "1" ? { edited: true as const } : {}),
-    }))
+    Option.map(decodeToken(route.search.save), (token) => bookmarkOf(token, storyOfRoute(route), route.search.edited))
   )
 }
 
-/** The plain route for a story and mode. */
 export const routeFor = (story: StoryId, mode: Mode): AppRoute =>
-  AppRoute.Home({
+  AppRouteSchema.Home({
     search: {
-      ...(story === "glass-ledger" ? {} : { story }),
-      ...(mode === "read" ? {} : { mode }),
+      story: story === "glass-ledger" ? undefined : story,
+      mode: mode === "read" ? undefined : mode,
     },
   })

@@ -5,11 +5,13 @@ import { webMcpInspector } from "@forkscript-website/forkscript-runtime/webmcp"
 import type { WebMcpRealm, WebMcpToolInput } from "@forkscript-website/forkscript-runtime/webmcp"
 import { Effect, Schema, Stream, SubscriptionRef } from "effect"
 
-import { initialStates, linearPattern, telescopeLexicon, telescopeSentence } from "#domain/Specimens"
+import { initialStates, linearPattern, telescopeLexicon, telescopeSentence } from "#domain/specimens"
 
-import { AppNoDeps, requestOf, searchOf, webMcpSnapshotOf } from "../src/App.ts"
-import { AppMessage } from "../src/AppMessage.ts"
-import { ParseEngine } from "../src/services/ParseEngine.ts"
+import { AppMessage } from "../src/app-message.ts"
+import type { AtlasMessage } from "../src/app-message.ts"
+import { requestOf, searchOf } from "../src/app-state.ts"
+import { AppNoDeps, webMcpSnapshotOf } from "../src/app.ts"
+import { ParseEngine } from "../src/services/parse-engine.ts"
 import { serveForkparseWebMcp } from "../src/webmcp/forkparse-webmcp.ts"
 import { atlasAt, PrecomputedEngine } from "./fixtures.ts"
 
@@ -52,7 +54,7 @@ const FullState = Schema.Struct({
   }),
   readings: Schema.Struct({ index: Schema.Int, of: Schema.Int, list: Schema.Array(Reading) }),
   regex: Schema.Null,
-  explain: Schema.Struct({ guideOpen: Schema.Boolean, topic: Schema.NullOr(Schema.String) }),
+  guideOpen: Schema.Boolean,
 })
 
 const Inspected = Schema.Struct({
@@ -79,14 +81,9 @@ const Inspected = Schema.Struct({
   ),
 })
 
-const Explained = Schema.Struct({
-  guideOpen: Schema.optionalKey(Schema.Boolean),
-  guide: Schema.optionalKey(Schema.Array(Schema.Struct({ title: Schema.String, topic: Schema.String }))),
-  topic: Schema.optionalKey(Schema.String),
-  open: Schema.optionalKey(Schema.Boolean),
-  title: Schema.optionalKey(Schema.String),
-  lookingAt: Schema.optionalKey(Schema.String),
-  forkscript: Schema.optionalKey(Schema.String),
+const Guided = Schema.Struct({
+  guideOpen: Schema.Boolean,
+  guide: Schema.NullOr(Schema.Struct({ watch: Schema.String, next: Schema.String })),
 })
 
 const openAtlas = Effect.gen(function* openAtlas() {
@@ -114,7 +111,7 @@ const openAtlas = Effect.gen(function* openAtlas() {
 
   const views = yield* SubscriptionRef.make(webMcpSnapshotOf(s.model, s.queries))
 
-  const deliver = (message: AppMessage) =>
+  const deliver = (message: AtlasMessage) =>
     Effect.gen(function* deliverMessage() {
       s.send(message)
 
@@ -157,7 +154,7 @@ const openAtlas = Effect.gen(function* openAtlas() {
   return { s, inspector, call, decoded }
 })
 
-layer(PrecomputedEngine, { timeout: 120_000 })("forkparse WebMCP", (it) => {
+layer(PrecomputedEngine)("forkparse WebMCP", (it) => {
   describe("registration", () => {
     it.effect("lists the six forkparse tools, with only the state reader marked read-only", () =>
       Effect.gen(function* listsSixTools() {
@@ -172,7 +169,7 @@ layer(PrecomputedEngine, { timeout: 120_000 })("forkparse WebMCP", (it) => {
             "forkparse_select_preset",
             "forkparse_edit_input",
             "forkparse_inspect_reading",
-            "forkparse_toggle_explain",
+            "forkparse_toggle_guide",
           ]
         )
         assert.deepStrictEqual(
@@ -214,7 +211,7 @@ layer(PrecomputedEngine, { timeout: 120_000 })("forkparse WebMCP", (it) => {
         assert.strictEqual(state.readings.list.length, 2)
         assert.strictEqual(state.readings.index, 0)
         assert.isTrue(state.presets.phrases.every((phrase) => !phrase.applied))
-        assert.isFalse(state.explain.guideOpen)
+        assert.isFalse(state.guideOpen)
       }).pipe(Effect.scoped)
     )
   })
@@ -419,27 +416,21 @@ layer(PrecomputedEngine, { timeout: 120_000 })("forkparse WebMCP", (it) => {
     )
   })
 
-  describe("forkparse_toggle_explain", () => {
-    it.effect("opens the guide with its callouts, then one inline topic", () =>
-      Effect.gen(function* explains() {
+  describe("forkparse_toggle_guide", () => {
+    it.effect("opens the active plate guide idempotently and toggles it closed", () =>
+      Effect.gen(function* togglesGuide() {
         const { decoded, s } = yield* openAtlas
-        const guide = yield* decoded(Explained)("forkparse_toggle_explain", { open: true })
-
+        const guide = yield* decoded(Guided)("forkparse_toggle_guide", { open: true })
         assert.isTrue(guide.guideOpen)
-        assert.strictEqual(guide.guide?.length, 4)
-        assert.isTrue(s.model.explainOpen)
-
-        const topic = yield* decoded(Explained)("forkparse_toggle_explain", { topic: "scaling" })
-
-        assert.isTrue(topic.open)
-        assert.isAbove(topic.title?.length ?? 0, 0)
-        assert.isAbove(topic.forkscript?.length ?? 0, 0)
-        assert.strictEqual(s.model.explainTopic, "scaling")
-
-        const closed = yield* decoded(Explained)("forkparse_toggle_explain", { topic: "scaling", open: false })
-
-        assert.isFalse(closed.open)
-        assert.isNull(s.model.explainTopic)
+        assert.isTrue(s.model.engineOpen)
+        assert.isAbove(guide.guide?.watch.length ?? 0, 0)
+        assert.isAbove(guide.guide?.next.length ?? 0, 0)
+        const again = yield* decoded(Guided)("forkparse_toggle_guide", { open: true })
+        assert.deepStrictEqual(again, guide)
+        const closed = yield* decoded(Guided)("forkparse_toggle_guide")
+        assert.isFalse(closed.guideOpen)
+        assert.isNull(closed.guide)
+        assert.isFalse(s.model.engineOpen)
       }).pipe(Effect.scoped)
     )
   })

@@ -9,9 +9,9 @@ import type {
 } from "@forkscript-website/forkscript-runtime/webmcp"
 import { Duration, Effect, Option, Predicate, Queue, Schema, Stream, SubscriptionRef } from "effect"
 
-import { explainEntryFor, xrayCopyFor } from "#components/Explain"
-import { SpecimenId, specimenIds } from "#domain/Parse"
+import { SpecimenIdSchema, specimenIds } from "#domain/parse"
 import {
+  guideBySpecimen,
   editableOf,
   evilPattern,
   grammarVariants,
@@ -25,16 +25,17 @@ import {
   telescopePhrases,
   telescopeSentence,
   timefliesPresets,
-} from "#domain/Specimens"
-import type { GrammarVariant, RegexPreset, SpecimenStates } from "#domain/Specimens"
+} from "#domain/specimens"
+import type { GrammarVariant, RegexPreset, SpecimenStates } from "#domain/specimens"
 
-import { AppMessage, ExplainTopic } from "../AppMessage.ts"
+import { AppMessage } from "../app-message.ts"
+import type { AtlasMessage } from "../app-message.ts"
 import { ForkparseSnapshot, PlateTab } from "./forkparse-snapshot.ts"
 import type { ForkparseRegex } from "./forkparse-snapshot.ts"
 
 type Snapshot = typeof ForkparseSnapshot.Type
 
-type Specimen = SpecimenId
+type Specimen = typeof SpecimenIdSchema.Type
 
 type SnapshotRegex = typeof ForkparseRegex.Type
 
@@ -45,7 +46,7 @@ interface Settled {
 
 export interface ForkparseLab {
   readonly current: Effect.Effect<Snapshot>
-  readonly send: (message: AppMessage) => Effect.Effect<void>
+  readonly send: (message: AtlasMessage) => Effect.Effect<void>
   readonly settle: (done: (snapshot: Snapshot) => boolean) => Effect.Effect<Settled>
 }
 
@@ -53,7 +54,7 @@ export const defaultSettleTimeout = Duration.seconds(20)
 
 export const makeForkparseLab = (
   state: SubscriptionRef.SubscriptionRef<Snapshot>,
-  send: (message: AppMessage) => Effect.Effect<void>,
+  send: (message: AtlasMessage) => Effect.Effect<void>,
   timeout: Duration.Input = defaultSettleTimeout
 ): ForkparseLab => ({
   current: SubscriptionRef.get(state),
@@ -78,7 +79,7 @@ const MAX_INPUT = 120
 
 const MAX_ENGLISH_WORDS = 15
 
-const SpecimenChoice = Schema.Literals([...SpecimenId.literals, "time-flies"])
+const SpecimenChoice = Schema.Literals([...SpecimenIdSchema.literals, "time-flies"])
 
 const specimenOfChoice = (choice: typeof SpecimenChoice.Type): Specimen =>
   choice === "time-flies" ? "timeflies" : choice
@@ -257,7 +258,7 @@ const fullStateOf = (snapshot: Snapshot) => {
     tokens: snapshot.tokens,
     readings: { ...selectedOf(snapshot), list: snapshot.readings },
     regex: snapshot.regex,
-    explain: { guideOpen: snapshot.explainOpen, topic: snapshot.explainTopic },
+    guideOpen: snapshot.guideOpen,
   }
 }
 
@@ -288,9 +289,9 @@ const openingBy: Readonly<Record<Specimen, (states: SpecimenStates) => boolean>>
   redos: ({ redos }) => redos.pattern === initialStates.redos.pattern && redos.input === initialStates.redos.input,
 }
 
-const unless = (same: boolean, ...messages: readonly AppMessage[]): readonly AppMessage[] => (same ? [] : messages)
+const unless = (same: boolean, ...messages: readonly AtlasMessage[]): readonly AtlasMessage[] => (same ? [] : messages)
 
-const restorePrecedence = ({ precedence }: SpecimenStates): readonly AppMessage[] => {
+const restorePrecedence = ({ precedence }: SpecimenStates): readonly AtlasMessage[] => {
   const opening = initialStates.precedence
 
   if (precedence.variant !== opening.variant || precedence.grammar !== opening.grammar) {
@@ -304,7 +305,7 @@ const restorePrecedence = ({ precedence }: SpecimenStates): readonly AppMessage[
   )
 }
 
-const restoreBy: Readonly<Record<Specimen, (states: SpecimenStates) => readonly AppMessage[]>> = {
+const restoreBy: Readonly<Record<Specimen, (states: SpecimenStates) => readonly AtlasMessage[]>> = {
   telescope: ({ telescope }) => [
     ...unless(telescope.sentence === telescopeSentence, AppMessage.ClickedResetSentence()),
     ...unless(
@@ -332,7 +333,7 @@ const restoreBy: Readonly<Record<Specimen, (states: SpecimenStates) => readonly 
   ],
 }
 
-const sendAll = (lab: ForkparseLab, messages: readonly AppMessage[]) =>
+const sendAll = (lab: ForkparseLab, messages: readonly AtlasMessage[]) =>
   Effect.forEach(messages, (message) => lab.send(message), { discard: true })
 
 const restoreOpening = (lab: ForkparseLab) =>
@@ -409,8 +410,7 @@ const InspectInput = Schema.Struct({
 
 type Inspect = typeof InspectInput.Type
 
-const ExplainInput = Schema.Struct({
-  topic: Schema.optionalKey(ExplainTopic),
+const GuideInput = Schema.Struct({
   open: Schema.optionalKey(Schema.Boolean),
 })
 
@@ -438,7 +438,7 @@ const selectSpecimen = (lab: ForkparseLab) => (input: typeof SelectSpecimenInput
   })
 
 interface PresetPlan {
-  readonly messages: readonly AppMessage[]
+  readonly messages: readonly AtlasMessage[]
   readonly expected: (states: SpecimenStates) => boolean
   readonly applied: string
 }
@@ -680,7 +680,7 @@ const editInput = (lab: ForkparseLab) => (input: typeof EditInput.Type) =>
   })
 
 interface InspectStep {
-  readonly messages: readonly AppMessage[]
+  readonly messages: readonly AtlasMessage[]
   readonly check: (snapshot: Snapshot) => boolean
 }
 
@@ -743,7 +743,7 @@ const readingPart = (before: Snapshot, input: Inspect): InspectPart => {
 const togglePart = (
   current: boolean,
   wanted: boolean | undefined,
-  message: AppMessage,
+  message: AtlasMessage,
   read: (snapshot: Snapshot) => boolean
 ): InspectPart =>
   wanted === undefined || wanted === current
@@ -813,41 +813,24 @@ const inspectReading = (lab: ForkparseLab) => (input: Inspect) =>
     })
   })
 
-const explainContextOf = (snapshot: Snapshot) => ({ specimen: snapshot.specimen, plateTab: snapshot.plate })
+const toggleGuide =
+  (lab: ForkparseLab) =>
+  ({ open }: typeof GuideInput.Type) =>
+    Effect.gen(function* guide() {
+      const before = yield* lab.current
+      const wanted = open ?? !before.guideOpen
 
-const toggleGuide = (lab: ForkparseLab, open: boolean | undefined) =>
-  Effect.gen(function* toggleGuideStep() {
-    const before = yield* lab.current
-    const wanted = open ?? !before.explainOpen
+      if (wanted !== before.guideOpen) {
+        yield* lab.send(wanted ? AppMessage.RequestedOpenEngineDialog() : AppMessage.RequestedCloseEngineDialog())
+      }
 
-    yield* sendAll(lab, unless(wanted === before.explainOpen, AppMessage.ToggledExplainGuide()))
+      const outcome = yield* lab.settle((snapshot) => snapshot.guideOpen === wanted)
 
-    const outcome = yield* lab.settle((snapshot) => snapshot.explainOpen === wanted)
-    const callouts = Object.values(xrayCopyFor(explainContextOf(outcome.snapshot)))
-
-    return settledResult(outcome, {
-      guideOpen: wanted,
-      guide: wanted ? callouts.map(({ body, num, title, topic }) => ({ num, title, body, topic })) : [],
-      topics: ExplainTopic.literals,
+      return settledResult(outcome, {
+        guideOpen: outcome.snapshot.guideOpen,
+        guide: outcome.snapshot.guideOpen ? guideBySpecimen[outcome.snapshot.specimen] : null,
+      })
     })
-  })
-
-const toggleTopic = (lab: ForkparseLab, topic: ExplainTopic, open: boolean | undefined) =>
-  Effect.gen(function* toggleTopicStep() {
-    const before = yield* lab.current
-    const wasOpen = before.explainTopic === topic
-    const wanted = open ?? !wasOpen
-
-    yield* sendAll(lab, unless(wanted === wasOpen, AppMessage.ToggledExplainTopic({ topic })))
-
-    const outcome = yield* lab.settle((snapshot) => (snapshot.explainTopic === topic) === wanted)
-    const entry = explainEntryFor(topic, explainContextOf(outcome.snapshot))
-
-    return settledResult(outcome, { topic, open: wanted, ...entry })
-  })
-
-const toggleExplain = (lab: ForkparseLab) => (input: typeof ExplainInput.Type) =>
-  input.topic === undefined ? toggleGuide(lab, input.open) : toggleTopic(lab, input.topic, input.open)
 
 export const forkparseTools = (
   lab: ForkparseLab,
@@ -861,14 +844,14 @@ export const forkparseTools = (
   const preset = toolOf("forkparse_select_preset", SelectPresetInput, selectPreset(lab))
   const edit = toolOf("forkparse_edit_input", EditInput, editInput(lab))
   const inspect = toolOf("forkparse_inspect_reading", InspectInput, inspectReading(lab))
-  const explain = toolOf("forkparse_toggle_explain", ExplainInput, toggleExplain(lab))
+  const guide = toolOf("forkparse_toggle_guide", GuideInput, toggleGuide(lab))
 
   return [
     {
       name: "forkparse_get_state",
       title: "Read the forkparse atlas",
       description:
-        "Reads the live atlas: the active specimen (telescope, timeflies, precedence or redos) and the others, the input it parses, its lexicon, BNF grammar or regex, the presets and fixes on offer, the run's telemetry (parses, forks, dead ends, branch cap), the tokens, every listed reading with its gloss and bracketing, the selected reading, the ReDoS step the scrubber shows with its neighbours and the scaling curve, and the Explain state. Start here before teaching or changing anything.",
+        "Reads the live atlas: the active specimen (telescope, timeflies, precedence or redos) and the others, the input it parses, its lexicon, BNF grammar or regex, the presets and fixes on offer, the run's telemetry (parses, forks, dead ends, branch cap), the tokens, every listed reading with its gloss and bracketing, the selected reading, the ReDoS step the scrubber shows with its neighbours and the scaling curve, and whether the Guide is open. Start here before teaching or changing anything.",
       inputSchema: objectSchema({}),
       annotations: { readOnlyHint: true, idempotentHint: true },
       execute: (input) => run(getState(input)),
@@ -935,16 +918,11 @@ export const forkparseTools = (
       execute: (input) => run(inspect(input)),
     },
     {
-      name: "forkparse_toggle_explain",
-      title: "Open the Explain guide",
-      description:
-        "Without topic: toggles (or sets, with open) the page-wide ? Explain guide and returns its callouts for the active specimen. With topic (specimen, visual, scaling, telemetry, readings, editor, code): opens or closes that inline ? explainer and returns what the viewer is looking at, what ForkScript is doing there and what to try next, so you can teach alongside the page.",
-      inputSchema: objectSchema({
-        topic: { type: "string", enum: ExplainTopic.literals },
-        open: { type: "boolean", description: "Open (true) or close (false); toggles when omitted." },
-      }),
-      annotations: { idempotentHint: true },
-      execute: (input) => run(explain(input)),
+      name: "forkparse_toggle_guide",
+      title: "ForkParse Guide & Engine",
+      description: "Open or close the atlas guide and return the active plate’s guidance.",
+      inputSchema: objectSchema({ open: { type: "boolean", description: "Set the dialog state. Omit to toggle." } }),
+      execute: (input) => run(guide(input)),
     },
   ]
 }
@@ -952,7 +930,7 @@ export const forkparseTools = (
 export const serveForkparseWebMcp = (
   snapshot: Snapshot,
   changes: Stream.Stream<{ readonly snapshot: Snapshot }>,
-  send: (message: AppMessage) => Effect.Effect<void>,
+  send: (message: AtlasMessage) => Effect.Effect<void>,
   realm: WebMcpRealm = globalThis
 ) =>
   Effect.gen(function* serve() {
@@ -972,7 +950,7 @@ export const ForkparseWebMcp = Mount.makeStream(
   "ForkparseWebMcp",
   { args: { snapshot: ForkparseSnapshot } },
   (_node: HTMLElement, { snapshot }, changes) =>
-    Stream.callback<AppMessage>((queue) =>
+    Stream.callback<AtlasMessage>((queue) =>
       serveForkparseWebMcp(snapshot, changes, (message) => Effect.asVoid(Queue.offer(queue, message)))
     )
 )

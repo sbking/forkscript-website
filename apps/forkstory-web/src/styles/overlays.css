@@ -1,0 +1,137 @@
+.bookmark-backdrop,
+.guide-backdrop {
+  position: fixed;
+  inset: 0;
+  background: #25191463;
+  z-index: 20;
+}
+.bookmark-viewport,
+.guide-viewport {
+  position: fixed;
+  inset: 0;
+  z-index: 21;
+  display: grid;
+  place-items: center;
+  padding: 16px;
+  pointer-events: none;
+}
+.bookmark-popup,
+.guide-panel {
+  pointer-events: auto;
+  overflow: auto;
+  overscroll-behavior: contain;
+  background: var(--folio);
+  box-shadow: 0 18px 80px #25191438;
+  border-top: 4px solid var(--claret);
+  max-height: calc(100dvh - 32px);
+  width: min(570px, 100%);
+  padding: 24px 30px 30px;
+  min-width: 0;
+}
+.bookmark-viewport {
+  grid-template-columns: minmax(0, 1fr);
+}
+.guide-viewport {
+  justify-items: end;
+  padding: 0;
+  grid-template-columns: minmax(0, 1fr);
+}
+.guide-panel {
+  height: 100dvh;
+  max-height: 100dvh;
+  width: min(480px, 100%);
+}
+.guide-head,
+.bookmark-head,
+.slip-actions,
+.slip-magic {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  flex-wrap: wrap;
+}
+.guide-head h2,
+.bookmark-title {
+  font-size: 27px;
+}
+.guide-head button,
+.bookmark-close {
+  font-size: 24px;
+  min-width: 34px;
+  min-height: 34px;
+}
+.guide-topic,
+.guide-panel footer,
+.bookmark-wake {
+  border-top: 1px solid var(--rule);
+  margin-top: 18px;
+  padding-top: 16px;
+}
+.guide-topic.highlighted {
+  background: var(--brass-wash);
+  box-shadow: 0 0 0 8px var(--brass-wash);
+}
+.guide-topic p,
+.bookmark-lede,
+.bookmark-hint {
+  font: 16px/1.5 var(--serif);
+  color: var(--ink-2);
+  margin-top: 8px;
+}
+.guide-topic .try {
+  font-style: italic;
+  color: var(--claret);
+}
+.guide-panel footer {
+  font-size: 13px;
+  line-height: 1.6;
+  color: var(--ink-muted);
+}
+.guide-panel a {
+  text-decoration: underline;
+  color: var(--slate);
+}
+.bookmark-title {
+  margin: 12px 0;
+}
+.bookmark-slip {
+  margin-top: 15px;
+}
+.slip-magic {
+  justify-content: flex-start;
+  font-size: 12px;
+  color: var(--ink-muted);
+  margin-bottom: 15px;
+}
+.magic {
+  color: var(--emerald);
+  font-weight: 600;
+}
+.slip-link,
+.wake-input {
+  margin: 5px 0 10px;
+  padding: 9px 12px;
+  border: 1px solid var(--rule);
+  background: var(--stock);
+  width: 100%;
+  resize: vertical;
+  font: 13px/1.55 var(--mono);
+}
+.toast {
+  position: fixed;
+  bottom: 16px;
+  left: 50%;
+  transform: translateX(-50%);
+  width: max-content;
+  max-width: 95vw;
+  z-index: 25;
+  background: var(--ink-2);
+  color: var(--folio);
+  padding: 12px 18px;
+  border-radius: 5px;
+  box-shadow: 0 2px 12px #221b1838;
+}
+.toast[data-kind="bad"] {
+  background: var(--claret-deep);
+}

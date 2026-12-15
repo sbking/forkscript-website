@@ -1,0 +1,332 @@
+.btn,
+.chip,
+.segmented button,
+.value-chip,
+.matrix-pick,
+.btn-text {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  font-weight: 600;
+  line-height: 1.2;
+  white-space: nowrap;
+  letter-spacing: -0.012em;
+}
+.btn,
+.chip,
+.segmented button,
+.value-chip,
+.matrix-pick {
+  font-size: 14px;
+  min-height: 36px;
+  padding: 7px 14px;
+}
+.btn,
+.value-chip {
+  border: 1px solid var(--ink);
+  background: var(--ground);
+}
+.btn:disabled {
+  color: var(--slate);
+  border-color: var(--line);
+  background: var(--well);
+}
+.btn-ink,
+.btn-quiet {
+  background: var(--ink);
+  color: var(--paper);
+}
+.btn:not(:disabled):hover,
+.chip:not(:disabled):hover,
+.value-chip:hover,
+.segmented button:hover,
+.matrix-pick:hover {
+  background: var(--blue-wash);
+  color: var(--ultramarine);
+  border-color: var(--ultramarine);
+}
+.btn-text {
+  font-size: 14px;
+  min-height: 34px;
+  color: var(--ultramarine);
+}
+.btn-text:hover {
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
+.btn-text:disabled {
+  color: var(--slate);
+}
+.btn:active:enabled,
+.chip:active:enabled,
+.segmented button:active {
+  transform: translateY(1px);
+}
+.btn.btn-sage {
+  background: var(--emerald);
+  border-color: var(--emerald);
+  color: white;
+}
+.btn.btn-sage:hover,
+.btn.btn-sage:disabled {
+  color: var(--emerald);
+  background: var(--green-wash);
+  border-color: var(--emerald);
+}
+.btn-square {
+  width: 36px;
+  min-width: 36px;
+  padding: 0;
+  font-size: 25px;
+  font-weight: 500;
+  line-height: 1;
+}
+.btn.btn-compare {
+  margin-left: 8px;
+}
+.btn.is-on,
+.chip.is-on,
+.chip.is-applied,
+.value-chip.is-on,
+.segmented button:is([aria-pressed="true"], [data-pressed]) {
+  background: var(--ultramarine);
+  border-color: var(--ultramarine);
+  color: var(--paper);
+}
+.sound-btn {
+  gap: 6px;
+  min-width: 96px;
+}
+#inspect-engine {
+  min-width: 79px;
+}
+.sentence-bar,
+.input-row,
+.control-row,
+.chip-row,
+.value-strip,
+.segmented,
+.control-group {
+  display: flex;
+  align-items: center;
+}
+.sentence-bar {
+  gap: 16px;
+  container-type: inline-size;
+}
+.sentence-input {
+  width: 0;
+  min-width: 0;
+  flex: 1;
+  height: 1.38em;
+  border-bottom: 1px solid var(--line);
+  font-size: clamp(24px, 5.95cqw, 53px);
+  font-weight: 600;
+  line-height: 1.2;
+  letter-spacing: -0.048em;
+  caret-color: var(--ultramarine);
+}
+.sentence-input:hover,
+.sentence-bar.is-edited .sentence-input {
+  border-color: var(--ultramarine);
+}
+.sentence-bar.is-long .sentence-input {
+  font-size: clamp(21px, 3.9cqw, 36px);
+}
+.sentence-submit {
+  min-width: 76px;
+}
+.chip-row,
+.control-row {
+  flex-wrap: wrap;
+  gap: 8px;
+}
+.chip {
+  border: 1px solid var(--ultramarine);
+  color: var(--ultramarine);
+  gap: 0.25em;
+  padding-inline: 13px;
+  min-height: 33px;
+}
+.chip:disabled,
+.chip-quiet {
+  border-color: var(--line);
+  background: var(--well);
+  color: var(--slate);
+}
+.preset-sentences {
+  gap: 6px;
+}
+.preset-sentences .chip {
+  font-size: clamp(12px, 0.975vw, 15px);
+  padding-inline: 9px;
+  font-weight: 500;
+}
+.preset-sentences .chip:not(.is-on) {
+  color: var(--ink);
+  border-color: var(--line);
+}
+.preset-sentences .chip:not(.is-on):hover {
+  color: var(--ultramarine);
+  border-color: currentColor;
+}
+.chip-mult {
+  font-family: var(--mono);
+}
+.input-bar {
+  display: flex;
+  gap: 18px;
+  align-items: center;
+  border-top: var(--hairline);
+  padding-top: 14px;
+}
+.input-row {
+  gap: 8px;
+  min-width: 0;
+  flex: 1;
+}
+.text-input {
+  width: 100%;
+  min-width: 0;
+  border: 1px solid var(--line);
+  background: var(--paper);
+  font-size: 17px;
+  font-weight: 500;
+  letter-spacing: -0.015em;
+  padding: 5px 10px;
+  height: 38px;
+  caret-color: var(--ultramarine);
+}
+#expression-input,
+#subject-input {
+  font: 500 16px/1.36 var(--mono);
+}
+.segmented {
+  flex-wrap: wrap;
+}
+.segmented button {
+  font-weight: 500;
+  min-height: 34px;
+  border: 1px solid var(--line);
+  padding-inline: clamp(9px, 1vw, 15px);
+}
+.segmented button + button {
+  margin-left: -1px;
+}
+.segmented button:focus-visible {
+  position: relative;
+  z-index: 1;
+}
+.value-strip {
+  gap: 5px;
+  flex-wrap: wrap;
+}
+.value-strip .micro {
+  margin-right: 3px;
+}
+.value-chip,
+.matrix-pick {
+  font: 500 14px/1 var(--mono);
+  padding: 6px 8px;
+  min-height: 31px;
+  border-color: var(--line);
+}
+.value-chip.is-on {
+  font-weight: 600;
+}
+.badge {
+  padding: 4px 8px;
+  font-size: 13px;
+  font-weight: 600;
+  color: var(--slate);
+  background: var(--well);
+}
+.token-strip {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+.token {
+  display: grid;
+  gap: 4px;
+  flex: auto;
+  justify-items: center;
+  padding: 5px 9px 7px;
+  min-width: 0;
+  background: var(--well);
+}
+.token-word {
+  font-size: clamp(21px, 2.15vw, 36px);
+  letter-spacing: -0.04em;
+  font-weight: 600;
+  line-height: 1.1;
+  overflow-wrap: anywhere;
+}
+.token-tag,
+.pos-pill {
+  font: 600 13px/1.3 var(--mono);
+}
+.token-tag {
+  color: var(--slate);
+}
+.token.is-shift,
+.pos-pill {
+  color: var(--pos-ink, var(--ink));
+  background: var(--pos-ground, var(--well));
+}
+.token.is-shift .token-tag {
+  color: inherit;
+}
+.token.is-unknown {
+  background: var(--red-wash);
+  color: var(--red-text);
+}
+.pos-matrix {
+  width: 100%;
+  border-collapse: collapse;
+  font: 500 13px/1.25 var(--mono);
+  text-align: center;
+  white-space: nowrap;
+}
+.pos-matrix th,
+.pos-matrix td {
+  padding: 4px 6px;
+  border-bottom: var(--hairline);
+}
+.pos-matrix th {
+  font-weight: 600;
+}
+.pos-matrix th:first-child {
+  width: 45px;
+}
+.matrix-caption {
+  text-align: left;
+  margin-top: 10px;
+}
+.pos-matrix thead th {
+  font: 600 15px/1.25 var(--sans);
+}
+.matrix-pick {
+  min-height: 24px;
+  padding-block: 3px;
+  color: var(--ultramarine);
+  font-size: 13px;
+}
+.is-selected .matrix-pick {
+  color: white;
+  background: var(--ultramarine);
+}
+.pos-pill {
+  padding: 2px 5px;
+  display: inline-block;
+}
+.matrix-scroll {
+  max-height: 285px;
+}
+.atlas[data-specimen="timeflies"] .ledger {
+  --row-h: 34px;
+}
+.atlas[data-specimen="timeflies"] .ledger-pick {
+  padding-block: 6px;
+  font-size: 14px;
+}

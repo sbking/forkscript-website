@@ -1,0 +1,229 @@
+.code {
+  min-width: 0;
+}
+.reading-code {
+  margin-top: clamp(12px, 1.8vh, 22px);
+  border-top: var(--rule);
+}
+.code-title,
+.code-title-meta,
+.editor-head,
+.editor-actions {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+.code-title,
+.editor-head {
+  justify-content: space-between;
+}
+.code-title {
+  font-size: 17px;
+  font-weight: 600;
+  letter-spacing: -0.022em;
+  min-height: 40px;
+}
+.code-where {
+  font: 500 13px var(--mono);
+  color: var(--slate);
+}
+.code-pre,
+.editor-highlight,
+.editor-input,
+.editor-gutter {
+  font-family: var(--mono);
+  font-variant-numeric: lining-nums tabular-nums;
+  font-variant-ligatures: none;
+  white-space: pre;
+  overflow-wrap: normal;
+  word-break: normal;
+  tab-size: 2;
+  letter-spacing: normal;
+}
+.reading-code .code-pre,
+.dialog-code .code-pre {
+  --code-size: 12.5px;
+}
+.code-pre {
+  display: block;
+  overflow-x: auto;
+  overscroll-behavior-inline: contain;
+  max-width: 100%;
+  background: var(--paper);
+  font-size: var(--code-size);
+  line-height: var(--code-leading);
+  padding-block: 0.5lh;
+}
+.code-line {
+  display: block;
+  min-width: max-content;
+  padding-inline: 12px;
+}
+.code-line.is-segment {
+  margin-top: 1lh;
+}
+.code-line.is-active {
+  background: var(--blue-wash);
+  box-shadow: inset 3px 0 var(--ultramarine);
+}
+.code-num {
+  display: inline-block;
+  width: 4ch;
+  padding-right: 1ch;
+  margin-right: 2ch;
+  text-align: right;
+  color: var(--slate);
+  border-right: var(--hairline);
+  user-select: none;
+}
+.code-note,
+.editor-note,
+.editor-keys {
+  font-size: 14px;
+  line-height: 1.4;
+  color: var(--slate);
+}
+.code-note,
+.editor-note {
+  margin-top: 7px;
+}
+
+.tok-keyword,
+.tok-tag {
+  color: #6d228c;
+}
+.tok-type,
+.tok-interp {
+  color: var(--teal);
+}
+.tok-string {
+  color: #643300;
+}
+.tok-comment {
+  color: var(--slate);
+  font-style: italic;
+  font-synthesis: style;
+}
+.tok-number {
+  color: #0b5f6e;
+}
+.tok-function,
+.tok-rule,
+.tok-core {
+  color: var(--ink);
+  font-weight: 700;
+}
+.tok-punctuation {
+  color: #4c4a44;
+}
+.tok-fork {
+  color: var(--ultramarine);
+  font-weight: 700;
+}
+.tok-abort {
+  color: var(--red-text);
+  font-weight: 700;
+}
+
+.editor-head {
+  min-height: 38px;
+  font: 500 13px/1.4 var(--mono);
+}
+.editor-status {
+  font: 500 14px/1.35 var(--sans);
+  color: var(--slate);
+}
+.editor-status.is-edited {
+  color: var(--ultramarine);
+}
+.editor-status.is-failed {
+  color: var(--red-text);
+}
+.editor-error {
+  font-size: 15px;
+  overflow-wrap: anywhere;
+  background: var(--red-wash);
+  color: var(--red-text);
+  padding: 9px 12px;
+}
+.editor-error-line {
+  font: 600 13px/1.3 var(--mono);
+  margin-right: 6px;
+}
+.editor-scroll {
+  display: grid;
+  grid-template-columns: max-content minmax(max-content, 1fr);
+  overflow: auto;
+  scroll-snap-type: y proximity;
+  overscroll-behavior-inline: contain;
+  background: var(--paper);
+  outline: var(--hairline);
+  outline-offset: -1px;
+  font: 400 14px/21px var(--mono);
+  padding-block: 0;
+  max-height: 12lh;
+  max-height: round(down, clamp(6lh, 28dvh, 15lh), 1lh);
+}
+.editor-scroll:focus-within {
+  outline: 2px solid var(--ultramarine);
+  outline-offset: 1px;
+}
+.editor-gutter {
+  position: sticky;
+  left: 0;
+  z-index: 1;
+  color: var(--slate);
+  background: var(--well);
+  border-right: var(--hairline);
+  text-align: right;
+  user-select: none;
+}
+.editor-num {
+  scroll-snap-align: start;
+  padding-inline: 1ch;
+  min-width: 4ch;
+}
+.editor-num.is-error {
+  background: var(--red-text);
+  color: var(--paper);
+  font-weight: 700;
+}
+.editor-field {
+  position: relative;
+}
+.editor-highlight,
+.editor-input {
+  font-size: inherit;
+  line-height: inherit;
+  font-weight: inherit;
+  padding: 0 1.5ch;
+}
+.editor-highlight {
+  pointer-events: none;
+}
+.editor-input {
+  display: block;
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  appearance: none;
+  overflow: hidden;
+  resize: none;
+  outline: none;
+  caret-color: var(--ink);
+  color: transparent;
+  -webkit-text-fill-color: transparent;
+}
+.editor-input::selection {
+  background: rgb(27 75 199 / 0.18);
+  color: transparent;
+}
+.editor-actions {
+  margin-top: 11px;
+  flex-wrap: wrap;
+}
+.editor-keys {
+  margin-left: auto;
+  font-size: 13px;
+}

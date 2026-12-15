@@ -1,58 +1,58 @@
 import { Option, Schema } from "effect"
 
-import { explainEntry, ExplainId } from "#components/Explain"
-import { storyViewOf } from "#components/LedgerStages"
+import { explainEntry } from "#components/guide-drawer"
+import { canonicalStoryTypeScript } from "#domain/programs"
+import { StoryIdSchema } from "#domain/seal-token"
+import type { StoryId } from "#domain/seal-token"
 import {
   endingInfo,
-  inconclusiveCause,
   injectStoryBug,
-  Locals,
   passageInfo,
   passageProse,
   proofEndings,
   roman,
   StoryCatalog,
   storySpec,
-  verdictOf,
-} from "#domain/GlassLedger"
-import type { StoryNode, StoryProof, StoryView } from "#domain/GlassLedger"
-import { canonicalStoryTypeScript } from "#domain/Programs"
-import { StoryId } from "#domain/SealToken"
+} from "#domain/story-catalog"
+import { inconclusiveCause, LocalsSchema, verdictOf } from "#domain/story-types"
+import type { StoryNode, StoryProof, StoryView } from "#domain/story-types"
 
-import type { AppModel, LedgerModel } from "../App.ts"
-import { ScriptProblem } from "../AppMessage.ts"
-import type { InitialStage } from "../queries/InitialStage.ts"
+import { ExplainIdSchema, ScriptProblemSchema } from "../app-message.ts"
+import type { ExplainId } from "../app-message.ts"
+import { storyViewOf, timelineOf } from "../app-state.ts"
+import type { AppModel, Timeline } from "../app-state.ts"
+import type { InitialStage } from "../queries/initial-stage.ts"
 
 export const storyIds: readonly StoryId[] = ["glass-ledger", "room-4b"]
 
 export const explainTopics: readonly ExplainId[] = ["code", "stage", "state", "branches", "verify", "editor"]
 
-export const ForkstoryModeSchema = Schema.Literals(["read", "verify"])
+export const ForkStoryModeSchema = Schema.Literals(["read", "verify"])
 
-export type ForkstoryMode = typeof ForkstoryModeSchema.Type
+export type ForkStoryMode = typeof ForkStoryModeSchema.Type
 
-export const ForkstoryPresetSchema = Schema.Literals(["clean", "broken"])
+export const ForkStoryPresetSchema = Schema.Literals(["clean", "broken"])
 
-export type ForkstoryPreset = typeof ForkstoryPresetSchema.Type
+export type ForkStoryPreset = typeof ForkStoryPresetSchema.Type
 
-export const ForkstoryDraftSchema = Schema.Literals(["clean", "broken", "custom"])
+export const ForkStoryDraftSchema = Schema.Literals(["clean", "broken", "custom"])
 
-export type ForkstoryDraft = typeof ForkstoryDraftSchema.Type
+export type ForkStoryDraft = typeof ForkStoryDraftSchema.Type
 
-export const ForkstorySessionSchema = Schema.Literals(["server-rendered", "opening", "ready", "busy", "lost"])
+export const ForkStorySessionSchema = Schema.Literals(["server-rendered", "opening", "ready", "busy", "lost"])
 
-export type ForkstorySession = typeof ForkstorySessionSchema.Type
+export type ForkStorySession = typeof ForkStorySessionSchema.Type
 
-export const ForkstoryVerifyStatusSchema = Schema.Literals(["idle", "verifying", "verified", "failed"])
+export const ForkStoryVerifyStatusSchema = Schema.Literals(["idle", "verifying", "verified", "failed"])
 
-export type ForkstoryVerifyStatus = typeof ForkstoryVerifyStatusSchema.Type
+export type ForkStoryVerifyStatus = typeof ForkStoryVerifyStatusSchema.Type
 
-export const ForkstoryVerdictSchema = Schema.Literals(["reached", "disproved", "unreachable", "unverified"])
+export const ForkStoryVerdictSchema = Schema.Literals(["reached", "disproved", "unreachable", "unverified"])
 
-export type ForkstoryVerdict = typeof ForkstoryVerdictSchema.Type
+export type ForkStoryVerdict = typeof ForkStoryVerdictSchema.Type
 
-export const ForkstoryStorySchema = Schema.Struct({
-  id: StoryId,
+export const ForkStoryStorySchema = Schema.Struct({
+  id: StoryIdSchema,
   numeral: Schema.String,
   title: Schema.String,
   subtitle: Schema.String,
@@ -60,22 +60,22 @@ export const ForkstoryStorySchema = Schema.Struct({
   entry: Schema.String,
 })
 
-export type ForkstoryStory = typeof ForkstoryStorySchema.Type
+export type ForkStoryStory = typeof ForkStoryStorySchema.Type
 
-export const ForkstoryChoiceSchema = Schema.Struct({ index: Schema.Int, label: Schema.String })
+export const ForkStoryChoiceSchema = Schema.Struct({ index: Schema.Int, label: Schema.String })
 
-export type ForkstoryChoice = typeof ForkstoryChoiceSchema.Type
+export type ForkStoryChoice = typeof ForkStoryChoiceSchema.Type
 
-export const ForkstoryTrailStepSchema = Schema.Struct({
+export const ForkStoryTrailStepSchema = Schema.Struct({
   beat: Schema.Int,
   node: Schema.Int,
   title: Schema.String,
   chose: Schema.NullOr(Schema.String),
 })
 
-export type ForkstoryTrailStep = typeof ForkstoryTrailStepSchema.Type
+export type ForkStoryTrailStep = typeof ForkStoryTrailStepSchema.Type
 
-export const ForkstoryBeatSchema = Schema.Struct({
+export const ForkStoryBeatSchema = Schema.Struct({
   node: Schema.NullOr(Schema.Int),
   parent: Schema.NullOr(Schema.Int),
   choice: Schema.NullOr(Schema.Int),
@@ -86,14 +86,14 @@ export const ForkstoryBeatSchema = Schema.Struct({
   ending: Schema.NullOr(Schema.String),
   title: Schema.String,
   prose: Schema.Array(Schema.String),
-  choices: Schema.Array(ForkstoryChoiceSchema),
-  locals: Locals,
-  trail: Schema.Array(ForkstoryTrailStepSchema),
+  choices: Schema.Array(ForkStoryChoiceSchema),
+  locals: LocalsSchema,
+  trail: Schema.Array(ForkStoryTrailStepSchema),
 })
 
-export type ForkstoryBeat = typeof ForkstoryBeatSchema.Type
+export type ForkStoryBeat = typeof ForkStoryBeatSchema.Type
 
-export const ForkstoryBranchSchema = Schema.Struct({
+export const ForkStoryBranchSchema = Schema.Struct({
   node: Schema.Int,
   parent: Schema.NullOr(Schema.Int),
   beat: Schema.Int,
@@ -106,34 +106,34 @@ export const ForkstoryBranchSchema = Schema.Struct({
   active: Schema.Boolean,
 })
 
-export type ForkstoryBranch = typeof ForkstoryBranchSchema.Type
+export type ForkStoryBranch = typeof ForkStoryBranchSchema.Type
 
-export const ForkstoryReadSchema = Schema.Struct({
-  session: ForkstorySessionSchema,
-  beat: Schema.NullOr(ForkstoryBeatSchema),
-  branches: Schema.Array(ForkstoryBranchSchema),
+export const ForkStoryReadSchema = Schema.Struct({
+  session: ForkStorySessionSchema,
+  beat: Schema.NullOr(ForkStoryBeatSchema),
+  branches: Schema.Array(ForkStoryBranchSchema),
   forkPoints: Schema.Int,
   endingsReached: Schema.Array(Schema.String),
 })
 
-export type ForkstoryRead = typeof ForkstoryReadSchema.Type
+export type ForkStoryRead = typeof ForkStoryReadSchema.Type
 
-export const ForkstoryEndingSchema = Schema.Struct({
+export const ForkStoryEndingSchema = Schema.Struct({
   name: Schema.String,
   secret: Schema.Boolean,
-  verdict: ForkstoryVerdictSchema,
+  verdict: ForkStoryVerdictSchema,
   steps: Schema.NullOr(Schema.Int),
   path: Schema.Array(Schema.String),
   instead: Schema.NullOr(Schema.String),
 })
 
-export type ForkstoryEnding = typeof ForkstoryEndingSchema.Type
+export type ForkStoryEnding = typeof ForkStoryEndingSchema.Type
 
-export const ForkstoryVerifySchema = Schema.Struct({
-  status: ForkstoryVerifyStatusSchema,
+export const ForkStoryVerifySchema = Schema.Struct({
+  status: ForkStoryVerifyStatusSchema,
   current: Schema.Boolean,
   summary: Schema.String,
-  endings: Schema.Array(ForkstoryEndingSchema),
+  endings: Schema.Array(ForkStoryEndingSchema),
   reachable: Schema.Array(Schema.String),
   unreachable: Schema.Array(Schema.String),
   pathsExplored: Schema.NullOr(Schema.Int),
@@ -141,12 +141,12 @@ export const ForkstoryVerifySchema = Schema.Struct({
   softlocks: Schema.NullOr(Schema.Int),
   search: Schema.NullOr(Schema.String),
   durationMs: Schema.NullOr(Schema.Finite),
-  problem: Schema.NullOr(ScriptProblem),
+  problem: Schema.NullOr(ScriptProblemSchema),
 })
 
-export type ForkstoryVerify = typeof ForkstoryVerifySchema.Type
+export type ForkStoryVerify = typeof ForkStoryVerifySchema.Type
 
-export const ForkstoryCodeSchema = Schema.Struct({
+export const ForkStoryCodeSchema = Schema.Struct({
   file: Schema.String,
   entry: Schema.String,
   source: Schema.String,
@@ -156,41 +156,41 @@ export const ForkstoryCodeSchema = Schema.Struct({
   bugExplanation: Schema.String,
 })
 
-export type ForkstoryCode = typeof ForkstoryCodeSchema.Type
+export type ForkStoryCode = typeof ForkStoryCodeSchema.Type
 
-export const ForkstoryExplainCardSchema = Schema.Struct({
+export const ForkStoryExplainCardSchema = Schema.Struct({
   title: Schema.String,
   lookingAt: Schema.String,
   forkScript: Schema.String,
   tryThis: Schema.String,
 })
 
-export type ForkstoryExplainCard = typeof ForkstoryExplainCardSchema.Type
+export type ForkStoryExplainCard = typeof ForkStoryExplainCardSchema.Type
 
-export const ForkstoryExplainSchema = Schema.Struct({
+export const ForkStoryExplainSchema = Schema.Struct({
   guide: Schema.Boolean,
-  topic: Schema.NullOr(ExplainId),
-  card: Schema.NullOr(ForkstoryExplainCardSchema),
-  topicsHere: Schema.Array(ExplainId),
+  topic: Schema.NullOr(ExplainIdSchema),
+  card: Schema.NullOr(ForkStoryExplainCardSchema),
+  topicsHere: Schema.Array(ExplainIdSchema),
 })
 
-export type ForkstoryExplain = typeof ForkstoryExplainSchema.Type
+export type ForkStoryExplain = typeof ForkStoryExplainSchema.Type
 
-export const ForkstoryStateSchema = Schema.Struct({
+export const ForkStoryStateSchema = Schema.Struct({
   page: Schema.Literals(["story", "not-found"]),
   live: Schema.Boolean,
-  story: StoryId,
-  stories: Schema.Array(ForkstoryStorySchema),
-  mode: ForkstoryModeSchema,
-  draft: ForkstoryDraftSchema,
-  read: ForkstoryReadSchema,
-  verify: ForkstoryVerifySchema,
-  code: ForkstoryCodeSchema,
-  explain: ForkstoryExplainSchema,
+  story: StoryIdSchema,
+  stories: Schema.Array(ForkStoryStorySchema),
+  mode: ForkStoryModeSchema,
+  draft: ForkStoryDraftSchema,
+  read: ForkStoryReadSchema,
+  verify: ForkStoryVerifySchema,
+  code: ForkStoryCodeSchema,
+  explain: ForkStoryExplainSchema,
   toast: Schema.NullOr(Schema.String),
 })
 
-export type ForkstoryState = typeof ForkstoryStateSchema.Type
+export type ForkStoryState = typeof ForkStoryStateSchema.Type
 
 export const topicMode = {
   code: "read",
@@ -199,9 +199,9 @@ export const topicMode = {
   branches: "read",
   verify: "verify",
   editor: "verify",
-} as const satisfies Record<ExplainId, ForkstoryMode>
+} as const satisfies Record<ExplainId, ForkStoryMode>
 
-const storyOf = (id: StoryId): ForkstoryStory => {
+const storyOf = (id: StoryId): ForkStoryStory => {
   const spec = StoryCatalog[id]
 
   return {
@@ -220,7 +220,7 @@ export const brokenSourceOf = (story: StoryId): string => {
   return Option.getOrElse(injectStoryBug(story, canonical), () => canonical)
 }
 
-export const draftOf = (story: StoryId, editorSource: string | null): ForkstoryDraft => {
+export const draftOf = (story: StoryId, editorSource: string | null): ForkStoryDraft => {
   if (editorSource === null || editorSource === canonicalStoryTypeScript(story)) {
     return "clean"
   }
@@ -228,13 +228,12 @@ export const draftOf = (story: StoryId, editorSource: string | null): ForkstoryD
   return editorSource === brokenSourceOf(story) ? "broken" : "custom"
 }
 
-const activeLedgerOf = (model: AppModel): LedgerModel | null =>
-  model.ledger !== null && model.ledger.story === model.story ? model.ledger : null
+const activeLedgerOf = (model: AppModel): Timeline | null => timelineOf(model)
 
-const nodeIn = (ledger: LedgerModel, id: number | null): StoryNode | undefined =>
+const nodeIn = (ledger: Timeline, id: number | null): StoryNode | undefined =>
   id === null ? undefined : ledger.nodes.find((node) => node.id === id)
 
-const trailOf = (ledger: LedgerModel, node: StoryNode): readonly StoryNode[] => {
+const trailOf = (ledger: Timeline, node: StoryNode): readonly StoryNode[] => {
   const trail: StoryNode[] = []
   let at: StoryNode | undefined = node
 
@@ -249,7 +248,7 @@ const trailOf = (ledger: LedgerModel, node: StoryNode): readonly StoryNode[] => 
 const viewTitle = (story: StoryId, view: StoryView): string =>
   view.kind === "passage" ? passageInfo(story, view.passage).title : view.ending
 
-const sessionOf = (model: AppModel, ledger: LedgerModel | null): ForkstorySession => {
+const sessionOf = (model: AppModel, ledger: Timeline | null): ForkStorySession => {
   if (ledger !== null) {
     return model.ledgerBusy ? "busy" : "ready"
   }
@@ -268,8 +267,8 @@ const beatOf = (
   story: StoryId,
   view: StoryView,
   node: StoryNode | undefined,
-  ledger: LedgerModel | null
-): ForkstoryBeat => {
+  ledger: Timeline | null
+): ForkStoryBeat => {
   const trail = ledger === null || node === undefined ? [] : trailOf(ledger, node)
   const depth = Math.max(0, trail.length - 1)
 
@@ -290,7 +289,7 @@ const beatOf = (
   }
 }
 
-const branchesOf = (story: StoryId, ledger: LedgerModel | null): readonly ForkstoryBranch[] => {
+const branchesOf = (story: StoryId, ledger: Timeline | null): readonly ForkStoryBranch[] => {
   if (ledger === null) {
     return []
   }
@@ -309,7 +308,7 @@ const branchesOf = (story: StoryId, ledger: LedgerModel | null): readonly Forkst
   }))
 }
 
-const readOf = (model: AppModel, initial: InitialStage | null): ForkstoryRead => {
+const readOf = (model: AppModel, initial: InitialStage | null): ForkStoryRead => {
   const ledger = activeLedgerOf(model)
   const view = storyViewOf(model, initial)
   const node = ledger === null ? undefined : nodeIn(ledger, ledger.activeId)
@@ -333,7 +332,7 @@ const proofOf = (model: AppModel, initial: InitialStage | null): StoryProof | nu
   return initial !== null && initial.story === model.story ? initial.proof : null
 }
 
-const statusOf = (model: AppModel, proof: StoryProof | null): ForkstoryVerifyStatus => {
+const statusOf = (model: AppModel, proof: StoryProof | null): ForkStoryVerifyStatus => {
   if (model.proving !== null) {
     return "verifying"
   }
@@ -345,7 +344,7 @@ const statusOf = (model: AppModel, proof: StoryProof | null): ForkstoryVerifySta
   return proof === null ? "idle" : "verified"
 }
 
-const endingOf = (story: StoryId, proof: StoryProof, name: string): ForkstoryEnding => {
+const endingOf = (story: StoryId, proof: StoryProof, name: string): ForkStoryEnding => {
   const verdict = verdictOf(proof, name)
   const { secret } = endingInfo(story, name)
 
@@ -363,12 +362,12 @@ const endingOf = (story: StoryId, proof: StoryProof, name: string): ForkstoryEnd
   return { name, secret, verdict: verdict.kind, steps: null, path: [], instead: null }
 }
 
-const namesWith = (endings: readonly ForkstoryEnding[], verdict: ForkstoryVerdict): readonly string[] =>
+const namesWith = (endings: readonly ForkStoryEnding[], verdict: ForkStoryVerdict): readonly string[] =>
   endings.flatMap((ending) => (ending.verdict === verdict ? [ending.name] : []))
 
 const summaryOf = (
-  status: ForkstoryVerifyStatus,
-  endings: readonly ForkstoryEnding[],
+  status: ForkStoryVerifyStatus,
+  endings: readonly ForkStoryEnding[],
   reachable: readonly string[]
 ): string => {
   if (status === "verifying") {
@@ -385,7 +384,7 @@ const summaryOf = (
   return unreachable === 0 ? tally : `${tally} · ${unreachable} UNREACHABLE`
 }
 
-const verifyOf = (model: AppModel, initial: InitialStage | null): ForkstoryVerify => {
+const verifyOf = (model: AppModel, initial: InitialStage | null): ForkStoryVerify => {
   const proof = proofOf(model, initial)
   const status = statusOf(model, proof)
   const provedSource = model.proof?.story === model.story ? model.proof.source : null
@@ -410,7 +409,7 @@ const verifyOf = (model: AppModel, initial: InitialStage | null): ForkstoryVerif
   }
 }
 
-const explainOf = (model: AppModel, mode: ForkstoryMode): ForkstoryExplain => {
+const explainOf = (model: AppModel, mode: ForkStoryMode): ForkStoryExplain => {
   const topic = model.openExplain
   const entry = topic === null ? null : explainEntry(model.story, topic)
 
@@ -425,9 +424,9 @@ const explainOf = (model: AppModel, mode: ForkstoryMode): ForkstoryExplain => {
   }
 }
 
-export const forkstoryStateOf = (model: AppModel, initial: InitialStage | null, found: boolean): ForkstoryState => {
+export const forkstoryStateOf = (model: AppModel, initial: InitialStage | null, found: boolean): ForkStoryState => {
   const spec = storySpec(model.story)
-  const mode: ForkstoryMode = model.mode === "prove" ? "verify" : "read"
+  const mode: ForkStoryMode = model.mode === "prove" ? "verify" : "read"
 
   return {
     page: found ? "story" : "not-found",

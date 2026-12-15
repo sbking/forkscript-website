@@ -1,56 +1,53 @@
-/**
- * What the story guest bundle is made of, shared by `build-guest.ts` (which writes it) and `GuestBundle.test.ts`
- * (which checks it):
- *
- * - `src/guest/story.guest.bundle.ts` from `story.guest.ts` (The Glass Ledger and the shared story unit),
- *   `room4b.guest.ts` (Room 4B), `story.handler.guest.ts` (the interactive session, prover, and witness replay),
- *   and `harden.guest.ts` (the intrinsics freeze and host-input watches both run before a story's first line).
- *
- * The bundle also exports the canonical TypeScript for both stories so what the reader sees and what the VM runs
- * come line-for-line from the exact same source files.
- */
-import { GuestBundleError, type SyncGuestBundleOptions } from "@forkscript-website/forkscript-runtime/GuestBundle"
+import { GuestBundleError } from "@forkscript-website/forkscript-runtime/GuestBundle"
+import type { SyncGuestBundleOptions } from "@forkscript-website/forkscript-runtime/GuestBundle"
 import { Effect, FileSystem, Path } from "effect"
 
 export const regenerate = "pnpm --filter @forkscript-website/forkstory-web build:guest"
+
 export const guestUrl = (file: string) => new URL(`../src/guest/${file}`, import.meta.url)
 
-/** The first lines of a TypeScript source, up to and including its first line that is exactly `}`. */
 export const leadingFunction = (source: string, file: string) =>
-  Effect.gen(function* () {
+  Effect.gen(function* guestBundleStep1() {
     const lines = source.split("\n")
-    const end = lines.findIndex((line) => line === "}")
-    if (end < 0) return yield* new GuestBundleError({ message: `${file} has no top-level function to show` })
+    const end = lines.indexOf("}")
+
+    if (end === -1) {
+      return yield* new GuestBundleError({ message: `${file} has no top-level function to show` })
+    }
+
     return lines.slice(0, end + 1).join("\n")
   })
 
 const readGuest = (file: string) =>
-  Effect.gen(function* () {
+  Effect.gen(function* guestBundleStep2() {
     const fs = yield* FileSystem.FileSystem
     const path = yield* Path.Path
+
     const location = yield* path
       .fromFileUrl(guestUrl(file))
       .pipe(Effect.mapError((error) => new GuestBundleError({ message: `Couldn't locate ${file}: ${error.message}` })))
+
     const text = yield* fs
       .readFileString(location)
       .pipe(Effect.mapError((error) => new GuestBundleError({ message: `Couldn't read ${file}: ${error.message}` })))
+
     return yield* leadingFunction(text, file)
   })
 
-/** The bundle's options, without `check`: the caller says whether it writes or checks. */
 export const guestBundles: Effect.Effect<
-  ReadonlyArray<Omit<SyncGuestBundleOptions, "check">>,
+  readonly Omit<SyncGuestBundleOptions, "check">[],
   GuestBundleError,
   FileSystem.FileSystem | Path.Path
-> = Effect.gen(function* () {
+> = Effect.gen(function* guestBundleStep3() {
   const glassLedger = yield* readGuest("story.guest.ts")
   const room4b = yield* readGuest("room4b.guest.ts")
+
   return [
     {
       bundle: guestUrl("story.guest.bundle.ts"),
       regenerate,
       description:
-        "Forkstory's guest programs as plain JavaScript, line for line with their TypeScript sources: The Glass " +
+        "ForkStory's guest programs as plain JavaScript, line for line with their TypeScript sources: The Glass " +
         "Ledger, Room 4B, the shared story unit that seals their opening moments, the reader's handler and prover, " +
         "and the intrinsics hardening module. String literals, so every host build runs them byte for byte.",
       programs: [

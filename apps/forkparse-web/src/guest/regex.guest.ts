@@ -2,7 +2,7 @@
  * Regular-expression pattern parser, direct-style ForkScript backtracking matcher, and scaling benchmark for the
  * ReDoS specimen.
  */
-import type { ParseReport, RegexReport, ScalingPoint, Telemetry } from "../domain/Parse.ts"
+import type { ParseReport, RegexReport, ScalingPoint, Telemetry } from "../domain/parse.ts"
 import type { ForkMeta, ForkOp, Leaf, ParseCoreExports } from "./parse.core.guest.ts"
 
 declare const Parse: ParseCoreExports["Parse"]
@@ -113,25 +113,29 @@ function readPattern(source: string): { readonly pattern: RegexNode; readonly gr
  * Direct-style backtracking matcher: quantifiers and `|` fork with `Parse.choose` (greedy first), and mismatches
  * unwind with `Parse.fail`. `pos` and `parts` are isolated per branch via copy-on-write.
  */
-function matcher(pattern: RegexNode, input: string, groups: number): () => Leaf {
+function matcher(
+  pattern: RegexNode,
+  input: string,
+  groups: number
+): () => Leaf {
   return () => {
     let pos = 0
     const parts: Array<string> = []
-    /** Where group 1 opened while the cursor is inside it. */
+    // Opening position of the current group 1 capture.
     let groupStart = -1
 
-    /**
-     * Serializes progress as JSON: group 1 captures, or the matched prefix
-     * when no groups exist.
-     */
+    // Save group 1 captures or the matched prefix.
     const tracePartition = (): string => {
       if (groups === 0) {
         return JSON.stringify({ plain: input.slice(0, pos) })
       }
       if (parts.length === 0 && groupStart < 0) return ""
-      const captured = parts.map((text) => ({ text, open: false }))
+      const captured = parts.map((text) => ({
+        text, open: false,
+      }))
       if (groupStart >= 0) {
-        captured.push({ text: input.slice(groupStart, pos), open: true })
+        const text = input.slice(groupStart, pos)
+        captured.push({ text, open: true })
       }
       return JSON.stringify({ groups: captured })
     }
@@ -160,7 +164,8 @@ function matcher(pattern: RegexNode, input: string, groups: number): () => Leaf 
           return
         case "end":
           if (pos < input.length) {
-            Parse.fail(`${currentChar()} ≠ $`, pos, tracePartition())
+            const detail = `${currentChar()} ≠ $`
+            Parse.fail(detail, pos, tracePartition())
           }
           return
         case "seq":
@@ -196,9 +201,9 @@ function matcher(pattern: RegexNode, input: string, groups: number): () => Leaf 
     }
 
     function quantify(node: QuantifiedNode): void {
-      // Greedy first: 0 takes body once more; 1 gives back.
+      // 0 repeats the body. 1 gives back.
       if (node.kind === "plus") matchNode(node.body)
-      const step = () =>
+      const step = (): number =>
         Parse.choose(2, node.src, pos, meta("quantifier"))
       while (step() === 0) {
         const from = pos
@@ -241,9 +246,16 @@ function regexReport(patternText: string, input: string, maxBranches: number): P
     matched: firstMatch !== undefined,
     matchEnd: firstMatch === undefined ? -1 : firstMatch.end,
     reach: run.log.reach,
-    paths: run.log.paths,
+    paths: run.log.paths.map(({ end, fork, matched, partition, pathIndex }) =>
+      ({ end, fork, matched, partition, pathIndex })
+    ),
     pathStride: run.log.stride,
-    frames: run.log.frames,
+    frames: [
+      ...run.log.frames,
+      ...run.log.paths
+        .map((path) => path.terminal)
+        .filter((frame) => frame.step >= run.log.frames.length),
+    ],
     frameTotal: run.log.frameTotal,
     quantifierForks: run.log.quantifierForks,
     active,

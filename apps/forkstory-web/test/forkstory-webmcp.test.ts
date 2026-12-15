@@ -4,15 +4,21 @@ import { registerWebMcpTools, webMcpInspector } from "@forkscript-website/forksc
 import type { WebMcpToolResult } from "@forkscript-website/forkscript-runtime/webmcp"
 import { Effect, SubscriptionRef } from "effect"
 
-import { secretEndingOf, StoryNodeId } from "#domain/GlassLedger"
-import { canonicalStoryTypeScript } from "#domain/Programs"
-import type { StoryId } from "#domain/SealToken"
+import { ChooseStory } from "#commands/choose-story"
+import { OpenStory } from "#commands/open-story"
+import { ProveStory } from "#commands/prove-story"
+import { ReadHash } from "#commands/read-hash"
+import { canonicalStoryTypeScript } from "#domain/programs"
+import type { StoryId } from "#domain/seal-token"
+import { secretEndingOf } from "#domain/story-catalog"
+import { StoryNodeIdSchema } from "#domain/story-types"
 
-import { AppNoDeps, ChooseStory, OpenStory, ProveStory, ReadHash } from "../src/App.ts"
-import { AppMessage } from "../src/AppMessage.ts"
-import { StoryVm } from "../src/services/StoryVm.ts"
+import { AppMessageSchema } from "../src/app-message.ts"
+import type { AppMessage } from "../src/app-message.ts"
+import { AppNoDeps } from "../src/app.ts"
+import { StoryVm } from "../src/services/story-vm.ts"
 import { brokenSourceOf, forkstoryStateOf } from "../src/webmcp/forkstory-state.ts"
-import type { ForkstoryState } from "../src/webmcp/forkstory-state.ts"
+import type { ForkStoryState } from "../src/webmcp/forkstory-state.ts"
 import {
   choosePlan,
   editStoryCodePlan,
@@ -22,7 +28,7 @@ import {
   setModePlan,
   toggleExplainPlan,
 } from "../src/webmcp/forkstory-tools.ts"
-import type { ForkstoryPlan, ForkstoryPort } from "../src/webmcp/forkstory-tools.ts"
+import type { ForkStoryPlan, ForkStoryPort } from "../src/webmcp/forkstory-tools.ts"
 import { drain, routeAt, settle, TestServices } from "./fixtures.ts"
 
 const boot = (url: string, story: StoryId) =>
@@ -31,35 +37,34 @@ const boot = (url: string, story: StoryId) =>
     const view = yield* Effect.orDie(vm.peekStory(story, null))
     const s = yield* Story.make(AppNoDeps, { route: routeAt(url) })
 
-    s.loaded("initial", { kind: "story", story, view, proof: null })
+    s.loaded("initial", { kind: "story", story, ...view, proof: null })
       .expectExact(ReadHash)
-      .resolve(ReadHash, AppMessage.CompletedReadHash({ hash: "" }))
+      .resolve(ReadHash, AppMessageSchema.CompletedReadHash({ hash: "" }))
 
     return s
   })
 
 type AppStory = Effect.Success<ReturnType<typeof boot>>
 
-const stateOf = (s: AppStory): ForkstoryState => forkstoryStateOf(s.model, null, true)
+const stateOf = (s: AppStory): ForkStoryState => forkstoryStateOf(s.model, null, true)
 
-const send = (s: AppStory, plan: ForkstoryPlan) => {
+const send = (s: AppStory, plan: ForkStoryPlan) => {
   for (const message of plan.messages) {
     s.send(message)
   }
 }
 
-const rejected = (plan: Effect.Effect<ForkstoryPlan, { readonly message: string }>) =>
+const rejected = (plan: Effect.Effect<ForkStoryPlan, { readonly message: string }>) =>
   Effect.map(Effect.flip(plan), (failure) => failure.message)
 
 const textOf = (result: WebMcpToolResult) => result.content.map((part) => part.text).join("")
 
-layer(TestServices, { timeout: "300 seconds", excludeTestServices: true })("Forkstory WebMCP plans", (it) => {
+layer(TestServices, { timeout: "300 seconds", excludeTestServices: true })("ForkStory WebMCP plans", (it) => {
   it.effect("plays a beat, forks an earlier beat into a parallel branch, and rewinds", () =>
     Effect.gen(function* playsAndForks() {
       const s = yield* boot("/", "glass-ledger")
 
-      s.expectExact(OpenStory)
-      yield* settle(s, OpenStory)
+      s.expectExact()
 
       const opened = stateOf(s)
 
@@ -71,14 +76,15 @@ layer(TestServices, { timeout: "300 seconds", excludeTestServices: true })("Fork
 
       const phased = yield* Effect.orDie(setModePlan(opened, { mode: "verify", draft: "broken" }))
 
-      assert.deepStrictEqual(phased.messages, [AppMessage.SelectedModeTab({ value: "prove" })])
+      assert.deepStrictEqual(phased.messages, [AppMessageSchema.SelectedModeTab({ value: "prove" })])
       assert.isDefined(phased.followUp)
 
       const take = yield* Effect.orDie(choosePlan(opened, { choice: 0 }))
 
-      assert.deepStrictEqual(take.messages, [AppMessage.RequestedChoice({ choice: 0 })])
+      assert.deepStrictEqual(take.messages, [AppMessageSchema.RequestedChoice({ choice: 0 })])
       assert.isFalse(take.done(opened))
       send(s, take)
+      yield* settle(s, OpenStory)
       yield* settle(s, ChooseStory)
 
       const advanced = stateOf(s)
@@ -90,8 +96,8 @@ layer(TestServices, { timeout: "300 seconds", excludeTestServices: true })("Fork
       const fork = yield* Effect.orDie(choosePlan(advanced, { beat: 0, choice: 1 }))
 
       assert.deepStrictEqual(fork.messages, [
-        AppMessage.PickedPassage({ id: StoryNodeId.make(0) }),
-        AppMessage.RequestedChoice({ choice: 1 }),
+        AppMessageSchema.PickedPassage({ id: StoryNodeIdSchema.make(0) }),
+        AppMessageSchema.RequestedChoice({ choice: 1 }),
       ])
       send(s, fork)
       yield* settle(s, ChooseStory)
@@ -104,7 +110,7 @@ layer(TestServices, { timeout: "300 seconds", excludeTestServices: true })("Fork
 
       const rewind = yield* Effect.orDie(choosePlan(forked, { reset: true }))
 
-      assert.deepStrictEqual(rewind.messages, [AppMessage.PickedPassage({ id: StoryNodeId.make(0) })])
+      assert.deepStrictEqual(rewind.messages, [AppMessageSchema.PickedPassage({ id: StoryNodeIdSchema.make(0) })])
       send(s, rewind)
       assert.isTrue(rewind.done(stateOf(s)))
       assert.strictEqual(stateOf(s).read.beat?.beat, 0)
@@ -135,7 +141,7 @@ layer(TestServices, { timeout: "300 seconds", excludeTestServices: true })("Fork
 
       const broken = yield* Effect.orDie(setModePlan(clean, { mode: "verify", draft: "broken" }))
 
-      assert.deepStrictEqual(broken.messages, [AppMessage.SelectedDraftPreset({ preset: "broken" })])
+      assert.deepStrictEqual(broken.messages, [AppMessageSchema.SelectedDraftPreset({ preset: "broken" })])
       send(s, broken)
       assert.strictEqual(stateOf(s).verify.status, "verifying")
       assert.isFalse(broken.done(stateOf(s)))
@@ -153,7 +159,7 @@ layer(TestServices, { timeout: "300 seconds", excludeTestServices: true })("Fork
       const restore = editStoryCodePlan(caught, canonicalStoryTypeScript("glass-ledger"))
 
       assert.deepStrictEqual(restore.messages, [
-        AppMessage.ReplacedEditorSource({ source: canonicalStoryTypeScript("glass-ledger") }),
+        AppMessageSchema.ReplacedEditorSource({ source: canonicalStoryTypeScript("glass-ledger") }),
       ])
       send(s, restore)
       assert.strictEqual(s.model.draftNonce, nonce + 1)
@@ -173,24 +179,24 @@ layer(TestServices, { timeout: "300 seconds", excludeTestServices: true })("Fork
       assert.isNotNull(stateOf(s).verify.problem)
       assert.match(yield* rejected(setModePlan(clean, { mode: "read", draft: "clean" })), /Verify mode/u)
       assert.deepStrictEqual((yield* Effect.orDie(setModePlan(clean, { mode: "read" }))).messages, [
-        AppMessage.SelectedModeTab({ value: "read" }),
+        AppMessageSchema.SelectedModeTab({ value: "read" }),
       ])
       drain(s)
     })
   )
 
-  it.effect("switches to Room 4B on a fresh session and opens the guide and inline explainers", () =>
+  it.effect("switches to Room 4B on a fresh session and opens the Guide and its topics", () =>
     Effect.gen(function* switchesAndExplains() {
       const s = yield* boot("/", "glass-ledger")
 
-      yield* settle(s, OpenStory)
+      s.expectExact()
 
       const glass = stateOf(s)
       const room = selectStoryPlan(glass, "room-4b")
 
-      assert.deepStrictEqual(room.messages, [AppMessage.SelectedStoryTab({ value: "room-4b" })])
+      assert.deepStrictEqual(room.messages, [AppMessageSchema.SelectedStoryTab({ value: "room-4b" })])
       assert.deepStrictEqual(selectStoryPlan(glass, "glass-ledger").messages, [])
-      s.send(AppMessage.ChangedRoute({ route: routeAt("/?story=room-4b") }))
+      s.send(AppMessageSchema.ChangedRoute({ route: routeAt("/?story=room-4b") }))
       assert.isFalse(room.done(stateOf(s)))
       yield* settle(s, OpenStory)
       assert.isTrue(room.done(stateOf(s)))
@@ -199,7 +205,7 @@ layer(TestServices, { timeout: "300 seconds", excludeTestServices: true })("Fork
 
       const guide = yield* Effect.orDie(toggleExplainPlan(stateOf(s), {}))
 
-      assert.deepStrictEqual(guide.messages, [AppMessage.ToggledExplainAll()])
+      assert.deepStrictEqual(guide.messages, [AppMessageSchema.ToggledExplainAll()])
       send(s, guide)
       assert.isTrue(guide.done(stateOf(s)))
 
@@ -207,12 +213,12 @@ layer(TestServices, { timeout: "300 seconds", excludeTestServices: true })("Fork
 
       send(s, code)
       assert.isTrue(code.done(stateOf(s)))
-      assert.match(stateOf(s).explain.card?.title ?? "", /Live Story Code/u)
+      assert.match(stateOf(s).explain.card?.title ?? "", /Live Story Script/u)
       assert.match(yield* rejected(toggleExplainPlan(stateOf(s), { topic: "verify" })), /Verify mode/u)
 
       const off = yield* Effect.orDie(toggleExplainPlan(stateOf(s), { open: false }))
 
-      assert.deepStrictEqual(off.messages, [AppMessage.ClosedExplain(), AppMessage.ToggledExplainAll()])
+      assert.deepStrictEqual(off.messages, [AppMessageSchema.ClosedExplain()])
       send(s, off)
       assert.isTrue(off.done(stateOf(s)))
       drain(s)
@@ -223,7 +229,7 @@ layer(TestServices, { timeout: "300 seconds", excludeTestServices: true })("Fork
     Effect.gen(function* registersTools() {
       const s = yield* boot("/", "glass-ledger")
 
-      yield* settle(s, OpenStory)
+      s.expectExact()
 
       const sent: AppMessage[] = []
       const latest = yield* SubscriptionRef.make(stateOf(s))
@@ -232,7 +238,7 @@ layer(TestServices, { timeout: "300 seconds", excludeTestServices: true })("Fork
         sent.push(message)
       })
 
-      const port: ForkstoryPort = { ...live, settle: () => Effect.succeedNone }
+      const port: ForkStoryPort = { ...live, settle: () => Effect.succeedNone }
       const realm = { document: {} }
       const handle = registerWebMcpTools(forkstoryTools(port), realm)
       const inspector = webMcpInspector(realm)
@@ -278,8 +284,8 @@ layer(TestServices, { timeout: "300 seconds", excludeTestServices: true })("Fork
       assert.match(textOf(chose), /"applied":\["RequestedChoice"\]/u)
       yield* Effect.promise(() => inspector.callTool("forkstory_set_mode", { mode: "verify", draft: "broken" }))
       assert.deepStrictEqual(sent, [
-        AppMessage.RequestedChoice({ choice: 1 }),
-        AppMessage.SelectedModeTab({ value: "prove" }),
+        AppMessageSchema.RequestedChoice({ choice: 1 }),
+        AppMessageSchema.SelectedModeTab({ value: "prove" }),
       ])
       handle.dispose()
       assert.lengthOf(inspector.listTools(), 0)

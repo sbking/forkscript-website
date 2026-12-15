@@ -1,28 +1,16 @@
 import { Router } from "@effect/ui"
 import { BrowserRouter, HtmlHydrate } from "@effect/ui/html"
-/**
- * The browser entry: adopts the page the server rendered, with its Model and its `Parses` result, and runs
- * further parses in a Web Worker. It provides the browser's platform Layers: the Router and the engine.
- */
 import { installBrowserYieldShim } from "@forkscript-website/forkscript-runtime/BrowserYield"
 import { Effect, Schema } from "effect"
 
-import { App } from "./App.ts"
+import { App } from "./app.ts"
 import { AppRoute } from "./routes.ts"
-import { ParseEngine } from "./services/ParseEngine.ts"
+import { ParseEngine } from "./services/parse-engine.ts"
 
-// The ForkScript VM yields between slices with `setImmediate`, which browsers lack. Runs normally happen in the
-// worker, which installs its own; the main thread needs it for the in-process fallback.
 installBrowserYieldShim()
 
-// Vite bundles the worker from this `new Worker(new URL(...))` expression, so it stays in the browser entry.
-const spawnParser = () => new Worker(new URL("./worker/parse.worker.ts", import.meta.url), { type: "module" })
+const spawnParser = () => new Worker(new URL("worker/parse.worker.ts", import.meta.url), { type: "module" })
 
-/**
- * The page state `HtmlServerHttp` writes into `<script id="state">`: each instance's saved state by path, and the
- * `~`-prefixed entries the hydrating runtime reads. `@effect/ui` decodes each instance's Model with its own Schema;
- * this checks the envelope, so malformed JSON fails here, with a message, rather than inside hydration.
- */
 const HydrationState = Schema.fromJsonString(
   Schema.StructWithRest(
     Schema.Struct({
@@ -35,13 +23,18 @@ const HydrationState = Schema.fromJsonString(
   )
 )
 
-const hydrate = Effect.gen(function* () {
-  const state = yield* Schema.decodeUnknownEffect(HydrationState)(document.getElementById("state")?.textContent ?? "{}")
-  const container = document.getElementById("app")
-  if (container === null) return yield* Effect.die(new Error("The page has no #app element to hydrate"))
+const hydrate = Effect.gen(function* adopt() {
+  const state = yield* Schema.decodeEffect(HydrationState)(document.querySelector("#state")?.textContent ?? "{}")
+  const container = document.querySelector("#app")
+
+  if (container === null) {
+    return yield* Effect.die(new Error("The page has no #app element to hydrate"))
+  }
+
   const root = yield* HtmlHydrate.hydrateEffect(App, Router.props(AppRoute), container, state)
   yield* root.adopted
-  document.documentElement.dataset["hydrated"] = "true"
+  document.documentElement.dataset.hydrated = "true"
+
   return yield* Effect.never
 }).pipe(
   Effect.scoped,

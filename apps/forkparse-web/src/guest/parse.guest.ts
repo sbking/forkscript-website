@@ -5,7 +5,7 @@
  * `scripts/build-guest.ts` strips each guest module line-for-line into `parse.guest.bundle.ts`. The host appends
  * `return runParse(request)` to the assembled engine.
  */
-import type { GuestOutcome, ParseRequest } from "../domain/Parse.ts"
+import type { GuestOutcome, ParseRequest } from "../domain/parse.ts"
 import type { BnfGuestExports } from "./bnf.guest.ts"
 import type { EnglishGuestExports } from "./english.guest.ts"
 import type { ParseCoreExports } from "./parse.core.guest.ts"

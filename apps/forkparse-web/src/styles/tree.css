@@ -1,0 +1,224 @@
+.tree-figure {
+  border-top: var(--rule);
+  padding-top: clamp(10px, 1.6vh, 19px);
+}
+.reading-bar,
+.reading-nav,
+.tree-key,
+.legend,
+.key,
+.gloss {
+  display: flex;
+  align-items: center;
+}
+.reading-bar {
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 8px 14px;
+}
+.parse-count {
+  font-size: clamp(20px, 1.75vw, 28px);
+  font-weight: 600;
+  letter-spacing: -0.033em;
+  line-height: 1.15;
+}
+.parse-num {
+  font-size: 1.32em;
+  line-height: 1;
+  font-weight: 650;
+  letter-spacing: -0.055em;
+  color: var(--ultramarine);
+}
+.parse-count:is(.is-capped, .is-none) .parse-num {
+  color: var(--red-text);
+}
+.reading-nav {
+  gap: 7px;
+}
+.reading-index {
+  font: 500 15px var(--mono);
+  padding-inline: 4px;
+}
+.gloss {
+  gap: 9px;
+  font-weight: 500;
+  line-height: 1.35;
+  font-size: clamp(17px, 1.39vw, 23px);
+  letter-spacing: -0.022em;
+  margin: 10px 0 13px;
+  text-wrap: pretty;
+}
+.gloss-index {
+  color: var(--ultramarine);
+  font: 600 14px/1.3 var(--mono);
+}
+.gloss-text {
+  overflow-wrap: anywhere;
+}
+.tree-scroll {
+  --tick: linear-gradient(var(--line), var(--line));
+  background:
+    var(--tick) left top/12px 1px,
+    var(--tick) left top/1px 12px,
+    var(--tick) right top/12px 1px,
+    var(--tick) right top/1px 12px,
+    var(--tick) left bottom/12px 1px,
+    var(--tick) left bottom/1px 12px,
+    var(--tick) right bottom/12px 1px,
+    var(--tick) right bottom/1px 12px,
+    radial-gradient(circle at center, #e7e4db 0.65px, transparent 0.85px) 50% 50%/21px 21px var(--paper);
+  background-repeat: no-repeat, no-repeat, no-repeat, no-repeat, no-repeat, no-repeat, no-repeat, no-repeat, repeat;
+  overflow-x: auto;
+  overscroll-behavior-inline: contain;
+  display: grid;
+  align-items: center;
+  min-height: clamp(325px, calc(100dvh - 487px), 550px);
+  padding-block: 13px;
+}
+.syntax-tree {
+  width: 100%;
+  height: auto;
+  max-height: clamp(315px, calc(100dvh - 505px), 524px);
+  margin-inline: auto;
+  font-family: var(--mono);
+  text-rendering: geometricPrecision;
+}
+.tree-scroll.is-wide .syntax-tree {
+  max-height: none;
+}
+.is-compact .tree-scroll,
+.atlas[data-specimen="precedence"] .tree-scroll {
+  min-height: clamp(276px, calc(100dvh - 566px), 456px);
+}
+.is-compact .syntax-tree,
+.atlas[data-specimen="precedence"] .syntax-tree {
+  max-height: clamp(276px, calc(100dvh - 588px), 436px);
+}
+.syntax-tree .edge {
+  stroke: var(--ink);
+  stroke-width: 1.4;
+  stroke-linecap: square;
+}
+.edge.is-divergent {
+  stroke: var(--ultramarine);
+  stroke-width: 2;
+}
+.junction {
+  stroke: none;
+  fill: var(--ultramarine);
+}
+.phrase-label,
+.leaf-tag,
+.leaf-word,
+.root-value,
+.fork-note {
+  font-weight: 600;
+  fill: var(--ink);
+}
+.phrase-label {
+  font-size: 16px;
+}
+.phrase.is-divergent .phrase-label {
+  fill: var(--ultramarine);
+}
+.phrase-halo {
+  fill: var(--paper);
+}
+.fork-pill {
+  fill: var(--ultramarine);
+}
+.phrase.is-fork .phrase-label {
+  fill: white;
+}
+.fork-halo {
+  fill: var(--blue-wash);
+  stroke: var(--ultramarine);
+  stroke-width: 0.8;
+}
+.fork-note {
+  font-size: 9.9px;
+  fill: var(--ultramarine);
+}
+.leaf-tag {
+  font-size: 11.4px;
+  fill: var(--slate);
+}
+.leaf-pill {
+  fill: var(--green-wash);
+  stroke: var(--emerald);
+  stroke-width: 1;
+}
+.leaf-word {
+  font-size: 14px;
+  fill: var(--emerald);
+}
+.leaf.is-shifted .leaf-tag {
+  fill: var(--pos-ink, var(--ultramarine));
+}
+.leaf.is-shifted .leaf-pill {
+  stroke: var(--pos-ink, var(--emerald));
+  fill: var(--pos-ground, var(--green-wash));
+}
+.leaf.is-shifted .leaf-word {
+  fill: var(--pos-ink, var(--emerald));
+}
+.root-pill {
+  fill: var(--green-wash);
+}
+.root-value {
+  font-size: 15px;
+  fill: var(--emerald);
+}
+.arc-rule {
+  stroke: var(--ultramarine);
+  stroke-width: 1.8;
+  stroke-dasharray: 5 4;
+  fill: none;
+}
+.arc-end {
+  stroke: var(--paper);
+  stroke-width: 1.4;
+  fill: var(--ultramarine);
+}
+.tree-key,
+.legend {
+  flex-wrap: wrap;
+  gap: 7px 21px;
+  color: var(--slate);
+  font-size: var(--small);
+  line-height: 1.35;
+  font-weight: 500;
+}
+.tree-key {
+  margin-top: 12px;
+}
+.key {
+  gap: 7px;
+}
+.key::before {
+  content: "";
+  display: block;
+  width: 16px;
+  height: 3px;
+  background: var(--ink);
+  flex: none;
+}
+.key-divergent::before,
+.key-fork::before {
+  background: var(--ultramarine);
+}
+.key-leaf::before {
+  background: var(--green-wash);
+  border: 1px solid var(--emerald);
+  height: 10px;
+}
+.key-arc::before {
+  background: none;
+  border-top: 2px dashed var(--ultramarine);
+}
+.scroll-hint {
+  color: var(--ultramarine);
+}
+.compare-note {
+  max-width: 100%;
+}

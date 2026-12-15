@@ -2,18 +2,28 @@ import { DevToolsVite } from "@effect/ui-devtools/node"
 import { plugin as htmlServer } from "@effect/ui/html/HtmlServerVite"
 import { defineConfig } from "vite"
 
-/** The public base path, such as `/forkparse/` behind a reverse proxy. Always starts and ends with `/`. */
 const basePath = (raw: string | undefined): string => {
-  const trimmed = (raw ?? "/").trim().replace(/^\/+|\/+$/g, "")
+  const trimmed = (raw ?? "/").trim().replaceAll(/^\/+|\/+$/gu, "")
+
   return trimmed === "" ? "/" : `/${trimmed}/`
 }
 
+const rolldownOptions = {
+  output: {
+    codeSplitting: {
+      groups: [
+        { name: "effect", test: "/node_modules/effect/" },
+        { name: "effect-ui", test: "/node_modules/@effect/ui" },
+        { name: "forkscript-library", test: /forkscript\/dist\/(?:compiler|stdlib)\//u },
+        { name: "forkscript", test: "/node_modules/forkscript/" },
+      ],
+    },
+  },
+}
+
 export default defineConfig({
-  base: basePath(process.env["BASE_PATH"]),
+  base: basePath(process.env.BASE_PATH),
   plugins: [
-    // `vite dev` renders every page on the server; `vite build` builds the client, then the server entry, and
-    // prerenders `prerender` from `src/entry.server.ts`. `dist/server/index.js` is the production SSR handler that
-    // `src/server.ts` serves.
     htmlServer({ entry: "/src/entry.server.ts", serverOutDir: "dist/server" }),
     DevToolsVite.plugin({ overlay: { position: "BottomLeft" } }),
   ],
@@ -21,11 +31,11 @@ export default defineConfig({
     outDir: "dist/client",
     emptyOutDir: true,
     target: "es2022",
-    // The guest engine ships as JSON string literals (`parse.guest.bundle.ts`), which no minifier
-    // rewrites, so the VM runs them byte for byte: minify like any other app.
     minify: true,
+    rolldownOptions,
   },
   worker: {
     format: "es",
+    rolldownOptions,
   },
 })

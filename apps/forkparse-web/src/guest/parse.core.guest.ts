@@ -11,7 +11,7 @@
  * - `Fx.shared` cells track cross-branch telemetry and enforce the branch cap cleanly.
  */
 import type { FxGlobal, SharedCell } from "@forkscript-website/forkscript-runtime"
-import type { Frame, FrameKind, FrameOp, RegexPath, Telemetry, TreeNode } from "../domain/Parse.ts"
+import type { Frame, FrameKind, FrameOp, RegexPath, Telemetry, TreeNode } from "../domain/parse.ts"
 
 declare const Fx: FxGlobal
 
@@ -31,6 +31,10 @@ export interface Leaf {
 }
 
 /** Run telemetry and sampled backtracking trace produced by `explore`. */
+interface TracedPath extends RegexPath {
+  readonly terminal: Frame
+}
+
 export interface ExplorationLog {
   frames: Array<Frame>
   frameTotal: number
@@ -40,7 +44,7 @@ export interface ExplorationLog {
    * One representative path per bucket of `stride` consecutive paths so the flame-strip spans the whole run:
    * `paths[index]` stands for paths `index * stride` through `(index + 1) * stride - 1`, keeping the deepest rewind.
    */
-  paths: Array<RegexPath>
+  paths: Array<TracedPath>
   pathTotal: number
   stride: number
   /** Shallowest fork resumed since the previous path ended. */
@@ -66,8 +70,13 @@ export interface Diagnostic {
 // `Fx.define` is type-only (no runtime arity): each handler clause's formal parameters determine where `k` lands.
 const Parse = Fx.define<{
   // Resumes once per option, with its index.
-  choose(count: number, label: string, pos: number, meta?: ForkMeta): number
-  // Unwinds only this branch; others go on.
+  choose(
+    count: number,
+    label: string,
+    pos: number,
+    meta?: ForkMeta
+  ): number
+  // Sibling branches continue.
   fail(reason: string, pos: number, detail?: string): never
 }>("Parse")
 
@@ -139,20 +148,13 @@ function explore<T>(
     label: string,
     alt: number,
     partition: string
-  ): void {
+  ): Frame {
     const step = log.value.frameTotal++
-    if (log.value.frames.length < FrameLimit) {
-      log.value.frames.push({
-        step,
-        kind,
-        op,
-        pathIndex,
-        pos,
-        label,
-        alt,
-        partition,
-      })
+    const frame = {
+      step, kind, op, pathIndex, pos, label, alt, partition,
     }
+    if (step < FrameLimit) log.value.frames.push(frame)
+    return frame
   }
 
   /**
@@ -164,13 +166,15 @@ function explore<T>(
     return candidate.fork >= 0 && (kept.fork < 0 || candidate.fork < kept.fork)
   }
 
-  function recordPath(end: number, partition: string, matched: boolean): void {
+  function recordPath(terminal: Frame): void {
+    const { pos: end, partition } = terminal
+    const matched = terminal.kind === "match"
     const pathIndex = log.value.pathTotal++
     log.value.reach = Math.max(log.value.reach, end)
     // Every path consumes its own fork so a sampled row never inherits a skipped path's shallower fork.
     const fork = log.value.divergedAt
     log.value.divergedAt = -1
-    const row: RegexPath = { pathIndex, end, fork, partition, matched }
+    const row: TracedPath = { pathIndex, end, fork, partition, matched, terminal }
     const stride = log.value.stride
     const keptCount = log.value.paths.length
     const previous = keptCount > 0 ? log.value.paths[keptCount - 1] : undefined
@@ -184,7 +188,7 @@ function explore<T>(
     log.value.paths.push(row)
     if (log.value.paths.length >= PathLimit) {
       // Merge adjacent buckets into pairs twice as wide, keeping the deeper rewind of each pair.
-      const merged: Array<RegexPath> = []
+      const merged: Array<TracedPath> = []
       for (let bucketIndex = 0; bucketIndex < log.value.paths.length; bucketIndex += 2) {
         const first = log.value.paths[bucketIndex]
         const second = log.value.paths[bucketIndex + 1]
@@ -232,15 +236,13 @@ function explore<T>(
   function noteDeadEnd(reason: string, pos: number, detail = ""): void {
     stats.value.aborts++
     stats.value.branches++
-    recordFrame("abort", "abort", log.value.pathTotal, pos, reason, 0, detail)
-    recordPath(pos, detail, false)
+    recordPath(recordFrame("abort", "abort", log.value.pathTotal, pos, reason, 0, detail))
   }
 
   function noteMatch(leaf: Leaf): void {
     stats.value.parses++
     stats.value.branches++
-    recordFrame("match", "match", log.value.pathTotal, leaf.end, "match", 0, leaf.partition)
-    recordPath(leaf.end, leaf.partition, true)
+    recordPath(recordFrame("match", "match", log.value.pathTotal, leaf.end, "match", 0, leaf.partition))
   }
 
   const handler = Fx.handler(Parse, {
@@ -248,13 +250,13 @@ function explore<T>(
       stats.value.forks++
       const found: Array<T> = []
       let alt = 0
-      // The rest of the parse, once per option: each its own world.
+      // Resume each option in its own world.
       for (; alt < count && !stopped(); alt++) {
         noteResume(pos, label, meta, alt)
         for (const value of k.resume(alt)) found.push(value)
       }
       if (alt < count) {
-        // Options never tried unwind too: their finally blocks run.
+        // Untried options also run their cleanup.
         const why = done() ? "matched" : "branch_cap"
         noteCut(pos, label, alt, why)
         k.abort(why)
@@ -272,7 +274,7 @@ function explore<T>(
     },
   })
 
-  /** The parser, inside the cleanup a pruned branch still runs. */
+  // Every path runs its cleanup, including failures.
   function guarded(): T {
     try {
       return body()

@@ -3,13 +3,14 @@ import { Html } from "@effect/ui/html"
 import { registerWebMcpToolsScoped } from "@forkscript-website/forkscript-runtime/webmcp"
 import { Effect, Queue, Schema, Stream, SubscriptionRef } from "effect"
 
-import { AppMessage } from "../AppMessage.ts"
-import { ForkstoryStateSchema } from "./forkstory-state.ts"
+import { AppMessageSchema } from "../app-message.ts"
+import type { AppMessage } from "../app-message.ts"
+import { ForkStoryStateSchema } from "./forkstory-state.ts"
 import { forkstoryPortWith, forkstoryTools } from "./forkstory-tools.ts"
 
-export const RegisterForkstoryTools = Mount.makeStream(
-  "RegisterForkstoryTools",
-  { args: { state: ForkstoryStateSchema } },
+export const RegisterForkStoryTools = Mount.makeStream(
+  "RegisterForkStoryTools",
+  { args: { state: ForkStoryStateSchema } },
   (_node: HTMLElement, { state }, changes) =>
     Stream.callback<AppMessage>(
       Effect.fnUntraced(function* registerTools(queue) {
@@ -29,38 +30,38 @@ export const RegisterForkstoryTools = Mount.makeStream(
     )
 )
 
-export const ForkstoryWebMcpMessageSchema = UiSchema.TaggedEnum({
-  RelayedMessage: { message: AppMessage },
+export const ForkStoryWebMcpMessageSchema = UiSchema.TaggedEnum({
+  RelayedMessage: { message: AppMessageSchema },
 })
 
-export type ForkstoryWebMcpMessage = typeof ForkstoryWebMcpMessageSchema.Type
+export type ForkStoryWebMcpMessage = typeof ForkStoryWebMcpMessageSchema.Type
 
-export const ForkstoryWebMcpEventsSchema = UiSchema.TaggedEnum({
-  RequestedMessage: { message: AppMessage },
+export const ForkStoryWebMcpEventsSchema = UiSchema.TaggedEnum({
+  RequestedMessage: { message: AppMessageSchema },
 })
 
-export type ForkstoryWebMcpEvents = typeof ForkstoryWebMcpEventsSchema.Type
+export type ForkStoryWebMcpEvents = typeof ForkStoryWebMcpEventsSchema.Type
 
-const ForkstoryWebMcpDef = Html.component({
-  name: "ForkstoryWebMcp",
-  props: ForkstoryStateSchema,
+const ForkStoryWebMcpDef = Html.component({
+  name: "ForkStoryWebMcp",
+  props: ForkStoryStateSchema,
   model: Schema.Struct({}),
-  message: ForkstoryWebMcpMessageSchema,
-  events: ForkstoryWebMcpEventsSchema,
+  message: ForkStoryWebMcpMessageSchema,
+  events: ForkStoryWebMcpEventsSchema,
 })
 
-export const ForkstoryWebMcp = ForkstoryWebMcpDef.make({
+export const ForkStoryWebMcp = ForkStoryWebMcpDef.make({
   init: () => ({}),
   update: {
-    RelayedMessage: ($, { message }) => $.emit(ForkstoryWebMcpEventsSchema.RequestedMessage({ message })),
+    RelayedMessage: ($, { message }) => $.emit(ForkStoryWebMcpEventsSchema.RequestedMessage({ message })),
   },
   view: (h) =>
     h.span
       .attrs({ id: "forkstory-webmcp", "aria-hidden": "true" })
       .attr("hidden", "")
       .onMount(
-        RegisterForkstoryTools({ state: h.props }).pipe(
-          Mount.map((message) => ForkstoryWebMcpMessageSchema.RelayedMessage({ message }))
+        RegisterForkStoryTools({ state: h.props }).pipe(
+          Mount.map((message) => ForkStoryWebMcpMessageSchema.RelayedMessage({ message }))
         )
       ),
 })

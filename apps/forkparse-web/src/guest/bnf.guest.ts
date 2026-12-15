@@ -3,7 +3,7 @@
  * Precedence specimen.
  */
 import type { FxGlobal, SharedCell } from "@forkscript-website/forkscript-runtime"
-import type { ParseReport, Reading, TreeNode } from "../domain/Parse.ts"
+import type { ParseReport, Reading, TreeNode } from "../domain/parse.ts"
 import type { ParseCoreExports } from "./parse.core.guest.ts"
 
 declare const Fx: FxGlobal
@@ -134,11 +134,17 @@ function bnfParser(
 ): () => TreeNode {
   const rules = grammar.rules
   const isNumber = (token: string) => /^\d/.test(token)
-  const isIdentifier = (token: string) => /^[A-Za-z_]/.test(token)
+  const isIdentifier = (token: string) =>
+    /^[A-Za-z_]/.test(token)
 
-  /** A quoted terminal matches literally; `num` and `id` match classes. */
-  function matches(sym: GrammarSymbol, token: string | undefined): boolean {
-    if (token === undefined || sym.kind === "rule") return false
+  // Quoted terminals match literally.
+  function matches(
+    sym: GrammarSymbol,
+    token: string | undefined
+  ): boolean {
+    if (token === undefined || sym.kind === "rule") {
+      return false
+    }
     if (sym.kind === "quoted") return token === sym.text
     if (sym.text === "num") return isNumber(token)
     if (sym.text === "id") return isIdentifier(token)
@@ -146,41 +152,60 @@ function bnfParser(
   }
 
   return () => {
-    /** Active `(rule, span)` frames on this branch's derivation stack. */
+    // Active rule spans on this branch.
     const active: Array<string> = []
 
     /** Derives `sym` over `from..to`, forking per alt. */
-    function deriveRule(sym: GrammarSymbol, from: number, to: number): TreeNode {
-      if (sym.kind !== "rule") return leafOf(sym, from, to)
+    function deriveRule(
+      sym: GrammarSymbol,
+      from: number,
+      to: number
+    ): TreeNode {
+      if (sym.kind !== "rule") {
+        return leafOf(sym, from, to)
+      }
       enterRule(sym.text, from, to)
       try {
         const alts = fittingAlts(sym.text, from, to)
-        const tag = alts.length > 1 ? `${sym.text} →` : null
+        const tag = alts.length > 1
+          ? `${sym.text} →` : null
         const pick = tag
           ? Parse.choose(alts.length, tag, from) : 0
         const chosen = alts[pick] ?? []
         const parts = deriveSequence(chosen, from, to)
         return phrase(sym.text, parts, tag)
-      } finally { leaveRule() }
+      } finally {
+        leaveRule()
+      }
     }
 
-    /** Splits `from..to` across `symbols`, forking per split. */
-    function deriveSequence(symbols: ReadonlyArray<GrammarSymbol>, from: number, to: number): Array<TreeNode> {
+    // Split the span across the chosen symbols.
+    function deriveSequence(
+      symbols: readonly GrammarSymbol[],
+      from: number,
+      to: number
+    ): TreeNode[] {
       const parts: Array<TreeNode> = []
       let at = from
       for (const sym of symbols) {
-        const ends = spanEnds(symbols, parts.length, at, to)
+        const index = parts.length
+        const ends = spanEnds(symbols, index, at, to)
         const label = `split ${sym.text}`
         const pick = ends.length === 1
           ? 0 : Parse.choose(ends.length, label, at)
-        parts.push(deriveRule(sym, at, ends[pick] ?? to))
-        at = ends[pick] ?? to
+        const end = ends[pick] ?? to
+        parts.push(deriveRule(sym, at, end))
+        at = end
       }
       return parts
     }
 
-    /** Guards against left-recursive cycles and `DepthLimit` overflow. */
-    function enterRule(name: string, start: number, end: number): void {
+    // Reject cycles without banning left recursion.
+    function enterRule(
+      name: string,
+      start: number,
+      end: number
+    ): void {
       const key = `${name}@${start}:${end}`
       if (active.includes(key)) {
         Parse.fail("left-recursive cycle", start, key)
@@ -196,7 +221,7 @@ function bnfParser(
       active.pop()
     }
 
-    /** Rule alternatives short enough to fit inside `start..end`. */
+    // Only consider rules that fit the span.
     function fittingAlts(
       name: string,
       start: number,
@@ -218,10 +243,15 @@ function bnfParser(
       end: number
     ): TreeNode {
       const token = tokens[start]
-      if (end !== start + 1 || token === undefined || !matches(sym, token)) {
-        return Parse.fail(`expected ${sym.text}`, start, token ?? "end")
+      if (
+        end !== start + 1 ||
+        token === undefined ||
+        !matches(sym, token)
+      ) {
+        const reason = `expected ${sym.text}`
+        return Parse.fail(reason, start, token ?? "end")
       }
-      // Keep quoted `'id'` or `'num'` distinct from the token class.
+      // Distinguish quoted tokens from token classes.
       const quotedClass =
         sym.kind === "quoted" &&
         (sym.text === "num" || sym.text === "id")
@@ -229,7 +259,7 @@ function bnfParser(
       return leafNode(label, token, start, null)
     }
 
-    /** Valid end indices for `symbols[symbolIndex]` starting at `at`. */
+    // Each valid end is a possible split point.
     function spanEnds(
       symbols: ReadonlyArray<GrammarSymbol>,
       symbolIndex: number,
@@ -242,12 +272,13 @@ function bnfParser(
       if (sym.kind !== "rule") return [at + 1]
       const nextSymbol = symbols[symbolIndex + 1]
       const ends: Array<number> = []
-      for (let splitEnd = at + 1; splitEnd <= end - remaining; splitEnd++) {
+      const last = end - remaining
+      for (let split = at + 1; split <= last; split++) {
         const canFollow =
           nextSymbol === undefined ||
           nextSymbol.kind === "rule" ||
-          matches(nextSymbol, tokens[splitEnd])
-        if (canFollow) ends.push(splitEnd)
+          matches(nextSymbol, tokens[split])
+        if (canFollow) ends.push(split)
       }
       if (ends.length === 0) {
         Parse.fail(`no room for ${sym.text}`, at, sym.text)
@@ -255,7 +286,9 @@ function bnfParser(
       return ends
     }
 
-    const root: GrammarSymbol = { kind: "rule", text: grammar.start }
+    const root: GrammarSymbol = {
+      kind: "rule", text: grammar.start,
+    }
     return deriveRule(root, 0, tokens.length)
   }
 }

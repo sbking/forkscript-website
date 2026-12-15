@@ -6,7 +6,7 @@ const scrollPausedLineIntoView = (listing: HTMLElement, line: HTMLElement, maxSc
   const lineTop = line.getBoundingClientRect().top - listing.getBoundingClientRect().top + listing.scrollTop
   const target = lineTop - Math.round((listing.clientHeight - line.offsetHeight) * 0.35)
 
-  listing.scrollTop = Math.max(0, Math.min(maxScroll, target))
+  listing.scrollTop = Math.max(0, Math.min(maxScroll, Math.round(target / 19) * 19))
 }
 
 export const RevealPausedLine = Mount.make("RevealPausedLine", {}, (listing: HTMLElement) =>
@@ -24,7 +24,9 @@ export const RevealPausedLine = Mount.make("RevealPausedLine", {}, (listing: HTM
         return
       }
 
-      const line = listing.querySelector<HTMLElement>(".src-line.is-ask, .src-line.is-return")
+      const line = listing.querySelector<HTMLElement>(
+        ".src-line.is-ask, .src-line.is-return, .hl-line.is-error, .hl-line.is-bug"
+      )
 
       if (line === null) {
         return

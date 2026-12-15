@@ -8,44 +8,45 @@ import type {
 import { Data, Duration, Effect, Option, Schema, Stream, SubscriptionRef } from "effect"
 import type { Predicate } from "effect"
 
-import { ExplainId } from "#components/Explain"
-import { StoryNodeId } from "#domain/GlassLedger"
-import { StoryId } from "#domain/SealToken"
+import { StoryIdSchema } from "#domain/seal-token"
+import type { StoryId } from "#domain/seal-token"
+import { StoryNodeIdSchema } from "#domain/story-types"
 
-import { AppMessage } from "../AppMessage.ts"
-import { explainTopics, ForkstoryModeSchema, ForkstoryPresetSchema, storyIds, topicMode } from "./forkstory-state.ts"
-import type { ForkstoryBranch, ForkstoryMode, ForkstoryPreset, ForkstoryState } from "./forkstory-state.ts"
+import { ExplainIdSchema, AppMessageSchema } from "../app-message.ts"
+import type { AppMessage } from "../app-message.ts"
+import { explainTopics, ForkStoryModeSchema, ForkStoryPresetSchema, storyIds, topicMode } from "./forkstory-state.ts"
+import type { ForkStoryBranch, ForkStoryMode, ForkStoryPreset, ForkStoryState } from "./forkstory-state.ts"
 
-export class ForkstoryToolRejected extends Data.TaggedError("ForkstoryToolRejected")<{ readonly message: string }> {}
+export class ForkStoryToolRejected extends Data.TaggedError("ForkStoryToolRejected")<{ readonly message: string }> {}
 
-export interface ForkstoryPort {
-  readonly current: Effect.Effect<ForkstoryState>
+export interface ForkStoryPort {
+  readonly current: Effect.Effect<ForkStoryState>
   readonly dispatch: (messages: readonly AppMessage[]) => Effect.Effect<void>
   readonly settle: (
-    done: Predicate.Predicate<ForkstoryState>,
+    done: Predicate.Predicate<ForkStoryState>,
     wait: Duration.Duration
-  ) => Effect.Effect<Option.Option<ForkstoryState>>
+  ) => Effect.Effect<Option.Option<ForkStoryState>>
   readonly run: <A>(effect: Effect.Effect<A>) => Promise<A>
 }
 
-export interface ForkstoryPlan {
+export interface ForkStoryPlan {
   readonly messages: readonly AppMessage[]
-  readonly done: Predicate.Predicate<ForkstoryState>
+  readonly done: Predicate.Predicate<ForkStoryState>
   readonly wait: Duration.Duration
-  readonly followUp?: (settled: ForkstoryState) => Effect.Effect<ForkstoryPlan, ForkstoryToolRejected>
+  readonly followUp?: (settled: ForkStoryState) => Effect.Effect<ForkStoryPlan, ForkStoryToolRejected>
 }
 
-interface ForkstoryOutcome {
+interface ForkStoryOutcome {
   readonly applied: readonly string[]
   readonly settled: boolean
-  readonly state: ForkstoryState
+  readonly state: ForkStoryState
 }
 
 export const forkstoryPort = (
-  latest: SubscriptionRef.SubscriptionRef<ForkstoryState>,
+  latest: SubscriptionRef.SubscriptionRef<ForkStoryState>,
   offer: (message: AppMessage) => void,
   run: <A>(effect: Effect.Effect<A>) => Promise<A>
-): ForkstoryPort => ({
+): ForkStoryPort => ({
   current: SubscriptionRef.get(latest),
   dispatch: (messages) =>
     Effect.sync(() => {
@@ -64,9 +65,9 @@ export const forkstoryPort = (
 })
 
 export const forkstoryPortWith = (
-  latest: SubscriptionRef.SubscriptionRef<ForkstoryState>,
+  latest: SubscriptionRef.SubscriptionRef<ForkStoryState>,
   offer: (message: AppMessage) => void
-): Effect.Effect<ForkstoryPort> =>
+): Effect.Effect<ForkStoryPort> =>
   Effect.context().pipe(Effect.map((context) => forkstoryPort(latest, offer, Effect.runPromiseWith(context))))
 
 export const storyWait = Duration.seconds(30)
@@ -77,11 +78,11 @@ const NonNegativeIntSchema = Schema.Int.check(Schema.isGreaterThanOrEqualTo(0))
 
 export const GetStateInputSchema = Schema.Struct({})
 
-export const SelectStoryInputSchema = Schema.Struct({ story: StoryId })
+export const SelectStoryInputSchema = Schema.Struct({ story: StoryIdSchema })
 
 export const SetModeInputSchema = Schema.Struct({
-  mode: ForkstoryModeSchema,
-  draft: Schema.optionalKey(ForkstoryPresetSchema),
+  mode: ForkStoryModeSchema,
+  draft: Schema.optionalKey(ForkStoryPresetSchema),
 })
 
 export type SetModeInput = typeof SetModeInputSchema.Type
@@ -98,35 +99,35 @@ export type ChooseInput = typeof ChooseInputSchema.Type
 export const EditStoryCodeInputSchema = Schema.Struct({ source: Schema.NonEmptyString })
 
 export const ToggleExplainInputSchema = Schema.Struct({
-  topic: Schema.optionalKey(ExplainId),
+  topic: Schema.optionalKey(ExplainIdSchema),
   open: Schema.optionalKey(Schema.Boolean),
 })
 
 export type ToggleExplainInput = typeof ToggleExplainInputSchema.Type
 
-type ForkstoryToolFailure = Schema.SchemaError | ForkstoryToolRejected
+type ForkStoryToolFailure = Schema.SchemaError | ForkStoryToolRejected
 
-const reject = (message: string) => Effect.fail(new ForkstoryToolRejected({ message }))
+const reject = (message: string) => Effect.fail(new ForkStoryToolRejected({ message }))
 
-const onStory = (state: ForkstoryState): Effect.Effect<ForkstoryState, ForkstoryToolRejected> => {
+const onStory = (state: ForkStoryState): Effect.Effect<ForkStoryState, ForkStoryToolRejected> => {
   if (state.page !== "story") {
-    return reject("No story is on screen: this page is the 404. Open the Forkstory home page first.")
+    return reject("No story is on screen: this page is the 404. Open the ForkStory home page first.")
   }
 
-  return state.live ? Effect.succeed(state) : reject("Forkstory is still waking up in the browser. Try again shortly.")
+  return state.live ? Effect.succeed(state) : reject("ForkStory is still waking up in the browser. Try again shortly.")
 }
 
-const verifySettled = (state: ForkstoryState): boolean =>
+const verifySettled = (state: ForkStoryState): boolean =>
   state.verify.status === "failed" || (state.verify.status === "verified" && state.verify.current)
 
-const readSettled = (state: ForkstoryState): boolean => state.read.session === "ready" || state.read.session === "lost"
+const readSettled = (state: ForkStoryState): boolean => state.read.session === "ready" || state.read.session === "lost"
 
-export const stageSettled = (state: ForkstoryState): boolean =>
+export const stageSettled = (state: ForkStoryState): boolean =>
   state.mode === "verify" ? verifySettled(state) : readSettled(state)
 
-const modeTab = (mode: ForkstoryMode): string => (mode === "verify" ? "prove" : "read")
+const modeTab = (mode: ForkStoryMode): string => (mode === "verify" ? "prove" : "read")
 
-export const brief = (state: ForkstoryState) => ({
+export const brief = (state: ForkStoryState) => ({
   ...state,
   code: {
     file: state.code.file,
@@ -136,17 +137,17 @@ export const brief = (state: ForkstoryState) => ({
   },
 })
 
-const respond = (effect: Effect.Effect<WebMcpToolResult, ForkstoryToolFailure>): Effect.Effect<WebMcpToolResult> =>
+const respond = (effect: Effect.Effect<WebMcpToolResult, ForkStoryToolFailure>): Effect.Effect<WebMcpToolResult> =>
   Effect.match(effect, {
     onFailure: (failure) => textResult(failure.message, true),
     onSuccess: (result) => result,
   })
 
 const settleOutcome = (
-  port: ForkstoryPort,
-  before: ForkstoryState,
-  plan: ForkstoryPlan
-): Effect.Effect<ForkstoryOutcome> =>
+  port: ForkStoryPort,
+  before: ForkStoryState,
+  plan: ForkStoryPlan
+): Effect.Effect<ForkStoryOutcome> =>
   Effect.gen(function* settlePlan() {
     if (plan.done(before)) {
       return { applied: [], settled: true, state: before }
@@ -160,10 +161,10 @@ const settleOutcome = (
   })
 
 const outcomeOf = (
-  port: ForkstoryPort,
-  before: ForkstoryState,
-  plan: ForkstoryPlan
-): Effect.Effect<ForkstoryOutcome, ForkstoryToolRejected> =>
+  port: ForkStoryPort,
+  before: ForkStoryState,
+  plan: ForkStoryPlan
+): Effect.Effect<ForkStoryOutcome, ForkStoryToolRejected> =>
   Effect.gen(function* phasedOutcome() {
     const first = yield* settleOutcome(port, before, plan)
 
@@ -178,34 +179,34 @@ const outcomeOf = (
   })
 
 const enact = (
-  port: ForkstoryPort,
-  before: ForkstoryState,
-  plan: ForkstoryPlan
-): Effect.Effect<WebMcpToolResult, ForkstoryToolRejected> =>
+  port: ForkStoryPort,
+  before: ForkStoryState,
+  plan: ForkStoryPlan
+): Effect.Effect<WebMcpToolResult, ForkStoryToolRejected> =>
   Effect.map(outcomeOf(port, before, plan), (outcome) => textResult({ ...outcome, state: brief(outcome.state) }))
 
-export const selectStoryPlan = (state: ForkstoryState, story: StoryId): ForkstoryPlan => ({
-  messages: story === state.story ? [] : [AppMessage.SelectedStoryTab({ value: story })],
+export const selectStoryPlan = (state: ForkStoryState, story: StoryId): ForkStoryPlan => ({
+  messages: story === state.story ? [] : [AppMessageSchema.SelectedStoryTab({ value: story })],
   done: (next) => next.story === story && stageSettled(next),
   wait: storyWait,
 })
 
-const draftPlan = (state: ForkstoryState, draft: ForkstoryPreset): ForkstoryPlan => ({
-  messages: draft === state.draft ? [] : [AppMessage.SelectedDraftPreset({ preset: draft })],
+const draftPlan = (state: ForkStoryState, draft: ForkStoryPreset): ForkStoryPlan => ({
+  messages: draft === state.draft ? [] : [AppMessageSchema.SelectedDraftPreset({ preset: draft })],
   done: (next) => next.mode === "verify" && next.draft === draft && verifySettled(next),
   wait: storyWait,
 })
 
-const modePlan = (state: ForkstoryState, mode: ForkstoryMode): ForkstoryPlan => ({
-  messages: mode === state.mode ? [] : [AppMessage.SelectedModeTab({ value: modeTab(mode) })],
+const modePlan = (state: ForkStoryState, mode: ForkStoryMode): ForkStoryPlan => ({
+  messages: mode === state.mode ? [] : [AppMessageSchema.SelectedModeTab({ value: modeTab(mode) })],
   done: (next) => next.mode === mode && stageSettled(next),
   wait: storyWait,
 })
 
 export const setModePlan = (
-  state: ForkstoryState,
+  state: ForkStoryState,
   input: SetModeInput
-): Effect.Effect<ForkstoryPlan, ForkstoryToolRejected> => {
+): Effect.Effect<ForkStoryPlan, ForkStoryToolRejected> => {
   const { draft, mode } = input
 
   if (draft === undefined) {
@@ -226,13 +227,13 @@ export const setModePlan = (
   })
 }
 
-const rootOf = (state: ForkstoryState): ForkstoryBranch | undefined =>
+const rootOf = (state: ForkStoryState): ForkStoryBranch | undefined =>
   state.read.branches.find((branch) => branch.parent === null)
 
-const branchAt = (state: ForkstoryState, node: number): ForkstoryBranch | undefined =>
+const branchAt = (state: ForkStoryState, node: number): ForkStoryBranch | undefined =>
   state.read.branches.find((branch) => branch.node === node)
 
-const wantedNode = (state: ForkstoryState, input: ChooseInput): number | null | undefined => {
+const wantedNode = (state: ForkStoryState, input: ChooseInput): number | null | undefined => {
   if (input.beat !== undefined) {
     return state.read.beat?.trail[input.beat]?.node
   }
@@ -240,7 +241,7 @@ const wantedNode = (state: ForkstoryState, input: ChooseInput): number | null | 
   return input.reset === true ? rootOf(state)?.node : (input.node ?? state.read.beat?.node)
 }
 
-const targetOf = (state: ForkstoryState, input: ChooseInput): Effect.Effect<ForkstoryBranch, ForkstoryToolRejected> => {
+const targetOf = (state: ForkStoryState, input: ChooseInput): Effect.Effect<ForkStoryBranch, ForkStoryToolRejected> => {
   const node = wantedNode(state, input)
   const branch = node === undefined || node === null ? undefined : branchAt(state, node)
 
@@ -259,7 +260,7 @@ const targetOf = (state: ForkstoryState, input: ChooseInput): Effect.Effect<Fork
   return reject(`No node ${String(node)} in this session's timeline. Read read.branches for the nodes.`)
 }
 
-const choiceOn = (target: ForkstoryBranch, choice: number): Effect.Effect<number, ForkstoryToolRejected> => {
+const choiceOn = (target: ForkStoryBranch, choice: number): Effect.Effect<number, ForkStoryToolRejected> => {
   if (target.kind === "ending") {
     return reject(`${target.at} is an ending. Fork from an earlier beat with \`beat\` or \`node\`, then choose.`)
   }
@@ -269,17 +270,17 @@ const choiceOn = (target: ForkstoryBranch, choice: number): Effect.Effect<number
     : reject(`No choice ${choice} at ${target.at}: it offers choices 0 to ${target.choices.length - 1}.`)
 }
 
-const restartPlan: ForkstoryPlan = {
-  messages: [AppMessage.ClickedRestartStory()],
+const restartPlan: ForkStoryPlan = {
+  messages: [AppMessageSchema.ClickedRestartStory()],
   done: (next) => next.read.session === "ready" && next.read.beat?.beat === 0,
   wait: storyWait,
 }
 
 const movePlan = (
-  target: ForkstoryBranch,
+  target: ForkStoryBranch,
   choice: number | undefined
-): Effect.Effect<ForkstoryPlan, ForkstoryToolRejected> => {
-  const pick = target.active ? [] : [AppMessage.PickedPassage({ id: StoryNodeId.make(target.node) })]
+): Effect.Effect<ForkStoryPlan, ForkStoryToolRejected> => {
+  const pick = target.active ? [] : [AppMessageSchema.PickedPassage({ id: StoryNodeIdSchema.make(target.node) })]
 
   if (choice === undefined) {
     return Effect.succeed({
@@ -290,8 +291,8 @@ const movePlan = (
   }
 
   return choiceOn(target, choice).pipe(
-    Effect.map((index): ForkstoryPlan => ({
-      messages: [...pick, AppMessage.RequestedChoice({ choice: index })],
+    Effect.map((index): ForkStoryPlan => ({
+      messages: [...pick, AppMessageSchema.RequestedChoice({ choice: index })],
       done: (next) =>
         next.read.session === "ready" && next.read.beat?.parent === target.node && next.read.beat.choice === index,
       wait: storyWait,
@@ -303,9 +304,9 @@ const moveCount = (input: ChooseInput): number =>
   [input.reset === true, input.beat !== undefined, input.node !== undefined].filter(Boolean).length
 
 export const choosePlan = (
-  state: ForkstoryState,
+  state: ForkStoryState,
   input: ChooseInput
-): Effect.Effect<ForkstoryPlan, ForkstoryToolRejected> => {
+): Effect.Effect<ForkStoryPlan, ForkStoryToolRejected> => {
   if (state.mode !== "read") {
     return reject('Choices are made in Read mode. Call forkstory_set_mode with mode "read" first.')
   }
@@ -331,13 +332,13 @@ export const choosePlan = (
   return targetOf(state, input).pipe(Effect.flatMap((target) => movePlan(target, input.choice)))
 }
 
-const replacePlan = (source: string): ForkstoryPlan => ({
-  messages: [AppMessage.ReplacedEditorSource({ source })],
+const replacePlan = (source: string): ForkStoryPlan => ({
+  messages: [AppMessageSchema.ReplacedEditorSource({ source })],
   done: (next) => next.mode === "verify" && next.code.source === source && verifySettled(next),
   wait: storyWait,
 })
 
-export const editStoryCodePlan = (state: ForkstoryState, source: string): ForkstoryPlan => {
+export const editStoryCodePlan = (state: ForkStoryState, source: string): ForkStoryPlan => {
   if (state.mode === "verify") {
     return replacePlan(source)
   }
@@ -345,31 +346,28 @@ export const editStoryCodePlan = (state: ForkstoryState, source: string): Forkst
   return { ...modePlan(state, "verify"), followUp: () => Effect.succeed(replacePlan(source)) }
 }
 
-const guidePlan = (state: ForkstoryState, open: boolean): ForkstoryPlan => {
+const guidePlan = (state: ForkStoryState, open: boolean): ForkStoryPlan => {
   const { guide, topic } = state.explain
 
   if (open) {
     return {
-      messages: guide ? [AppMessage.ClosedExplain()] : [AppMessage.ToggledExplainAll()],
+      messages: guide && topic === null ? [] : [AppMessageSchema.ToggledExplainAll()],
       done: ({ explain }) => explain.guide && explain.topic === null,
       wait: viewWait,
     }
   }
 
   return {
-    messages: [
-      ...(topic === null ? [] : [AppMessage.ClosedExplain()]),
-      ...(guide ? [AppMessage.ToggledExplainAll()] : []),
-    ],
+    messages: [AppMessageSchema.ClosedExplain()],
     done: ({ explain }) => !explain.guide && explain.topic === null,
     wait: viewWait,
   }
 }
 
 export const toggleExplainPlan = (
-  state: ForkstoryState,
+  state: ForkStoryState,
   input: ToggleExplainInput
-): Effect.Effect<ForkstoryPlan, ForkstoryToolRejected> => {
+): Effect.Effect<ForkStoryPlan, ForkStoryToolRejected> => {
   const { guide, topic } = state.explain
 
   if (input.topic === undefined) {
@@ -387,7 +385,7 @@ export const toggleExplainPlan = (
   }
 
   return Effect.succeed({
-    messages: open ? [AppMessage.ToggledExplainPopover({ id: wanted })] : [AppMessage.ClosedExplain()],
+    messages: open ? [AppMessageSchema.ToggledExplainPopover({ id: wanted })] : [AppMessageSchema.ClosedExplain()],
     done: ({ explain }) => (explain.topic === wanted) === open,
     wait: viewWait,
   })
@@ -406,9 +404,9 @@ const decodeEditStoryCode = Schema.decodeUnknownEffect(EditStoryCodeInputSchema)
 const decodeToggleExplain = Schema.decodeUnknownEffect(ToggleExplainInputSchema)
 
 const planned = <A>(
-  port: ForkstoryPort,
+  port: ForkStoryPort,
   decoded: Effect.Effect<A, Schema.SchemaError>,
-  plan: (state: ForkstoryState, input: A) => Effect.Effect<ForkstoryPlan, ForkstoryToolRejected>
+  plan: (state: ForkStoryState, input: A) => Effect.Effect<ForkStoryPlan, ForkStoryToolRejected>
 ): Effect.Effect<WebMcpToolResult> =>
   respond(
     Effect.gen(function* planAndEnact() {
@@ -420,7 +418,7 @@ const planned = <A>(
     })
   )
 
-export const getState = (port: ForkstoryPort, input: WebMcpToolInput): Effect.Effect<WebMcpToolResult> =>
+export const getState = (port: ForkStoryPort, input: WebMcpToolInput): Effect.Effect<WebMcpToolResult> =>
   respond(
     decodeGetState(input).pipe(
       Effect.flatMap(() => port.current),
@@ -512,17 +510,17 @@ const explainInput: WebMcpJsonSchema = {
       type: "string",
       enum: explainTopics,
       description:
-        "Opens one inline ? popover. Read mode: code, stage, state, branches. Verify mode: verify, editor. Omit to use the ? Explain guide.",
+        "Highlights a Guide topic. Read mode: code, stage, state, branches. Verify mode: verify, editor. Omit to use the Guide.",
     },
     open: { type: "boolean", description: "true opens, false closes. Omit to toggle." },
   },
   additionalProperties: false,
 }
 
-export const forkstoryTools = (port: ForkstoryPort): readonly WebMcpToolDefinition[] => [
+export const forkstoryTools = (port: ForkStoryPort): readonly WebMcpToolDefinition[] => [
   {
     name: "forkstory_get_state",
-    title: "Read the Forkstory page",
+    title: "Read the ForkStory page",
     description:
       "Reads what the viewer sees: the story and mode, the draft, the current beat with its prose, choices and live locals, every branch in Timeline & Forks, the Verify reachability summary (reachable and unreachable endings, paths explored), the live story TypeScript, and any open explanation. Read it before acting, and again after.",
     inputSchema: noInput,
@@ -577,7 +575,7 @@ export const forkstoryTools = (port: ForkstoryPort): readonly WebMcpToolDefiniti
     name: "forkstory_toggle_explain",
     title: "Open or close an explanation",
     description:
-      "Opens or closes the ? Explain guide, or one inline ? popover beside the part of the page you are teaching. An open popover's words come back in state.explain.card.",
+      "Opens or closes the Guide, or a specific topic. The selected topic's words come back in state.explain.card.",
     inputSchema: explainInput,
     annotations: { readOnlyHint: false, idempotentHint: false },
     execute: (input) => port.run(planned(port, decodeToggleExplain(input), toggleExplainPlan)),

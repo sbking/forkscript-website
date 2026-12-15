@@ -1,11 +1,17 @@
 import { Schema } from "effect"
 
-import { describeFrame, firstAbortStep, formatPartition, resolveStep } from "#components/Backtracking"
-import { FrameKind, FrameOp, ScalingPoint, SpecimenId, Telemetry, Token } from "#domain/Parse"
-import type { Frame, ParseRun, Reading, RegexReport } from "#domain/Parse"
-import { GrammarVariant, RegexPreset, SpecimenStates } from "#domain/Specimens"
-
-import { ExplainTopic } from "../AppMessage.ts"
+import { describeFrame, firstAbortStep, formatPartition, resolveStep } from "#components/backtracking"
+import type { SpecimenId, Frame, ParseRun, Reading, RegexReport } from "#domain/parse"
+import {
+  FrameKindSchema,
+  FrameOpSchema,
+  ScalingPointSchema,
+  SpecimenIdSchema,
+  TelemetrySchema,
+  TokenSchema,
+} from "#domain/parse"
+import type { SpecimenStates, GrammarVariant, RegexPreset } from "#domain/specimens"
+import { GrammarVariantSchema, RegexPresetSchema, SpecimenStatesSchema } from "#domain/specimens"
 
 export const RunStatus = Schema.Literals(["RUNNING", "FAILED", "CAPPED", "DEPTH LIMIT", "SETTLED"])
 
@@ -13,8 +19,8 @@ export const PlateTab = Schema.Literals(["readings", "grammar"])
 
 export const ForkparseFrame = Schema.Struct({
   index: Schema.Int,
-  kind: FrameKind,
-  op: FrameOp,
+  kind: FrameKindSchema,
+  op: FrameOpSchema,
   pathIndex: Schema.Int,
   cursor: Schema.Int,
   label: Schema.String,
@@ -40,7 +46,7 @@ export const ForkparseRegex = Schema.Struct({
   matchStep: Schema.NullOr(Schema.Int),
   frame: Schema.NullOr(ForkparseFrame),
   nearby: Schema.Array(ForkparseFrame),
-  scaling: Schema.Struct({ active: Schema.Array(ScalingPoint), linear: Schema.Array(ScalingPoint) }),
+  scaling: Schema.Struct({ active: Schema.Array(ScalingPointSchema), linear: Schema.Array(ScalingPointSchema) }),
 })
 
 export const ForkparseReading = Schema.Struct({
@@ -55,25 +61,24 @@ export const ForkparseReading = Schema.Struct({
 export const ForkparseFailure = Schema.Struct({ message: Schema.String, line: Schema.NullOr(Schema.Int) })
 
 export const ForkparseSnapshot = Schema.Struct({
-  specimen: SpecimenId,
+  specimen: SpecimenIdSchema,
   plate: PlateTab,
-  states: SpecimenStates,
-  precedenceBase: GrammarVariant,
-  redosBase: RegexPreset,
+  states: SpecimenStatesSchema,
+  precedenceBase: GrammarVariantSchema,
+  redosBase: RegexPresetSchema,
   draft: Schema.String,
   running: Schema.Boolean,
   status: RunStatus,
   failure: Schema.NullOr(ForkparseFailure),
   elapsedMs: Schema.NullOr(Schema.Finite),
-  telemetry: Schema.NullOr(Telemetry),
-  tokens: Schema.Array(Token),
+  telemetry: Schema.NullOr(TelemetrySchema),
+  tokens: Schema.Array(TokenSchema),
   readings: Schema.Array(ForkparseReading),
   reading: Schema.Int,
   compare: Schema.Boolean,
   brackets: Schema.Boolean,
   regex: Schema.NullOr(ForkparseRegex),
-  explainOpen: Schema.Boolean,
-  explainTopic: Schema.NullOr(ExplainTopic),
+  guideOpen: Schema.Boolean,
 })
 
 type Snapshot = typeof ForkparseSnapshot.Type
@@ -99,8 +104,7 @@ export interface ForkparseView {
   readonly compare: boolean
   readonly brackets: boolean
   readonly step: number
-  readonly explainOpen: boolean
-  readonly explainTopic: ExplainTopic | null
+  readonly guideOpen: boolean
 }
 
 const NEARBY_FRAMES = 3
@@ -183,7 +187,6 @@ export const forkparseSnapshotOf = (view: ForkparseView): Snapshot => {
     compare: view.compare,
     brackets: view.brackets,
     regex: regex === null ? null : regexOf(regex, view.step),
-    explainOpen: view.explainOpen,
-    explainTopic: view.explainTopic,
+    guideOpen: view.guideOpen,
   }
 }

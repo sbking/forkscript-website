@@ -3,7 +3,7 @@
  * specimens.
  */
 import type { FxGlobal, SharedCell } from "@forkscript-website/forkscript-runtime"
-import type { Attachment, ParseReport, Reading, Token, TreeNode } from "../domain/Parse.ts"
+import type { Attachment, ParseReport, Reading, Token, TreeNode } from "../domain/parse.ts"
 import type { ParseCoreExports } from "./parse.core.guest.ts"
 
 declare const Fx: FxGlobal
@@ -117,41 +117,49 @@ function englishParser(
     lexicon[word.toLowerCase()] ?? ["Noun"]
 
   return () => {
-    /** The next word to read. Each branch has its own copy. */
+    // Each branch advances its own cursor.
     let pos = 0
     /** Phrases open on this branch's stack. */
     let depth = 0
     const tags: Array<string> = []
 
-    // ---- Core grammar rules (every ambiguity calls Parse.choose) ----
+
     /** An ambiguous word forks once per part of speech. */
     function tagWord(index: number): string {
       const word = words[index] ?? ""
       const options = tagsOf(word)
-      if (options.length === 1) return options[0] ?? "Noun"
+      if (options.length === 1) {
+        return options[0] ?? "Noun"
+      }
       const label = `POS ${word}`
-      return options[
+      const tag =
         Parse.choose(options.length, label, index)
-      ] ?? "Noun"
+      return options[tag] ?? "Noun"
     }
 
     function parseNounPhrase(): TreeNode {
       if (!startsNounGroup()) return readBaseNounPhrase()
       let np = attachRelClause(takeNounGroup())
-      // 1 attaches here; 0 passes PP outward
-      while (nextIs("Prep") &&
-        Parse.choose(2, "attach PP to NP", pos) === 1) {
+      // 1 attaches here. 0 passes the PP outward.
+      while (
+        nextIs("Prep") &&
+        Parse.choose(2, "attach PP to NP", pos) === 1
+      ) {
         const pp = parsePrepPhrase()
         np = phrase("NP", [np, pp], "attach PP to NP")
       }
       return np
     }
 
-    function attachRelClause(group: Array<TreeNode>): TreeNode {
+    function attachRelClause(
+      group: TreeNode[]
+    ): TreeNode {
       const base = phrase("NP", group, null)
-      // 0 attaches RelClause; 1 stops here
-      if (startsRelSubject() &&
-        Parse.choose(2, "attach RelClause", pos) === 0) {
+      // 0 attaches the clause. 1 stops here.
+      if (
+        startsRelSubject() &&
+        Parse.choose(2, "attach RelClause", pos) === 0
+      ) {
         const rel = parseRelClause()
         return phrase(
           "NP",
@@ -166,37 +174,45 @@ function englishParser(
       if (nextIs("Aux")) return readModalPhrase()
       const parts = readVerbAndObject()
       let fork: string | null = null
-      // 0 attaches PP to VP; 1 stops here
-      while (nextIs("Prep") &&
-        Parse.choose(2, "attach PP to VP", pos) === 0) {
+      // 0 attaches to the verb. 1 stops here.
+      while (
+        nextIs("Prep") &&
+        Parse.choose(2, "attach PP to VP", pos) === 0
+      ) {
         parts.push(parsePrepPhrase())
         fork = "attach PP to VP"
       }
       return phrase("VP", parts, fork)
     }
 
-    // ---- Entry: parse S → NP VP | VP (tagging words on demand) ------
+    // Tag each word on demand.
     const tree = nextIs("Verb")
       ? phrase("S", [withinDepth(parseVerbPhrase)], null)
       : phrase(
           "S",
-          [withinDepth(parseNounPhrase), withinDepth(parseVerbPhrase)],
+          [
+            withinDepth(parseNounPhrase),
+            withinDepth(parseVerbPhrase),
+          ],
           null
         )
     if (pos < words.length) {
-      Parse.fail("words left over", pos, words.slice(pos).join(" "))
+      const tail = words.slice(pos).join(" ")
+      Parse.fail("words left over", pos, tail)
     }
-    // NPs that took PPs nest without a call: measure the tree.
+    // Attached phrases can deepen the tree without a call.
     if (levelsOf(tree) > TreeLevels) {
       depthCut.value = true
       Parse.fail("depth limit", pos, "tree")
     }
     return { tree, tags }
 
-    // ---- Phrase helpers ---------------------------------------------
+
     function tagAt(index: number): string | undefined {
       if (index >= words.length) return undefined
-      if (tags[index] === undefined) tags[index] = tagWord(index)
+      if (tags[index] === undefined) {
+        tags[index] = tagWord(index)
+      }
       return tags[index]
     }
 
@@ -212,7 +228,8 @@ function englishParser(
     function takeWord(): TreeNode {
       const word = words[pos] ?? ""
       const tag = tagAt(pos) ?? "Noun"
-      const fork = tagsOf(word).length > 1 ? `POS ${word}` : null
+      const ambiguous = tagsOf(word).length > 1
+      const fork = ambiguous ? `POS ${word}` : null
       const node = leafNode(tag, word, pos, fork)
       pos++
       return node
@@ -236,10 +253,12 @@ function englishParser(
 
     function startsRelSubject(): boolean {
       const cat = nextCategory()
-      return cat === "Pron" || cat === "Det" || cat === "Adj" || cat === "Noun"
+      return cat === "Pron" || startsNounGroup()
     }
 
-    function differentFromPrev(group: ReadonlyArray<TreeNode>): boolean {
+    function differentFromPrev(
+      group: readonly TreeNode[]
+    ): boolean {
       const prev = group[group.length - 1]
       return prev === undefined || prev.word !== words[pos]
     }
@@ -248,7 +267,7 @@ function englishParser(
       return words[pos] ?? "end"
     }
 
-    /** Runs one phrase's parser up to `DepthLimit` nested phrases. */
+    // Limit nesting independently on each path.
     function withinDepth(parse: () => TreeNode): TreeNode {
       if (depth >= DepthLimit) {
         depthCut.value = true
@@ -260,7 +279,7 @@ function englishParser(
       return node
     }
 
-    /** PP → Prep NP: one phrase deeper, and its object one more. */
+    // PP → Prep NP
     function parsePrepPhrase(): TreeNode {
       return withinDepth(() => {
         const preposition = takeWord()
@@ -269,7 +288,7 @@ function englishParser(
       })
     }
 
-    /** RelClause → (Pron | NounGroup) Verb: reduced object relative. */
+    // RelClause → (Pron | NounGroup) Verb
     function parseRelClause(): TreeNode {
       return withinDepth(() => {
         const subject = withinDepth(parseRelSubject)
@@ -281,7 +300,9 @@ function englishParser(
     }
 
     function parseRelSubject(): TreeNode {
-      if (nextIs("Pron")) return phrase("NP", [takeWord()], null)
+      if (nextIs("Pron")) {
+        return phrase("NP", [takeWord()], null)
+      }
       return phrase("NP", takeNounGroup(), null)
     }
 
@@ -306,7 +327,7 @@ function englishParser(
       return group
     }
 
-    /** A pronoun ("I") or a gerund phrase ("flying planes"). */
+    // Pronoun or gerund phrase.
     function readBaseNounPhrase(): TreeNode {
       if (nextIs("Pron")) {
         return phrase("NP", [takeWord()], null)
@@ -326,16 +347,21 @@ function englishParser(
       return phrase("VP", [aux, rest], null)
     }
 
-    /** The verb, followed by a fork on whether an object follows. */
+    // Fork if a direct object could follow.
     function readVerbAndObject(): Array<TreeNode> {
       if (!nextIs("Verb")) {
         Parse.fail("expected a verb", pos, currentWord())
       }
       const verb = takeWord()
       const parts = [verb]
-      if (startsNounPhrase() && Parse.choose(2, "object NP", pos) === 0) {
+      if (
+        startsNounPhrase() &&
+        Parse.choose(2, "object NP", pos) === 0
+      ) {
         parts.push(withinDepth(parseNounPhrase))
-      } else if (nextIs("Adj") && CopulaWords.includes(verb.word ?? "")) {
+      } else if (
+        nextIs("Adj") && CopulaWords.includes(verb.word ?? "")
+      ) {
         parts.push(phrase("ADJP", [takeWord()], null))
       }
       return parts

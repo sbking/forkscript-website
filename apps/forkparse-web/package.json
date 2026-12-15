@@ -9,7 +9,9 @@
   "imports": {
     "#components/*": "./src/components/*.ts",
     "#domain/*": "./src/domain/*.ts",
-    "#queries/*": "./src/queries/*.ts"
+    "#queries/*": "./src/queries/*.ts",
+    "#services/*": "./src/services/*.ts",
+    "#webmcp/*": "./src/webmcp/*.ts"
   },
   "scripts": {
     "dev": "vite",

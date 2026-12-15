@@ -1,7 +1,5 @@
 function glassLedger(story: Story): string {
-  // Midnight at the clearinghouse. Three hours until the 3:00 AM bell.
-  // Plain TypeScript: ForkScript pauses cleanly at each story.ask(...),
-  // even inside loops and nested helper subroutines.
+  // Midnight. Three hours until the bell.
   const Threshold = {
     ShiftHours: 3,
     CaughtSuspicion: 2,
@@ -18,22 +16,52 @@ function glassLedger(story: Story): string {
   const pocket: string[] = ["torn receipt"]
   const visited: string[] = []
 
-  const has = (item: string) => pocket.includes(item)
-  const been = (wing: string) => visited.includes(wing)
+  type Choice = { id: string; label: string }
+  const labels = (options: readonly Choice[]) =>
+    options.map((option) => option.label)
 
-  // Nested helper subroutine calling story.ask(...) mid-call-stack.
-  function crackVaultLatch(story: Story, hasKey: boolean, quietApproach: boolean): "sealed" | "tripped" {
+  const has = (item: string) => pocket.includes(item)
+  const been = (wing: string) =>
+    visited.includes(wing)
+
+  function crackVaultLatch(
+    story: Story,
+    hasKey: boolean,
+    quietApproach: boolean,
+  ): "sealed" | "tripped" {
     const latchOptions = hasKey
       ? ([
-          { id: "swap-decoy", label: "Seat the brass key and leave a wax decoy on the velvet" },
-          { id: "take-bond", label: "Unlock the case and pocket both the wax seal and bearer bond" },
+          {
+            id: "swap-decoy",
+            label:
+              "Seat the brass key and leave a wax " +
+              "decoy on the velvet",
+          },
+          {
+            id: "take-bond",
+            label:
+              "Unlock the case and pocket both " +
+              "the wax seal and bearer bond",
+          },
         ] as const)
       : ([
-          { id: "pick-pins", label: "Work the brass latch pins blind with a pocketknife" },
-          { id: "smash-case", label: "Shatter the glass vitrine and snatch the seal" },
+          {
+            id: "pick-pins",
+            label:
+              "Work the brass latch pins blind " +
+              "with a pocketknife",
+          },
+          {
+            id: "smash-case",
+            label:
+              "Shatter the glass vitrine and " +
+              "snatch the seal",
+          },
         ] as const)
 
-    const move = latchOptions[story.ask("vault-latch", latchOptions.map((choice) => choice.label))]?.id
+    const move = latchOptions[
+      story.ask("vault-latch", labels(latchOptions))
+    ]?.id
 
     if (move === "smash-case") return "tripped"
 
@@ -43,47 +71,104 @@ function glassLedger(story: Story): string {
       pocket.push("bearer bond")
       suspicion += 1
     } else if (move === "pick-pins") {
-      suspicion += quietApproach ? Threshold.PatrolSlipSuspicion : Threshold.CaughtSuspicion
+      suspicion += quietApproach
+        ? Threshold.PatrolSlipSuspicion
+        : Threshold.CaughtSuspicion
     }
 
     return "sealed"
   }
 
   const wingCatalog = [
-    { id: "counting", label: "Enter the Counting Room — the night clerk behind the brass grille" },
-    { id: "vault", label: "Slip into the Glass Vault — the retired brass seal on velvet" },
-    { id: "study", label: "Step into the Clerk's Study — the open ledger under the green lamp" },
-    { id: "belfry", label: "Climb the Bell Tower — the iron alarm bell and patrol sheet" },
+    {
+      id: "counting",
+      label:
+        "Enter the Counting Room — the night " +
+        "clerk behind the brass grille",
+    },
+    {
+      id: "vault",
+      label:
+        "Slip into the Glass Vault — the retired " +
+        "brass seal on velvet",
+    },
+    {
+      id: "study",
+      label:
+        "Step into the Clerk's Study — the open " +
+        "ledger under the green lamp",
+    },
+    {
+      id: "belfry",
+      label:
+        "Climb the Bell Tower — the iron alarm " +
+        "bell and patrol sheet",
+    },
   ] as const
 
-  // Midnight hub loop: hit three of the four wings in any order before 3:00 AM.
+  // Each visit costs an hour. Pick three wings.
   while (hoursLeft > 0) {
-    const wingOptions = wingCatalog.filter((entry) => !been(entry.id))
-    const wing = wingOptions[story.ask("clearinghouse", wingOptions.map((choice) => choice.label))]?.id
+    const wingOptions = wingCatalog.filter(
+      (entry) => !been(entry.id),
+    )
+    const wing = wingOptions[
+      story.ask("clearinghouse", labels(wingOptions))
+    ]?.id
     if (wing !== undefined) visited.push(wing)
 
     if (wing === "counting") {
-      const countingOptions: Array<{ readonly id: string; readonly label: string }> = has("wax seal")
+      const countingOptions: Choice[] =
+        has("wax seal")
         ? [
-            { id: "offer-cut", label: "Slide the wax seal across the grille and offer the clerk a cut" },
-            { id: "slip-cipher", label: "Pocket the clerk's cipher slip while he checks the gas lamp" },
+            {
+              id: "offer-cut",
+              label:
+                "Slide the wax seal across the " +
+                "grille and offer the clerk a cut",
+            },
+            {
+              id: "slip-cipher",
+              label:
+                "Pocket the clerk's cipher slip " +
+                "while he checks the gas lamp",
+            },
           ]
         : [
             ...(has("torn receipt")
-              ? [{ id: "show-receipt", label: "Show the clerk the torn receipt and ask for his ledger key" }]
+              ? [
+                  {
+                    id: "show-receipt",
+                    label:
+                      "Show the clerk the torn " +
+                      "receipt and ask for his " +
+                      "ledger key",
+                  },
+                ]
               : []),
-            { id: "lift-key", label: "Lift his spare brass key while he totals the margin" },
+            {
+              id: "lift-key",
+              label:
+                "Lift his spare brass key while " +
+                "he totals the margin",
+            },
             ...(has("audit notes")
               ? [
                   {
                     id: "leverage-audit",
-                    label: "Slide your copied column totals under the grille and demand his cipher slip",
+                    label:
+                      "Slide your copied column " +
+                      "totals under the grille " +
+                      "and demand his cipher slip",
                   },
                 ]
               : []),
           ]
 
-      const move = countingOptions[story.ask("counting", countingOptions.map((choice) => choice.label))]?.id
+      const move = countingOptions[
+        story.ask("counting",
+          labels(countingOptions),
+        )
+      ]?.id
 
       if (move === "offer-cut") {
         trust += Threshold.InsiderTrust
@@ -101,20 +186,49 @@ function glassLedger(story: Story): string {
         pocket.push("brass key")
       }
     } else if (wing === "vault") {
-      const outcome = crackVaultLatch(story, has("brass key"), bellMuted || has("patrol sheet"))
-      if (outcome === "tripped") return "The Shattered Vault"
+      const outcome = crackVaultLatch(
+        story,
+        has("brass key"),
+        bellMuted || has("patrol sheet"),
+      )
+      if (outcome === "tripped") {
+        return "The Shattered Vault"
+      }
     } else if (wing === "study") {
       const studyOptions = has("wax seal")
         ? ([
-            { id: "stamp-ledger", label: "Stamp the midnight ledger with the clearinghouse wax seal" },
-            { id: "frame-clerk", label: "Stamp the clerk's private margin to pin the shortfall on him" },
+            {
+              id: "stamp-ledger",
+              label:
+                "Stamp the midnight ledger with " +
+                "the clearinghouse wax seal",
+            },
+            {
+              id: "frame-clerk",
+              label:
+                "Stamp the clerk's private margin " +
+                "to pin the shortfall on him",
+            },
           ] as const)
         : ([
-            { id: "copy-totals", label: "Copy the doctored column totals silently before he returns" },
-            { id: "wait-clerk", label: "Wait under the green lamp to strike a quiet deal with the clerk" },
+            {
+              id: "copy-totals",
+              label:
+                "Copy the doctored column totals " +
+                "silently before he returns",
+            },
+            {
+              id: "wait-clerk",
+              label:
+                "Wait under the green lamp to " +
+                "strike a quiet deal with the " +
+                "clerk",
+            },
           ] as const)
 
-      const move = studyOptions[story.ask("study", studyOptions.map((choice) => choice.label))]?.id
+      const move = studyOptions[
+        story.ask("study", labels(studyOptions))
+      ]?.id
 
       if (move === "stamp-ledger") {
         forged = true
@@ -129,11 +243,23 @@ function glassLedger(story: Story): string {
       }
     } else {
       const belfryOptions = [
-        { id: "muffle-bell", label: "Pack heavy felt around the iron bell clapper" },
-        { id: "watch-log", label: "Read the watchman's 3:00 AM patrol sheet and erase your trail" },
+        {
+          id: "muffle-bell",
+          label:
+            "Pack heavy felt around the iron bell " +
+            "clapper",
+        },
+        {
+          id: "watch-log",
+          label:
+            "Read the watchman's 3:00 AM patrol " +
+            "sheet and erase your trail",
+        },
       ] as const
 
-      const move = belfryOptions[story.ask("belfry", belfryOptions.map((choice) => choice.label))]?.id
+      const move = belfryOptions[
+        story.ask("belfry", labels(belfryOptions))
+      ]?.id
 
       if (move === "muffle-bell") {
         bellMuted = true
@@ -145,68 +271,116 @@ function glassLedger(story: Story): string {
 
     hoursLeft -= 1
 
-    if (suspicion >= Threshold.CaughtSuspicion && !bellMuted) {
+    if (
+      suspicion >= Threshold.CaughtSuspicion &&
+      !bellMuted
+    ) {
       return "Rung Out at Three"
     }
   }
 
-  // 3:00 AM Climax: The Clearinghouse Exit
-  const exitOptions: Array<{ readonly id: string; readonly label: string }> = [
+  // The bell gate, 3:00 AM.
+  const slippedWatch =
+    suspicion === Threshold.PatrolSlipSuspicion &&
+    has("patrol sheet")
+
+  const exitOptions: Choice[] = [
     {
       id: "bell-gate",
       label: has("settled receipt")
-        ? "Present the settled receipt at the iron bell gate under the clerk's lamp"
-        : has("patrol sheet") && suspicion === Threshold.PatrolSlipSuspicion && !bellMuted
-          ? "Time the watchman's patrol sheet and slip past the iron bell gate"
-          : "Walk straight through the iron bell gate under the clerk's lamp",
+        ? "Present the settled receipt at the " +
+            "iron bell gate under the clerk's " +
+            "lamp"
+        : slippedWatch && !bellMuted
+          ? "Time the watchman's patrol sheet " +
+              "and slip past the iron bell gate"
+          : "Walk straight through the iron " +
+              "bell gate under the clerk's lamp",
     },
-    { id: "river-door", label: "Slip out the narrow service door into the river fog" },
+    {
+      id: "river-door",
+      label:
+        "Slip out the narrow service door into " +
+        "the river fog",
+    },
   ]
 
   if (has("bearer bond")) {
     exitOptions.push({
       id: "bribe-gate",
-      label: "Fold the bearer bond into the clerk's ledger to buy silent passage",
+      label:
+        "Fold the bearer bond into the clerk's " +
+        "ledger to buy silent passage",
     })
   }
 
   if (has("cipher slip") && has("audit notes")) {
     exitOptions.push({
       id: "blackmail-gate",
-      label: "Lay the decoded cipher and audit notes under the lamp to force a cut",
+      label:
+        "Lay the decoded cipher and audit notes " +
+        "under the lamp to force a cut",
     })
   } else if (has("cipher slip")) {
     exitOptions.push({
       id: "barter-cipher",
-      label: "Trade the clerk's cipher slip back at the gate for a silent share",
+      label:
+        "Trade the clerk's cipher slip back at " +
+        "the gate for a silent share",
     })
   }
 
-  const exit = exitOptions[story.ask("gate", exitOptions.map((choice) => choice.label))]?.id
+  const exit = exitOptions[
+    story.ask("gate", labels(exitOptions))
+  ]?.id
 
-  if (forged && exit === "bell-gate" && suspicion === 0) {
+  if (
+    forged &&
+    exit === "bell-gate" &&
+    suspicion === 0
+  ) {
     return "The Ghost Ledger"
   }
 
-  if (exit === "bribe-gate" || exit === "blackmail-gate") {
+  if (
+    exit === "bribe-gate" ||
+    exit === "blackmail-gate"
+  ) {
     return "The Insider's Cut"
   }
 
   if (exit === "barter-cipher") {
-    return bellMuted || suspicion <= Threshold.PatrolSlipSuspicion ? "The Insider's Cut" : "Rung Out at Three"
-  }
-
-  const slippedWatch = suspicion === Threshold.PatrolSlipSuspicion && has("patrol sheet")
-
-  if (suspicion >= Threshold.PatrolSlipSuspicion && exit === "bell-gate" && !bellMuted && !slippedWatch) {
+    if (
+      bellMuted ||
+      suspicion <= Threshold.PatrolSlipSuspicion
+    ) {
+      return "The Insider's Cut"
+    }
     return "Rung Out at Three"
   }
 
-  if (trust >= Threshold.InsiderTrust && exit === "bell-gate") {
+  if (
+    suspicion >= Threshold.PatrolSlipSuspicion &&
+    exit === "bell-gate" &&
+    !bellMuted &&
+    !slippedWatch
+  ) {
+    return "Rung Out at Three"
+  }
+
+  if (
+    trust >= Threshold.InsiderTrust &&
+    exit === "bell-gate"
+  ) {
     return "The Insider's Cut"
   }
 
-  if (framed && (exit === "river-door" || bellMuted || has("patrol sheet"))) {
+  if (
+    framed &&
+    (exit === "river-door" ||
+    bellMuted ||
+    has("patrol sheet"))
+  ) {
     return "The Double Cross"
   }
 
