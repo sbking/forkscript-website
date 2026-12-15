@@ -3,15 +3,16 @@ import { Html } from "@effect/ui/html"
 import { registerWebMcpToolsScoped } from "@forkscript-website/forkscript-runtime/webmcp"
 import { Effect, Queue, Schema, Stream, SubscriptionRef } from "effect"
 
-import { AppMessage } from "../AppMessage.ts"
+import type { Message } from "../app-message.ts"
+import { AppMessage } from "../app-message.ts"
 import { ForkraceStateSchema } from "./forkrace-state.ts"
-import { forkracePortWith, forkraceTools } from "./forkrace-tools.ts"
+import { forkracePort, forkraceTools } from "./forkrace-tools.ts"
 
 export const RegisterForkraceTools = Mount.makeStream(
   "RegisterForkraceTools",
   { args: { state: ForkraceStateSchema } },
   (_node: HTMLElement, { state }, changes) =>
-    Stream.callback<AppMessage>(
+    Stream.callback<Message>(
       Effect.fnUntraced(function* registerTools(queue) {
         const latest = yield* SubscriptionRef.make(state)
 
@@ -20,7 +21,7 @@ export const RegisterForkraceTools = Mount.makeStream(
           Effect.forkScoped
         )
 
-        const port = yield* forkracePortWith(latest, (message) => {
+        const port = forkracePort(latest, (message) => {
           Queue.offerUnsafe(queue, message)
         })
 

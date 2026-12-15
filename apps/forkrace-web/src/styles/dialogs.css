@@ -1,0 +1,132 @@
+.dialog-portal,
+.dialog-backdrop,
+.dialog-viewport {
+  position: fixed;
+  inset: 0;
+}
+.dialog-portal {
+  z-index: 50;
+}
+.dialog-backdrop {
+  background: rgb(43 35 25 / 0.36);
+  backdrop-filter: blur(3px);
+}
+.dialog-viewport {
+  display: grid;
+  place-items: center;
+  padding: 16px;
+  pointer-events: none;
+}
+.dialog-popup {
+  position: relative;
+  pointer-events: auto;
+  display: flex;
+  flex-direction: column;
+  width: min(610px, 100%);
+  max-width: calc(100vw - 32px);
+  max-height: calc(100dvh - 32px);
+  border-radius: var(--corner);
+  border: 1px solid var(--rim);
+  background: var(--face);
+  outline: none;
+  box-shadow:
+    var(--light-edge),
+    0 24px 70px #261a0d4a,
+    0 4px 10px #261a0d12;
+}
+.dialog-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px;
+  padding: 16px 22px;
+  border-bottom: 1px solid var(--seam);
+}
+.dialog-title {
+  font-size: 23px;
+  font-weight: 600;
+  letter-spacing: -0.04em;
+  line-height: 1.17;
+}
+.dialog-body {
+  overflow: auto;
+  overscroll-behavior: contain;
+  padding: 18px 22px;
+  line-height: 1.5;
+}
+.guide-lead {
+  color: var(--ink-2);
+  margin-bottom: 15px;
+}
+.guide-item {
+  display: flex;
+  align-items: flex-start;
+  gap: 14px;
+  border-top: 1px solid var(--seam);
+  padding: 14px 0 12px;
+}
+.guide-item .icon {
+  color: var(--in-ink);
+  width: 21px;
+  height: 21px;
+  margin-top: 2px;
+}
+.guide-item p {
+  font-size: 14px;
+  color: var(--muted);
+}
+.guide-item h3 {
+  font-size: 16px;
+  font-weight: 600;
+  margin-bottom: 4px;
+}
+.guide-item.is-focused {
+  background: var(--br-wash);
+}
+.dialog-foot {
+  padding: 14px 22px;
+  border-top: 1px solid var(--seam);
+  font-size: 13px;
+  color: var(--muted);
+}
+.dialog-foot a {
+  color: var(--in-ink);
+}
+.engine-popup {
+  width: min(820px, 100%);
+}
+.engine-popup .dialog-body {
+  font-size: 14px;
+}
+.engine-facts {
+  display: grid;
+  grid-template-columns: repeat(4, 1fr);
+  gap: 8px;
+}
+.engine-facts > div {
+  background: var(--well);
+  border: 1px solid var(--seam);
+  padding: 12px;
+  border-radius: 7px;
+}
+.engine-facts dt {
+  color: var(--muted);
+  font-size: 13px;
+}
+.engine-facts dd {
+  font: 600 22px var(--mono);
+}
+.telemetry p {
+  margin-block: 10px;
+}
+.engine-code {
+  --row: 21px;
+  --font-size: 13px;
+  --rail: 42px;
+  --inset: 0;
+  --lip: 6px;
+  margin-top: 14px;
+}
+.engine-line {
+  grid-template-columns: var(--rail) 1fr;
+}

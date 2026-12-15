@@ -1,0 +1,415 @@
+.bus-panel {
+  grid-column: 1/-1;
+}
+.bus-head {
+  border-bottom: 0;
+  min-height: 50px;
+  padding-block: 6px;
+}
+.scope {
+  --channel: 54px;
+  --first: 70px;
+  --second: calc(var(--first) + var(--channel));
+  --rail: clamp(118px, 9.4vw, 154px);
+  --graph: 172px;
+  display: grid;
+  grid-template-columns: var(--rail) minmax(0, 1fr);
+  margin: 0 10px;
+  border: 1px solid var(--rim);
+  border-radius: 7px;
+  box-shadow: var(--pressed);
+  overflow: hidden;
+  background: var(--well);
+  font-family: var(--mono);
+}
+.ports {
+  position: relative;
+  border-right: 1px solid var(--rim);
+  background: linear-gradient(100deg, #e6e0d655, transparent);
+}
+.axis-name,
+.tick-col > span {
+  position: absolute;
+  top: 5px;
+  font-size: 11px;
+  line-height: 18px;
+  font-weight: 500;
+  color: var(--ink-2);
+}
+.axis-name {
+  left: 16px;
+  letter-spacing: 0.12em;
+}
+.port,
+.conductor {
+  position: absolute;
+  left: 0;
+  right: 0;
+  top: var(--first);
+}
+.port.lane-b,
+.conductor.lane-b {
+  top: var(--second);
+}
+.port {
+  display: flex;
+  align-items: center;
+  gap: 9px;
+  padding-inline: 14px 6px;
+  transform: translateY(-50%);
+}
+.port-id {
+  width: 27px;
+  height: 27px;
+  display: grid;
+  place-items: center;
+  flex: none;
+  border-radius: 50%;
+  color: var(--lane-ink);
+  font-weight: 700;
+  font-size: 14px;
+  line-height: 1;
+  background: var(--face);
+  border: 2px solid var(--trace);
+  box-shadow:
+    inset 0 2px 2px #2c130c19,
+    0 1px #fff,
+    0 0 0 3px var(--wash);
+}
+.port-label {
+  color: var(--lane-ink);
+  font: 600 14px/1.12 var(--sans);
+  letter-spacing: -0.01em;
+}
+.chart-window {
+  overflow-x: auto;
+  overflow-y: hidden;
+  min-width: 0;
+  scrollbar-width: thin;
+  scrollbar-color: #8b7b66 transparent;
+  overscroll-behavior-x: contain;
+}
+.chart {
+  position: relative;
+  height: var(--graph);
+  min-width: calc(var(--columns) * 49px);
+  isolation: isolate;
+  background-image:
+    linear-gradient(transparent 26px, #ccc2b3 26px 27px, transparent 27px),
+    radial-gradient(circle at 50% 50%, #7f6b5229 0.76px, transparent 0.9px);
+  background-size:
+    100% 100%,
+    10px 10px;
+  background-position:
+    0 0,
+    0 3px;
+}
+.chart > :not(.step-grid) {
+  pointer-events: none;
+}
+.step-grid {
+  display: grid;
+  grid-template-columns: repeat(var(--columns), minmax(0, 1fr));
+  position: absolute;
+  inset: 0;
+}
+.tick-col {
+  display: block;
+  position: relative;
+  height: 100%;
+  width: 100%;
+  text-align: center;
+  background: linear-gradient(to bottom, transparent 26px, #ab9d893b 26px, #ab9d893b 100%) 50% 0/1px 100% no-repeat;
+}
+.tick-col::after {
+  content: "";
+  position: absolute;
+  top: 24px;
+  left: calc(50% - 0.5px);
+  width: 1px;
+  height: 6px;
+  background: #a08e78;
+}
+.tick-col > span {
+  left: 50%;
+  transform: translateX(-50%);
+  padding-inline: 6px;
+  border-radius: 4px;
+}
+button.tick-col:hover {
+  background-color: #7c685011;
+}
+button.tick-col:focus-visible {
+  outline-offset: -3px;
+}
+.tick-col.current {
+  background-color: #c97a1612;
+}
+.tick-col.current > span {
+  color: var(--face);
+  background: var(--br-ink);
+  font-weight: 600;
+}
+.tick-col.fault-tick:not(.current) > span {
+  font-weight: 700;
+  color: var(--fail-deep);
+}
+.tick-col.current.fault-tick > span,
+.proof-broken .tick-col.current > span {
+  background: var(--fail);
+}
+.safe-trace .tick-col.current > span {
+  background: var(--pass);
+}
+.wire-track,
+.wire,
+.terminal,
+.suspension,
+.needle,
+.collision-arc {
+  position: absolute;
+}
+.wire-track {
+  left: 0;
+  right: 0;
+  top: -1px;
+  height: 2px;
+  background: repeating-linear-gradient(90deg, #a99b864f 0 5px, transparent 5px 8px);
+}
+.wire {
+  top: -1.5px;
+  height: 3px;
+  border-radius: 2px;
+  color: var(--trace);
+  background: currentColor;
+}
+.fault-link {
+  position: absolute;
+  top: -1px;
+  height: 2px;
+  background: repeating-linear-gradient(90deg, var(--trace) 0 3px, transparent 3px 7px);
+}
+.safe-trace .wire {
+  background: var(--emerald);
+}
+.suspension {
+  height: 24px;
+  top: -12px;
+}
+.conduit {
+  display: block;
+  width: 100%;
+  height: 24px;
+  overflow: visible;
+}
+.conduit-fill {
+  fill: color-mix(in srgb, var(--trace) 11%, var(--well));
+}
+.conduit-wire {
+  fill: none;
+  stroke: var(--trace);
+  stroke-width: 2.2;
+  stroke-linejoin: round;
+}
+.conduit-braid {
+  fill: none;
+  stroke: var(--trace);
+  stroke-width: 2;
+  stroke-dasharray: 4 5;
+  stroke-linecap: round;
+}
+.safe-trace .conduit-braid {
+  stroke: var(--emerald);
+}
+.unanswered .conduit-wire {
+  stroke-dasharray: 6 3;
+}
+.lane-labels {
+  position: absolute;
+  z-index: 2;
+  left: 0;
+  right: 0;
+  display: flex;
+  font: 600 12px/1.28 var(--mono);
+  white-space: nowrap;
+  color: var(--lane-ink);
+}
+.label-slot {
+  flex-basis: var(--slot-size);
+  min-width: max-content;
+  display: flex;
+  justify-content: flex-end;
+}
+.call-label,
+.guard-label {
+  padding: 1px 3px;
+  border-radius: 3px;
+  background: var(--well);
+}
+.lane-a .lane-labels {
+  bottom: 16px;
+}
+.lane-b .lane-labels {
+  top: 16px;
+}
+.terminal {
+  z-index: 1;
+  top: 0;
+  width: 10px;
+  height: 10px;
+  transform: translate(-50%, -50%);
+  background: var(--face);
+  border: 2px solid var(--trace);
+  border-radius: 2px;
+}
+.terminal.is-state {
+  background: var(--trace);
+  box-shadow: 0 0 0 2px var(--well);
+}
+.terminal.is-guard:not(.is-block) {
+  transform: translate(-50%, -50%) rotate(45deg);
+}
+.terminal.is-now {
+  box-shadow:
+    0 0 0 3px var(--face),
+    0 0 0 5px var(--lane-ink);
+}
+.terminal.is-response,
+.response-sample {
+  border-radius: 50%;
+  background: var(--face);
+  height: 14px;
+  width: 14px;
+  border: 3px solid var(--trace, var(--muted));
+}
+.terminal.is-response::after {
+  content: "";
+  position: absolute;
+  inset: 2px;
+  background: var(--trace);
+  border-radius: 50%;
+}
+.terminal.is-request,
+.gate-sample {
+  width: 12px;
+  height: 25px;
+  border-radius: 2px;
+  border: 1px solid var(--br-ink);
+  background: linear-gradient(
+    90deg,
+    var(--brass) 0 29%,
+    var(--br-ink) 29% 39%,
+    #ffe5ae 39% 61%,
+    var(--br-ink) 61% 71%,
+    var(--brass) 71%
+  );
+  box-shadow:
+    inset 0 2px #fff6,
+    inset 0 -2px #7a440529,
+    0 1px 2px #3e260b30;
+}
+.terminal.is-block {
+  width: 12px;
+  height: 28px;
+  background: var(--emerald);
+  border: 2px solid var(--pass);
+  border-radius: 3px;
+  box-shadow:
+    0 0 0 2px var(--face),
+    0 0 0 4px var(--emerald);
+}
+.terminal.is-block::after {
+  content: "";
+  position: absolute;
+  top: 4px;
+  bottom: 4px;
+  left: 3px;
+  border-left: 2px solid #fff;
+}
+.guard-label {
+  color: var(--pass);
+}
+.needle {
+  top: 25px;
+  bottom: 0;
+  margin-left: -1px;
+  width: 2px;
+  background: var(--br-ink);
+  box-shadow: 0 0 0 1px #f3d396a1;
+}
+.needle::before {
+  content: "";
+  position: absolute;
+  top: 0;
+  left: -5px;
+  border-top: 8px solid var(--br-ink);
+  border-inline: 6px solid transparent;
+}
+.needle::after {
+  content: "";
+  position: absolute;
+  bottom: 0;
+  left: -3px;
+  border-bottom: 4px solid var(--br-ink);
+  border-inline: 4px solid transparent;
+}
+.collision-arc {
+  top: calc(var(--first) - 9px);
+  width: 52px;
+  height: 72px;
+  margin-left: -9px;
+  transform-origin: 9px center;
+  z-index: 2;
+}
+.collision-arc.reverse {
+  transform: scaleX(-1);
+}
+.arc-rim {
+  stroke: var(--face);
+  stroke-width: 8;
+}
+.arc-link {
+  stroke: var(--scarlet);
+  stroke-width: 3.5;
+}
+.arc-port {
+  fill: var(--face);
+  stroke: var(--scarlet);
+  stroke-width: 2.8;
+}
+.arc-core,
+.arc-disc {
+  fill: var(--scarlet);
+}
+.arc-disc {
+  stroke: var(--face);
+  stroke-width: 2;
+}
+.arc-bolt {
+  fill: white;
+}
+.collision-arc.is-live {
+  z-index: 3;
+}
+.collision-arc:not(.is-live) .arc-link {
+  stroke-dasharray: 4 3;
+}
+.pinned .collision-arc:not(.is-live) {
+  transform: scaleX(0.45);
+}
+.pinned .collision-arc.reverse:not(.is-live) {
+  transform: scaleX(-0.45);
+}
+.pinned .collision-arc:not(.is-live) :is(.arc-disc, .arc-bolt) {
+  display: none;
+}
+@media (forced-colors: active) {
+  .conduit-wire,
+  .arc-link {
+    stroke: CanvasText;
+  }
+  .wire,
+  .needle {
+    background: CanvasText;
+  }
+}

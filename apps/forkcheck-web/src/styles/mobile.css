@@ -1,0 +1,607 @@
+@media (max-width: 1120px) {
+  :root {
+    --pad: 12px;
+    --split: 54%;
+  }
+  .tagline {
+    display: none;
+  }
+  .top-bar {
+    gap: 14px;
+  }
+  .telemetry {
+    font-size: 11px;
+  }
+  .verdict {
+    padding-left: 12px;
+    gap: 12px;
+  }
+  .verdict-copy {
+    padding-left: 14px;
+  }
+  .verdict-badge {
+    font-size: 11px;
+    gap: 6px;
+  }
+  .frame {
+    gap: 8px;
+  }
+  .code-pane {
+    --syntax: 12px;
+  }
+}
+@media (min-width: 841px) and (max-width: 980px) {
+  .verdict {
+    display: grid;
+    grid-template-columns: auto 1fr auto;
+    row-gap: 4px;
+  }
+  .verdict-copy {
+    grid-column: 2;
+    grid-row: 1/3;
+  }
+  .compare {
+    grid-column: 3;
+    grid-row: 1/3;
+  }
+  .telemetry {
+    grid-column: 1;
+    grid-row: 2;
+  }
+  .top-bar {
+    gap: 10px;
+  }
+  .model-picker select {
+    width: 178px;
+  }
+  .tree-head h2 {
+    display: none;
+  }
+  .tree-head {
+    justify-content: space-between;
+  }
+  .tree-mode {
+    margin-left: 0;
+  }
+  .tree .diagram:not(.fan) {
+    width: max(100%, calc(100% * var(--zoom)), calc((var(--slots)*49px + 32px)*var(--zoom)));
+  }
+  .diagram:not(.fan) .plot {
+    inset-inline: 26px 6px;
+  }
+  .depth {
+    left: -26px;
+    padding-left: 5px;
+  }
+  .diagram:not(.fan) .node .edge-label {
+    font-size: 11px;
+    padding-inline: 1px;
+  }
+  .swim-head {
+    flex-wrap: wrap;
+    align-content: center;
+    justify-content: space-between;
+  }
+  .transport {
+    margin-left: 0;
+  }
+  .frame {
+    grid-template-columns: 1fr 74px 70px 73px;
+  }
+  .frame .actor {
+    font-size: 11px;
+  }
+}
+@media (max-width: 840px) {
+  :root {
+    --pad: 12px;
+    --rail-gap: 7px;
+    --head: 44px;
+  }
+  .wide,
+  .code-toggle,
+  .instruments::before,
+  .brand::before,
+  .subtitle {
+    display: none;
+  }
+  .narrow {
+    display: inline;
+  }
+  .studio {
+    grid-template-columns: minmax(0, 1fr);
+    grid-template-rows: auto auto 42px max(416px, calc(100svh - 428px)) auto;
+    height: auto;
+    padding: 0 8px max(10px, env(safe-area-inset-bottom));
+  }
+  .top-bar {
+    display: grid;
+    grid-template-columns: 1fr auto 1fr;
+    grid-template-rows: 40px 44px;
+    gap: 0 8px;
+    margin-inline: -8px;
+    padding: 0 10px 2px;
+  }
+  .brand {
+    font-size: 17px;
+    gap: 7px;
+  }
+  .crest {
+    width: 24px;
+  }
+  .instruments {
+    justify-self: end;
+    gap: 3px;
+  }
+  .icon-button {
+    width: 38px;
+    height: 38px;
+  }
+  .model-menu {
+    grid-column: 1/-1;
+    grid-row: 2;
+    width: 100%;
+    gap: 8px;
+  }
+  .model-picker {
+    flex: 1;
+    min-width: 0;
+  }
+  .model-picker select {
+    height: 36px;
+    width: 100%;
+    min-width: 0;
+  }
+  .variants button {
+    height: 30px;
+    min-width: 56px;
+  }
+  .verdict {
+    display: grid;
+    gap: 7px 5px;
+    grid-template-columns: auto 1fr;
+    align-items: center;
+    padding: 9px 10px;
+  }
+  .verdict-copy {
+    grid-column: 1/-1;
+    grid-row: 2;
+    padding: 0;
+    border: 0;
+  }
+  .verdict h1 {
+    font-size: 15px;
+    line-height: 1.22;
+    text-wrap: balance;
+  }
+  .verdict-badge {
+    font-size: 12px;
+    letter-spacing: 0.04em;
+  }
+  .verdict-badge .glyph {
+    width: 16px;
+    height: 16px;
+  }
+  .telemetry {
+    grid-column: 2;
+    grid-row: 1;
+    justify-self: end;
+    font-size: 11px;
+    letter-spacing: -0.04em;
+  }
+  .compare {
+    grid-column: 1/-1;
+    height: 38px;
+    font-size: 13px;
+  }
+  .mobile-tabs {
+    display: grid;
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    gap: 8px;
+  }
+  .mobile-tabs button {
+    height: 42px;
+    border: 1px solid var(--divider);
+    background: var(--deck);
+    color: var(--secondary);
+    font-weight: 550;
+  }
+  .mobile-tabs [aria-selected="true"] {
+    color: var(--ink);
+    background: #20314a;
+    border-color: var(--blue);
+    box-shadow: inset 0 -2px var(--blue);
+  }
+  .stage,
+  .dock {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .stage {
+    grid-template-rows: minmax(0, 1fr);
+  }
+  .pane + .pane,
+  .frames {
+    border-left: 0;
+  }
+  .studio[data-tab="swimlane"] .tree,
+  .studio:not([data-tab="swimlane"]) .swimlane {
+    display: none;
+  }
+  .pane-head {
+    padding-inline: 10px;
+    gap: 8px;
+  }
+  .pane-head h2,
+  .dock-head h2 {
+    font-size: 11px;
+    gap: 6px;
+  }
+  .swim-head {
+    gap: 5px;
+    padding-inline: 8px;
+  }
+  .swim-head .glyph.icon-wave {
+    display: none;
+  }
+  .step-count,
+  .dock-head span {
+    font-size: 11px;
+  }
+  .transport {
+    gap: 3px;
+  }
+  .transport .tool,
+  .copy {
+    width: 32px;
+    min-width: 0;
+    height: 34px;
+    padding: 0;
+  }
+  .transport span,
+  .copy span {
+    display: none;
+  }
+  .transport .play {
+    min-width: 32px;
+  }
+  .signal {
+    --number: 38px;
+    --track: 38%;
+    --tail: 0px;
+    --lower: 26px;
+    grid-template-rows: 36px minmax(0, 1fr);
+  }
+  .lane-legend {
+    display: flex;
+    justify-content: center;
+    gap: 6px;
+    margin: 0;
+    width: 100%;
+    padding: 0 7px;
+    background: var(--chassis);
+    border-bottom: 1px solid var(--divider);
+  }
+  .lane-legend .actor {
+    display: flex;
+    gap: 5px;
+    padding: 3px 7px;
+    border: 1px solid color-mix(in srgb, var(--channel) 32%, var(--well));
+    background: color-mix(in srgb, var(--channel) 8%, var(--well));
+    border-radius: 12px;
+    font-size: 11px;
+  }
+  .lane-legend .channel-light {
+    display: block;
+    width: 5px;
+    height: 5px;
+  }
+  .sweep {
+    border-top: 0;
+    scrollbar-gutter: auto;
+  }
+  .sweep-field {
+    padding: 6px 0;
+  }
+  .swim-row .index {
+    font-size: 10.5px;
+    padding-right: 6px;
+  }
+  .swim-row .index::after {
+    display: none;
+  }
+  .swim-row.selected .index::after {
+    display: block;
+    right: -2px;
+  }
+  .readout {
+    padding: 0 8px;
+    gap: 6px;
+    font-size: 12px;
+    letter-spacing: -0.012em;
+  }
+  .event-assert {
+    font-size: 11px;
+    letter-spacing: 0.035em;
+  }
+  .line-tag {
+    display: none;
+  }
+  .schedule .blip,
+  .async .blip,
+  .assert .blip {
+    height: 18px;
+    width: 18px;
+    font-size: 11px;
+  }
+  .choice .blip {
+    width: 15px;
+    height: 15px;
+    font-size: 10px;
+  }
+  .step .blip {
+    height: 12px;
+    width: 12px;
+  }
+  .center {
+    width: 6px;
+    height: 6px;
+  }
+  .selected .blip {
+    outline-offset: 2px;
+  }
+  .tree {
+    --head: 50px;
+    grid-template-rows: var(--head) minmax(0, 1fr) 35px;
+  }
+  .tree-head {
+    justify-content: space-between;
+    gap: 3px;
+    padding-inline: 7px;
+  }
+  .tree-head h2 {
+    display: none;
+  }
+  .tree-mode {
+    margin-left: 0;
+  }
+  .tree-mode button {
+    height: 30px;
+    padding: 0 8px;
+  }
+  .tree-head .find-all {
+    font-size: 12px;
+    height: 36px;
+  }
+  .zoom {
+    gap: 3px;
+    padding-left: 0;
+  }
+  .zoom button {
+    min-width: 32px;
+    height: 36px;
+    background: #202b3d;
+  }
+  .zoom span {
+    display: none;
+  }
+  .tree-key {
+    justify-content: space-between;
+    gap: 4px;
+    padding: 0 8px;
+    font-size: 11px;
+  }
+  .tree-key .key-item {
+    gap: 4px;
+  }
+  .tree-key:has(.tally) .key-item:is(.async, .pass, .fail) {
+    display: none;
+  }
+  .diagram:not(.fan) {
+    width: max(100%, calc(100% * var(--zoom)), calc((var(--slots)*45px + 28px) * var(--zoom)));
+    height: max(100%, calc(100% * var(--zoom)), calc((var(--levels)*51px + 70px) * var(--zoom)));
+  }
+  .diagram.dense:not(.fan) {
+    width: max(100%, calc(100% * var(--zoom)), calc((var(--slots)*56px + 28px) * var(--zoom)));
+  }
+  .diagram:not(.fan) .plot {
+    inset: 26px 9px 44px 19px;
+  }
+  .depth {
+    left: -19px;
+    padding-left: 4px;
+    font-size: 9px;
+  }
+  .depth::after {
+    left: 17px;
+    right: -28px;
+  }
+  .diagram:not(.fan) .fork-glyph {
+    width: 38px;
+    height: 38px;
+  }
+  .diagram:not(.fan) .node .edge-label {
+    top: -12px;
+    font-size: 10px;
+    line-height: 12px;
+    padding-inline: 2px;
+    max-width: 45px;
+  }
+  .diagram:not(.dense) .edge-label {
+    max-width: min(64px, calc((100cqw - 28px)/var(--slots) - 0.5px));
+  }
+  .diagram:not(.fan) .current .edge-label {
+    top: -16px;
+  }
+  .rollup {
+    font-size: 10px;
+    top: 17px;
+    padding: 0 5px;
+    height: 24px;
+  }
+  .timeline {
+    padding: 10px;
+  }
+  .moment {
+    gap: 5px;
+    padding: 5px 0;
+  }
+  .code-pane {
+    --gutter: 35px;
+    --syntax: 12px;
+    --line: 21px;
+  }
+  .code-head h2 {
+    font-size: 11px;
+  }
+  .code-head .icon-button {
+    display: none;
+  }
+  .diff-note {
+    font-size: 11px;
+  }
+  .editor-tools {
+    padding: 6px 8px;
+    gap: 6px;
+  }
+  .editor-tools .tool {
+    font-size: 12px;
+    height: 34px;
+    gap: 4px;
+    padding-inline: 6px;
+  }
+  .editor-tools .live {
+    padding: 0;
+  }
+  .editor-tools .segments button {
+    height: 28px;
+    padding-inline: 7px;
+  }
+  .highlight,
+  .source-input {
+    padding-left: 10px;
+  }
+  .gutter {
+    font-size: 11px;
+  }
+  .ln {
+    padding-right: 6px;
+  }
+  .pin {
+    font-size: 10px;
+  }
+  .dock > section {
+    grid-template-rows: 34px auto;
+  }
+  .frames {
+    border-top: 1px solid var(--divider);
+  }
+  .fields,
+  .stack {
+    padding-block: 4px;
+    max-height: 200px;
+  }
+  .field,
+  .frame {
+    min-height: 30px;
+    gap: 8px;
+    font-size: 12px;
+  }
+  .field dt,
+  .field dd {
+    font-size: 12px;
+    gap: 7px;
+  }
+  .field {
+    grid-template-columns: minmax(120px, 39%) minmax(0, 1fr);
+  }
+  .frame {
+    grid-template-columns: 1fr 75px minmax(40px, 1fr) 73px;
+    min-height: 39px;
+  }
+  .frame .actor,
+  .frame code,
+  .frame .jump {
+    font-size: 11px;
+  }
+  .frame .jump {
+    min-height: 36px;
+    gap: 4px;
+  }
+  .manual {
+    width: 95vw;
+  }
+  .manual-head {
+    padding: 8px 12px;
+  }
+  .manual-head h2 {
+    font-size: 16px;
+  }
+  .manual-body {
+    padding: 14px;
+  }
+  .manual-columns {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .handler {
+    font-size: 11px;
+  }
+}
+@media (max-width: 370px) {
+  .swim-head {
+    padding-inline: 5px;
+    gap: 3px;
+  }
+  .step-count {
+    font-size: 10px;
+    letter-spacing: -0.05em;
+  }
+  .swim-head h2 {
+    letter-spacing: 0.05em;
+  }
+  .swim-head h2 .glyph,
+  .copy,
+  .editor-tools .run .glyph,
+  .code-head .glyph,
+  .lane-legend .channel-light {
+    display: none;
+  }
+  .transport .tool {
+    width: 31px;
+  }
+  .brand {
+    font-size: 15px;
+  }
+  .variants button {
+    min-width: 48px;
+    padding: 0 7px;
+  }
+  .verdict {
+    grid-template-columns: 1fr;
+  }
+  .verdict .telemetry {
+    grid-column: 1;
+    grid-row: 3;
+    justify-self: start;
+  }
+  .frame {
+    gap: 4px;
+    grid-template-columns: 1fr 64px minmax(0, 1fr) 62px;
+  }
+  .jump .glyph {
+    display: none;
+  }
+  .tree-mode button,
+  .editor-tools .segments button {
+    font-size: 11px;
+    padding-inline: 5px;
+  }
+  .zoom button {
+    min-width: 28px;
+  }
+  .tree-key {
+    font-size: 10px;
+  }
+  .tree-key .key-item.async {
+    display: none;
+  }
+}

@@ -1,20 +1,30 @@
 import { Route } from "@effect/ui"
-import { Effect, Schema } from "effect"
+import { Predicate, Schema } from "effect"
 
-import { ScenarioId, Variant } from "#domain/Scenarios"
+import { ScenarioIdSchema, VariantSchema } from "#domain/scenario-catalog"
+import type { ScenarioId, Variant } from "#domain/scenario-catalog"
 
-/**
- * The console's one page. Its search holds what a link should reproduce: the incident tape and whether the fix is
- * applied. Each field has a default, so `/` is the checkout PR as submitted, and `print` leaves defaults out of the
- * URL.
- */
 export const AppRoute = Route.union({
   Lab: Route.make("/", {
     search: {
-      tape: ScenarioId.pipe(Schema.withDecodingDefaultKey(Effect.succeed("checkout" as const))),
-      pr: Variant.pipe(Schema.withDecodingDefaultKey(Effect.succeed("buggy" as const))),
+      tape: Schema.optionalKey(ScenarioIdSchema),
+      pr: Schema.optionalKey(VariantSchema),
     },
   }),
   NotFound: Route.make("/*"),
 })
-export type AppRoute = typeof AppRoute.Type
+
+export type RaceRoute = typeof AppRoute.Type
+
+export interface RaceSearch {
+  readonly tape: ScenarioId
+  readonly pr: Variant
+}
+
+export const searchOf = (route: RaceRoute): RaceSearch => {
+  if (Predicate.isTagged(route, "Lab")) {
+    return { tape: route.search.tape ?? "checkout", pr: route.search.pr ?? "buggy" }
+  }
+
+  return { tape: "checkout", pr: "buggy" }
+}

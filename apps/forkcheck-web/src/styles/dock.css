@@ -1,0 +1,136 @@
+.dock {
+  background: #121823;
+}
+.dock > section {
+  display: grid;
+  grid-template-rows: 39px minmax(0, 1fr);
+  min-height: 0;
+  min-width: 0;
+}
+.dock-head {
+  justify-content: space-between;
+}
+.dock-head span {
+  font: 12px var(--mono);
+  color: var(--muted);
+}
+.fields,
+.stack {
+  min-height: 0;
+  overflow: auto;
+  padding: 5px var(--pad);
+}
+.field,
+.frame {
+  display: grid;
+  min-height: clamp(32px, 4.25vh, 39px);
+  gap: 16px;
+  align-items: center;
+  font: 13px/1.4 var(--mono);
+}
+.field + .field,
+.frame + .frame {
+  border-top: 1px solid var(--edge);
+}
+.field {
+  grid-template-columns: minmax(132px, 35%) minmax(0, 1fr);
+}
+.field dt,
+.field dd,
+.frame-status,
+.frame .actor {
+  display: flex;
+  align-items: center;
+}
+.field dt,
+.field dd {
+  gap: 11px;
+  min-width: 0;
+}
+.field dt {
+  color: var(--secondary);
+  font-size: 12.5px;
+  overflow-wrap: anywhere;
+}
+.field dd {
+  color: var(--ink);
+}
+.field dd span,
+.field dd strong,
+.frame code {
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  overflow: hidden;
+}
+.field dd strong {
+  font-weight: 500;
+}
+.delta {
+  width: 6px;
+  height: 6px;
+  flex-shrink: 0;
+}
+.changed .delta {
+  background: var(--amber);
+  transform: rotate(45deg);
+}
+.changed dd strong {
+  color: #ffd278;
+}
+.changed dd .before,
+.frame-status {
+  color: var(--secondary);
+}
+.changed .glyph {
+  color: var(--muted);
+}
+.frame {
+  grid-template-columns: minmax(100px, 1fr) minmax(80px, 1fr) minmax(70px, 1.4fr) 85px;
+}
+.frame .actor {
+  gap: 9px;
+}
+.frame-status {
+  gap: 7px;
+  font: 12px var(--font);
+  text-transform: capitalize;
+}
+.frame code {
+  font-size: 12px;
+}
+.state-led {
+  border-radius: 50%;
+  width: 7px;
+  height: 7px;
+  border: 1px solid currentColor;
+}
+.running .state-led {
+  color: var(--pass);
+  background: currentColor;
+  box-shadow: 0 0 7px #4ade8050;
+}
+.waiting .state-led,
+.yielded .state-led {
+  color: var(--amber);
+  background: currentColor;
+}
+.jump {
+  justify-self: end;
+  min-height: 26px;
+  font: 12px/1 var(--mono);
+  border-radius: 4px;
+  gap: 6px;
+  color: #a6ccff;
+  padding-inline: 4px;
+}
+.jump:not(:disabled):hover {
+  background: #243754;
+  color: var(--ink);
+}
+.frame-empty,
+.field-empty {
+  color: var(--muted);
+  font: 13px/2 var(--mono);
+  display: flex;
+  gap: 20px;
+}

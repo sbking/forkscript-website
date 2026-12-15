@@ -1,41 +1,32 @@
-import { textResult } from "@forkscript-website/forkscript-runtime/webmcp"
-import type {
-  WebMcpJsonSchema,
-  WebMcpToolDefinition,
-  WebMcpToolInput,
-  WebMcpToolResult,
-} from "@forkscript-website/forkscript-runtime/webmcp"
+import { defineWebMcpTool, textResult } from "@forkscript-website/forkscript-runtime/webmcp"
+import type { WebMcpEffectToolDefinition } from "@forkscript-website/forkscript-runtime/webmcp"
 import { Data, Duration, Effect, Option, Schema, Stream, SubscriptionRef } from "effect"
 import type { Predicate } from "effect"
 
-import { ScenarioId, scenarioIds, Variant } from "#domain/Scenarios"
+import { ScenarioIdSchema, VariantSchema } from "#domain/scenario-catalog"
+import type { ScenarioId, Variant } from "#domain/scenario-catalog"
 
-import { AppMessage, ExplainTopic } from "../AppMessage.ts"
-import { explainTopics } from "./forkrace-state.ts"
-import type { ForkracePlayback, ForkraceState } from "./forkrace-state.ts"
+import { AppMessage, ExplainTopicSchema } from "../app-message.ts"
+import type { Message } from "../app-message.ts"
+import type { ForkraceState, ForkracePlayback } from "./forkrace-state.ts"
 
 export class ForkraceToolRejected extends Data.TaggedError("ForkraceToolRejected")<{ readonly message: string }> {}
 
-export interface ForkracePort {
-  readonly current: Effect.Effect<ForkraceState>
-  readonly dispatch: (messages: readonly AppMessage[]) => Effect.Effect<void>
-  readonly settle: (
-    done: Predicate.Predicate<ForkraceState>,
-    wait: Duration.Duration
-  ) => Effect.Effect<Option.Option<ForkraceState>>
-  readonly run: <A>(effect: Effect.Effect<A>) => Promise<A>
-}
-
 export interface ForkracePlan {
-  readonly messages: readonly AppMessage[]
+  readonly messages: readonly Message[]
   readonly done: Predicate.Predicate<ForkraceState>
   readonly wait: Duration.Duration
 }
 
+export interface ForkracePort {
+  readonly current: Effect.Effect<ForkraceState>
+  readonly dispatch: (messages: readonly Message[]) => Effect.Effect<void>
+  readonly settle: (done: ForkracePlan["done"], wait: Duration.Duration) => Effect.Effect<Option.Option<ForkraceState>>
+}
+
 export const forkracePort = (
   latest: SubscriptionRef.SubscriptionRef<ForkraceState>,
-  offer: (message: AppMessage) => void,
-  run: <A>(effect: Effect.Effect<A>) => Promise<A>
+  offer: (message: Message) => void
 ): ForkracePort => ({
   current: SubscriptionRef.get(latest),
   dispatch: (messages) =>
@@ -51,121 +42,78 @@ export const forkracePort = (
       Effect.timeoutOption(wait),
       Effect.map(Option.flatten)
     ),
-  run,
 })
 
-export const forkracePortWith = (
-  latest: SubscriptionRef.SubscriptionRef<ForkraceState>,
-  offer: (message: AppMessage) => void
-): Effect.Effect<ForkracePort> =>
-  Effect.context().pipe(Effect.map((context) => forkracePort(latest, offer, Effect.runPromiseWith(context))))
+const raceWait = Duration.seconds(30)
 
-export const raceWait = Duration.seconds(30)
+const viewWait = Duration.seconds(3)
 
-export const viewWait = Duration.seconds(3)
+const nonnegative = Schema.Int.check(Schema.isGreaterThanOrEqualTo(0))
 
-const NonNegativeIntSchema = Schema.Int.check(Schema.isGreaterThanOrEqualTo(0))
+const TimelineActionSchema = Schema.Literals(["first", "previous", "next", "last", "play", "pause"])
 
-const timelineActions = ["first", "previous", "next", "last", "play", "pause"] as const
+type TimelineAction = typeof TimelineActionSchema.Type
 
-export const TimelineActionSchema = Schema.Literals(timelineActions)
-
-export type TimelineAction = typeof TimelineActionSchema.Type
-
-export const GetStateInputSchema = Schema.Struct({})
-
-export const SelectTapeInputSchema = Schema.Struct({ tape: ScenarioId })
-
-export const SetPrVariantInputSchema = Schema.Struct({ variant: Variant })
-
-export const EditCodeInputSchema = Schema.Struct({ source: Schema.NonEmptyString })
-
-export const ResetCodeInputSchema = Schema.Struct({})
-
-export const SelectTimingInputSchema = Schema.Struct({
-  timing: Schema.optionalKey(NonNegativeIntSchema),
-  camera: Schema.optionalKey(NonNegativeIntSchema),
-  schedule: Schema.optionalKey(NonNegativeIntSchema),
-  tick: Schema.optionalKey(NonNegativeIntSchema),
+const SelectTimingInputSchema = Schema.Struct({
+  scheduleKey: Schema.optionalKey(Schema.NonEmptyString),
+  timing: Schema.optionalKey(nonnegative),
+  camera: Schema.optionalKey(nonnegative),
+  schedule: Schema.optionalKey(nonnegative),
+  tick: Schema.optionalKey(nonnegative),
   action: Schema.optionalKey(TimelineActionSchema),
 })
 
-export type SelectTimingInput = typeof SelectTimingInputSchema.Type
+type SelectTimingInput = typeof SelectTimingInputSchema.Type
 
-export const ToggleExplainInputSchema = Schema.Struct({
-  topic: Schema.optionalKey(ExplainTopic),
+const ToggleExplainInputSchema = Schema.Struct({
+  topic: Schema.optionalKey(ExplainTopicSchema),
   open: Schema.optionalKey(Schema.Boolean),
 })
 
-export type ToggleExplainInput = typeof ToggleExplainInputSchema.Type
-
-type ForkraceToolFailure = Schema.SchemaError | ForkraceToolRejected
-
 const reject = (message: string) => Effect.fail(new ForkraceToolRejected({ message }))
 
-const onConsole = (state: ForkraceState): Effect.Effect<ForkraceState, ForkraceToolRejected> =>
-  state.page === "console"
-    ? Effect.succeed(state)
-    : reject("The console is not on screen: this page is the 404. Open the forkrace home page first.")
+const raceSettled = (state: ForkraceState) => state.status !== "EXPLORING" && !state.comparing
 
-const raceSettled = (state: ForkraceState): boolean => state.status !== "EXPLORING"
+const enact = Effect.fn("ForkraceWebMcp.dispatch")(function* dispatchPlan(port: ForkracePort, plan: ForkracePlan) {
+  yield* port.dispatch(plan.messages)
+  const settled = yield* port.settle(plan.done, plan.wait)
+  const state = yield* Option.match(settled, { onNone: () => port.current, onSome: Effect.succeed })
 
-const respond = (effect: Effect.Effect<WebMcpToolResult, ForkraceToolFailure>): Effect.Effect<WebMcpToolResult> =>
-  effect.pipe(
-    Effect.catchTags({
-      SchemaError: (error) => Effect.succeed(textResult(`Invalid input: ${error.message}`, true)),
-      ForkraceToolRejected: (error) => Effect.succeed(textResult(error.message, true)),
-    })
-  )
+  return { applied: plan.messages.map((message) => message._tag), settled: Option.isSome(settled), state }
+})
 
-const enact = (port: ForkracePort, plan: ForkracePlan): Effect.Effect<WebMcpToolResult> =>
-  Effect.gen(function* enactPlan() {
-    yield* port.dispatch(plan.messages)
-    const settled = yield* port.settle(plan.done, plan.wait)
-    const state = yield* Option.match(settled, { onNone: () => port.current, onSome: Effect.succeed })
+export const setPrVariantPlan = (state: ForkraceState, variant: Variant): ForkracePlan => {
+  const change = variant === "fixed" ? AppMessage.ClickedApplyFix() : AppMessage.ClickedRebreakPr()
 
-    return textResult({
-      applied: plan.messages.map((message) => message._tag),
-      settled: Option.isSome(settled),
-      state,
-    })
-  })
-
-const tapeMessages = (state: ForkraceState, tape: ScenarioId): readonly AppMessage[] => {
-  if (tape !== state.tape) {
-    return [AppMessage.SelectedTapeTab({ value: tape })]
+  return {
+    messages: variant === state.pr && !state.comparing ? [] : [change],
+    done: (next) => next.pr === variant && raceSettled(next),
+    wait: raceWait,
   }
-
-  return state.pr === "fixed" ? [AppMessage.ClickedRebreakPr()] : []
 }
 
-export const selectTapePlan = (state: ForkraceState, tape: ScenarioId): ForkracePlan => ({
-  messages: tapeMessages(state, tape),
-  done: (next) => next.tape === tape && next.pr === "buggy" && raceSettled(next),
-  wait: raceWait,
-})
-
-const variantMessages = (state: ForkraceState, variant: Variant): readonly AppMessage[] => {
-  if (variant === state.pr) {
-    return []
+export const selectTapePlan = (state: ForkraceState, tape: ScenarioId): ForkracePlan => {
+  if (tape === state.tape) {
+    return setPrVariantPlan(state, "buggy")
   }
 
-  return variant === "fixed" ? [AppMessage.ClickedApplyFix()] : [AppMessage.ClickedRebreakPr()]
+  return {
+    messages: [AppMessage.SelectedTapeTab({ value: tape })],
+    done: (next) => next.tape === tape && next.pr === "buggy" && raceSettled(next),
+    wait: raceWait,
+  }
 }
 
-export const setPrVariantPlan = (state: ForkraceState, variant: Variant): ForkracePlan => ({
-  messages: variantMessages(state, variant),
-  done: (next) => next.pr === variant && raceSettled(next),
-  wait: raceWait,
-})
+export const editCodePlan = (state: ForkraceState, source: string): ForkracePlan => {
+  const run = AppMessage.RequestedRunEditor({ source })
 
-export const editCodePlan = (state: ForkraceState, source: string): ForkracePlan => ({
-  messages: state.code.editorOpen
-    ? [AppMessage.RequestedRunEditor({ source })]
-    : [AppMessage.ToggledEditLiveSwitch({ checked: true }), AppMessage.RequestedRunEditor({ source })],
-  done: (next) => next.code.source === source && next.code.editorOpen && raceSettled(next),
-  wait: raceWait,
-})
+  return {
+    messages: state.code.editorOpen ? [run] : [AppMessage.ToggledEditLiveSwitch({ checked: true }), run],
+    done: (next) =>
+      next.runNonce > state.runNonce && next.code.source === source && next.code.editorOpen && raceSettled(next),
+    wait: raceWait,
+  }
+}
 
 export const resetCodePlan = (state: ForkraceState): ForkracePlan => ({
   messages: state.code.edited ? [AppMessage.RequestedResetEditor()] : [],
@@ -173,51 +121,17 @@ export const resetCodePlan = (state: ForkraceState): ForkracePlan => ({
   wait: raceWait,
 })
 
-interface TimingTarget {
-  readonly camera: number | null
-  readonly schedule: number | null
+export const toggleExplainPlan = (state: ForkraceState, input: typeof ToggleExplainInputSchema.Type): ForkracePlan => {
+  const topic = input.topic ?? null
+  const showing = state.explain.guide && state.explain.topic === topic
+  const open = input.open ?? !showing
+  const done = ({ explain }: ForkraceState) => explain.guide === open && explain.topic === (open ? topic : null)
+  const message = open ? AppMessage.OpenedGuide({ topic }) : AppMessage.ClosedGuide()
+
+  return { messages: done(state) ? [] : [message], done, wait: viewWait }
 }
 
-const timingCount = (state: ForkraceState): number => state.cameras.reduce((total, camera) => total + camera.timings, 0)
-
-const flatTimingTarget = (state: ForkraceState, timing: number): Effect.Effect<TimingTarget, ForkraceToolRejected> => {
-  const owner = state.cameras.find(
-    (camera) => timing >= camera.firstTiming && timing < camera.firstTiming + camera.timings
-  )
-
-  return owner === undefined
-    ? reject(`No timing ${timing}: this race has timings 0 to ${timingCount(state) - 1}.`)
-    : Effect.succeed({ camera: owner.camera, schedule: timing - owner.firstTiming })
-}
-
-const timingTarget = (
-  state: ForkraceState,
-  playback: ForkracePlayback,
-  input: SelectTimingInput
-): Effect.Effect<TimingTarget, ForkraceToolRejected> => {
-  if (input.timing !== undefined) {
-    return input.camera === undefined && input.schedule === undefined
-      ? flatTimingTarget(state, input.timing)
-      : reject("Give either `timing`, or `camera` and `schedule`, not both.")
-  }
-
-  const camera = input.camera ?? null
-
-  if (camera !== null && camera >= state.cameras.length) {
-    return reject(`No camera ${camera}: this race has cameras 0 to ${state.cameras.length - 1}.`)
-  }
-
-  const owner = state.cameras[camera ?? playback.camera]
-  const holds = owner?.timings ?? 0
-
-  if (input.schedule !== undefined && input.schedule >= holds) {
-    return reject(`No schedule ${input.schedule} on camera ${camera ?? playback.camera}: it holds ${holds}.`)
-  }
-
-  return Effect.succeed({ camera, schedule: input.schedule ?? null })
-}
-
-const actionMessages: Readonly<Record<TimelineAction, () => AppMessage>> = {
+const actionMessages: Readonly<Record<TimelineAction, () => Message>> = {
   first: () => AppMessage.ClickedFirstStep(),
   previous: () => AppMessage.ClickedPreviousStep(),
   next: () => AppMessage.ClickedNextStep(),
@@ -226,309 +140,175 @@ const actionMessages: Readonly<Record<TimelineAction, () => AppMessage>> = {
   pause: () => AppMessage.ClickedPause(),
 }
 
-const clampTick = (tick: number, ticks: number): number => Math.min(ticks, Math.max(0, tick))
-
-const actionReached: Readonly<Record<TimelineAction, (base: number, next: ForkracePlayback) => boolean>> = {
-  first: (_base, next) => next.tick === 0 && !next.playing,
-  previous: (base, next) => next.tick === clampTick(base - 1, next.ticks) && !next.playing,
-  next: (base, next) => next.tick === clampTick(base + 1, next.ticks) && !next.playing,
-  last: (_base, next) => next.tick === next.ticks && !next.playing,
-  play: (_base, next) => next.playing || next.ticks === 0,
-  pause: (_base, next) => !next.playing,
+const reached: Readonly<Record<TimelineAction, (base: number, next: ForkracePlayback) => boolean>> = {
+  first: (_, next) => next.tick === 0 && !next.playing,
+  previous: (base, next) => next.tick === Math.max(0, base - 1) && !next.playing,
+  next: (base, next) => next.tick === Math.min(next.ticks, base + 1) && !next.playing,
+  last: (_, next) => next.tick === next.ticks && !next.playing,
+  play: (_, next) => next.playing || next.ticks === 0,
+  pause: (_, next) => !next.playing,
 }
 
-const baseTick = (
-  before: ForkracePlayback,
-  target: TimingTarget,
-  input: SelectTimingInput,
-  next: ForkracePlayback
-): number => {
-  if (input.tick !== undefined) {
-    return clampTick(input.tick, next.ticks)
+const keyFor = (state: ForkraceState, before: ForkracePlayback, input: SelectTimingInput) => {
+  const { timing, camera, schedule, scheduleKey } = input
+  const local = camera !== undefined || schedule !== undefined
+
+  if (scheduleKey !== undefined) {
+    if (timing !== undefined || local) {
+      return reject("Give a scheduleKey on its own, or use numeric timing inputs.")
+    }
+
+    return state.cameras.some((owner) => owner.scheduleKeys.includes(scheduleKey))
+      ? Effect.succeed(scheduleKey)
+      : reject("Unknown scheduleKey for this exploration.")
   }
 
-  return target.camera === null && target.schedule === null ? before.tick : next.ticks
+  if (timing !== undefined) {
+    if (local) {
+      return reject("Give either timing or camera and schedule.")
+    }
+
+    const key = state.cameras.flatMap((owner) => owner.scheduleKeys)[timing]
+
+    return key === undefined ? reject(`No timing ${timing}.`) : Effect.succeed(key)
+  }
+
+  if (!local) {
+    return Effect.succeed(null)
+  }
+
+  const owner = state.cameras[camera ?? before.camera]
+
+  if (owner === undefined) {
+    return reject(`No camera ${camera}.`)
+  }
+
+  const key = owner.scheduleKeys[schedule ?? 0]
+
+  return key === undefined ? reject(`No schedule ${schedule} on camera ${owner.camera}.`) : Effect.succeed(key)
 }
 
-const timelineReached = (
-  before: ForkracePlayback,
-  target: TimingTarget,
-  input: SelectTimingInput,
-  next: ForkracePlayback
-): boolean => {
-  const base = baseTick(before, target, input, next)
-
-  return input.action === undefined ? next.tick === base && !next.playing : actionReached[input.action](base, next)
-}
-
-const timingMessages = (target: TimingTarget, input: SelectTimingInput): readonly AppMessage[] => [
-  ...(target.camera === null ? [] : [AppMessage.ClickedCamera({ index: target.camera })]),
-  ...(target.schedule === null ? [] : [AppMessage.ClickedScheduleVariant({ index: target.schedule })]),
-  ...(input.tick === undefined ? [] : [AppMessage.ClickedStepColumn({ tick: input.tick })]),
-  ...(input.action === undefined ? [] : [actionMessages[input.action]()]),
-]
-
-const asksForTiming = (input: SelectTimingInput): boolean =>
-  input.timing !== undefined ||
-  input.camera !== undefined ||
-  input.schedule !== undefined ||
-  input.tick !== undefined ||
-  input.action !== undefined
-
-export const selectTimingPlan = (
+export const selectTimingPlan = Effect.fn("ForkraceWebMcp.selectTiming")(function* selectTiming(
   state: ForkraceState,
   input: SelectTimingInput
-): Effect.Effect<ForkracePlan, ForkraceToolRejected> => {
+) {
   const before = state.playback
 
   if (before === null) {
-    return reject(`No timing is on air yet (status ${state.status}). Wait for the race to finish, then try again.`)
+    return yield* reject("No timing is on screen yet. Wait for the exploration to finish.")
   }
 
-  if (!asksForTiming(input)) {
-    return reject("Give `timing`, `camera`, `schedule`, `tick` or `action`.")
+  const scheduleKey = yield* keyFor(state, before, input)
+  const { tick, action } = input
+  const messages: Message[] = []
+
+  if (scheduleKey !== null) {
+    messages.push(AppMessage.SelectedSchedule({ scheduleKey }))
   }
 
-  return timingTarget(state, before, input).pipe(
-    Effect.map((target): ForkracePlan => ({
-      messages: timingMessages(target, input),
-      done: ({ playback }) =>
-        playback !== null &&
-        (target.camera === null || playback.camera === target.camera) &&
-        (target.schedule === null || playback.schedule === target.schedule) &&
-        timelineReached(before, target, input, playback),
-      wait: viewWait,
-    }))
-  )
-}
+  if (tick !== undefined) {
+    messages.push(AppMessage.ClickedStepColumn({ tick }))
+  }
 
-const guidePlan = (state: ForkraceState, open: boolean): ForkracePlan => {
-  const { guide, topic } = state.explain
+  if (action !== undefined) {
+    messages.push(actionMessages[action]())
+  }
 
-  if (open) {
-    return {
-      messages: guide ? [] : [AppMessage.ToggledExplainGuide()],
-      done: ({ explain }) => explain.guide && explain.topic === null,
-      wait: viewWait,
+  if (messages.length === 0) {
+    return yield* reject("Give scheduleKey, timing, camera, schedule, tick or action.")
+  }
+
+  const done = ({ playback }: ForkraceState) => {
+    if (playback === null || playback.scheduleKey !== (scheduleKey ?? before.scheduleKey)) {
+      return false
     }
+
+    const anchor = scheduleKey === null ? before.tick : playback.anchorTick
+    const base = Math.min(tick ?? anchor, playback.ticks)
+
+    return action === undefined ? playback.tick === base && !playback.playing : reached[action](base, playback)
   }
 
-  return {
-    messages: guide || topic !== null ? [AppMessage.ClosedExplain()] : [],
-    done: ({ explain }) => !explain.guide && explain.topic === null,
-    wait: viewWait,
-  }
-}
+  return { messages, done, wait: viewWait } satisfies ForkracePlan
+})
 
-export const toggleExplainPlan = (state: ForkraceState, input: ToggleExplainInput): ForkracePlan => {
-  const { guide, topic } = state.explain
+type PlanFor = (state: ForkraceState) => Effect.Effect<ForkracePlan, ForkraceToolRejected>
 
-  if (input.topic === undefined) {
-    return guidePlan(state, input.open ?? !guide)
-  }
+const applyPlan = (port: ForkracePort, make: PlanFor, inspect = false) =>
+  Effect.gen(function* applyTool() {
+    let state = yield* port.current
 
-  const wanted = input.topic
-  const open = input.open ?? topic !== wanted
+    if (state.page !== "console") {
+      return textResult("Open ForkRace before using this tool.", true)
+    }
 
-  return {
-    messages: open === (topic === wanted) ? [] : [AppMessage.ToggledExplainTopic({ topic: wanted })],
-    done: ({ explain }) => (explain.topic === wanted) === open,
-    wait: viewWait,
-  }
-}
+    if (inspect && state.comparing) {
+      const restored = yield* enact(port, setPrVariantPlan(state, "buggy"))
 
-const decodeGetState = Schema.decodeUnknownEffect(GetStateInputSchema)
+      if (!restored.settled) {
+        return textResult(restored)
+      }
 
-const decodeSelectTape = Schema.decodeUnknownEffect(SelectTapeInputSchema)
+      ;({ state } = restored)
+    }
 
-const decodeSetPrVariant = Schema.decodeUnknownEffect(SetPrVariantInputSchema)
+    const plan = yield* make(state)
 
-const decodeEditCode = Schema.decodeUnknownEffect(EditCodeInputSchema)
+    return textResult(yield* enact(port, plan))
+  }).pipe(Effect.catchTag("ForkraceToolRejected", (rejection) => Effect.succeed(textResult(rejection.message, true))))
 
-const decodeResetCode = Schema.decodeUnknownEffect(ResetCodeInputSchema)
-
-const decodeSelectTiming = Schema.decodeUnknownEffect(SelectTimingInputSchema)
-
-const decodeToggleExplain = Schema.decodeUnknownEffect(ToggleExplainInputSchema)
-
-const planned = <A>(
-  port: ForkracePort,
-  decoded: Effect.Effect<A, Schema.SchemaError>,
-  plan: (state: ForkraceState, input: A) => Effect.Effect<ForkracePlan, ForkraceToolRejected>
-): Effect.Effect<WebMcpToolResult> =>
-  respond(
-    decoded.pipe(
-      Effect.flatMap((input) =>
-        port.current.pipe(
-          Effect.flatMap(onConsole),
-          Effect.flatMap((state) => plan(state, input))
-        )
-      ),
-      Effect.flatMap((steps) => enact(port, steps))
-    )
-  )
-
-export const getState = (port: ForkracePort, input: WebMcpToolInput): Effect.Effect<WebMcpToolResult> =>
-  respond(
-    decodeGetState(input).pipe(
-      Effect.flatMap(() => port.current),
-      Effect.map((state) => textResult({ state }))
-    )
-  )
-
-const noInput: WebMcpJsonSchema = { type: "object", properties: {}, additionalProperties: false }
-
-const tapeInput: WebMcpJsonSchema = {
-  type: "object",
-  properties: {
-    tape: {
-      type: "string",
-      enum: scenarioIds,
-      description:
-        "The incident tape: checkout (double charge), search (stale results), cart (lost update), auth (token refresh).",
-    },
-  },
-  required: ["tape"],
-  additionalProperties: false,
-}
-
-const variantInput: WebMcpJsonSchema = {
-  type: "object",
-  properties: {
-    variant: {
-      type: "string",
-      enum: ["buggy", "fixed"],
-      description: "buggy: the PR as submitted and approved. fixed: the PR with its fix applied.",
-    },
-  },
-  required: ["variant"],
-  additionalProperties: false,
-}
-
-const codeInput: WebMcpJsonSchema = {
-  type: "object",
-  properties: {
-    source: {
-      type: "string",
-      minLength: 1,
-      description:
-        "The whole TypeScript file for the PR on screen. Keep the exported handler's name and signature from forkrace_get_state's code.source.",
-    },
-  },
-  required: ["source"],
-  additionalProperties: false,
-}
-
-const timingInput: WebMcpJsonSchema = {
-  type: "object",
-  properties: {
-    timing: {
-      type: "integer",
-      minimum: 0,
-      description: "A timing across every camera, numbered from 0 in the order of state.cameras.",
-    },
-    camera: { type: "integer", minimum: 0, description: "A camera on the multiviewer wall, from state.cameras." },
-    schedule: { type: "integer", minimum: 0, description: "A timing inside the camera, from 0." },
-    tick: { type: "integer", minimum: 0, description: "The timeline step to show; 0 is before either call ran." },
-    action: {
-      type: "string",
-      enum: timelineActions,
-      description: "Steps the timeline scrubber, or plays and pauses the replay.",
-    },
-  },
-  additionalProperties: false,
-}
-
-const explainInput: WebMcpJsonSchema = {
-  type: "object",
-  properties: {
-    topic: {
-      type: "string",
-      enum: explainTopics,
-      description:
-        "Opens one inline ? popover: verdict (tally), code (PR desk), wall (multiviewer), controls (packet bus), timeline (steps). Omit to use the ? Explain X-ray guide.",
-    },
-    open: { type: "boolean", description: "true opens, false closes. Omit to toggle." },
-  },
-  additionalProperties: false,
-}
-
-export const forkraceTools = (port: ForkracePort): readonly WebMcpToolDefinition[] => [
-  {
+export const forkraceTools = (port: ForkracePort): readonly WebMcpEffectToolDefinition[] => [
+  defineWebMcpTool({
     name: "forkrace_get_state",
-    title: "Read the forkrace console",
+    title: "Read ForkRace",
     description:
-      "Reads what the viewer sees: the tape and PR on air, the live code, the race status, timings and incidents, the cameras, the timing and step on the timeline, the open explanation, and a lesson to teach from. Read it before changing anything, and again after.",
-    inputSchema: noInput,
-    annotations: { readOnlyHint: true },
-    execute: (input) => port.run(getState(port, input)),
-  },
-  {
+      "Read the current scenario, TypeScript handler, outcomes, stable schedule keys, selected tick, source line and comparison.",
+    annotations: { readOnlyHint: true, idempotentHint: true },
+    schema: Schema.Struct({}),
+    execute: () => port.current.pipe(Effect.map((state) => textResult({ state }))),
+  }),
+  defineWebMcpTool({
     name: "forkrace_select_tape",
-    title: "Switch incident tape",
-    description:
-      "Switches to another incident tape, on its PR as submitted (buggy), and waits for its race to finish. Returns the new state.",
-    inputSchema: tapeInput,
-    annotations: { readOnlyHint: false, idempotentHint: true },
-    execute: (input) =>
-      port.run(
-        planned(port, decodeSelectTape(input), (state, { tape }) => Effect.succeed(selectTapePlan(state, tape)))
-      ),
-  },
-  {
+    title: "Select a scenario",
+    description: "Open Checkout, Search, Cart or Auth on the broken handler and explore its interleavings.",
+    schema: Schema.Struct({ tape: ScenarioIdSchema }),
+    execute: ({ tape }) => applyPlan(port, (state) => Effect.succeed(selectTapePlan(state, tape))),
+  }),
+  defineWebMcpTool({
     name: "forkrace_set_pr_variant",
-    title: "Apply the fix or go back to the buggy PR",
-    description:
-      "Shows the PR as submitted (buggy) or with its fix applied (fixed), as Apply Fix and Back to Buggy PR do, and waits for that race to finish.",
-    inputSchema: variantInput,
-    annotations: { readOnlyHint: false, idempotentHint: true },
-    execute: (input) =>
-      port.run(
-        planned(port, decodeSetPrVariant(input), (state, { variant }) =>
-          Effect.succeed(setPrVariantPlan(state, variant))
-        )
-      ),
-  },
-  {
+    title: "Select a handler",
+    description: "Choose the buggy or fixed variant and wait for its real exploration.",
+    schema: Schema.Struct({ variant: VariantSchema }),
+    execute: ({ variant }) => applyPlan(port, (state) => Effect.succeed(setPrVariantPlan(state, variant))),
+  }),
+  defineWebMcpTool({
     name: "forkrace_edit_code",
-    title: "Edit the PR live",
+    title: "Explore an edit",
     description:
-      "Opens Edit Live with this TypeScript as the PR on screen and runs every timing of it, as Run Timings does. Use it to patch the race or to break it on purpose; the result reports incidents, or the compile or runtime failure with its line.",
-    inputSchema: codeInput,
-    annotations: { readOnlyHint: false, destructiveHint: true },
-    execute: (input) =>
-      port.run(
-        planned(port, decodeEditCode(input), (state, { source }) => Effect.succeed(editCodePlan(state, source)))
-      ),
-  },
-  {
+      "Replace the active TypeScript file and run both concurrent calls. Get the existing source with forkrace_get_state.",
+    schema: Schema.Struct({ source: Schema.NonEmptyString }),
+    execute: ({ source }) => applyPlan(port, (state) => Effect.succeed(editCodePlan(state, source)), true),
+  }),
+  defineWebMcpTool({
     name: "forkrace_reset_code",
-    title: "Reset the live edit",
-    description: "Drops the live edit of the PR on screen and runs the tape's bundled code again, as Reset does.",
-    inputSchema: noInput,
-    annotations: { readOnlyHint: false, destructiveHint: true, idempotentHint: true },
-    execute: (input) =>
-      port.run(planned(port, decodeResetCode(input), (state) => Effect.succeed(resetCodePlan(state)))),
-  },
-  {
+    title: "Restore the bundled handler",
+    description: "Reset the explored edit on the current variant.",
+    schema: Schema.Struct({}),
+    execute: () => applyPlan(port, (state) => Effect.succeed(resetCodePlan(state)), true),
+  }),
+  defineWebMcpTool({
     name: "forkrace_select_timing",
-    title: "Pick a timing or step the timeline",
+    title: "Inspect a schedule",
     description:
-      "Puts a timing on the timeline, by its index across all cameras or by camera and schedule, moves to a step, or steps, plays and pauses the replay. The PR desk lights the line each step ran on.",
-    inputSchema: timingInput,
-    annotations: { readOnlyHint: false, idempotentHint: false },
-    execute: (input) => port.run(planned(port, decodeSelectTiming(input), selectTimingPlan)),
-  },
-  {
+      "Select a scheduleKey from state.cameras, or give a zero-based timing or camera and schedule. Optionally seek to a tick then step, play or pause.",
+    schema: SelectTimingInputSchema,
+    execute: (input) => applyPlan(port, (state) => selectTimingPlan(state, input), true),
+  }),
+  defineWebMcpTool({
     name: "forkrace_toggle_explain",
-    title: "Open or close an explanation",
-    description:
-      "Opens or closes the ? Explain X-ray guide, or one inline ? popover beside the part of the console you are teaching. An open popover's text comes back in state.explain.card.",
-    inputSchema: explainInput,
-    annotations: { readOnlyHint: false, idempotentHint: false },
-    execute: (input) =>
-      port.run(
-        planned(port, decodeToggleExplain(input), (state, request) => Effect.succeed(toggleExplainPlan(state, request)))
-      ),
-  },
+    title: "Show or close the guide",
+    description: "Open the guide, optionally highlighting the section for a topic. Pass open false to close it.",
+    schema: ToggleExplainInputSchema,
+    execute: (input) => applyPlan(port, (state) => Effect.succeed(toggleExplainPlan(state, input))),
+  }),
 ]

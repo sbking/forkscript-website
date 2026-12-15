@@ -1,23 +1,18 @@
-import { Mount, Router } from "@effect/ui"
+import { Router } from "@effect/ui"
 import { TestHost } from "@effect/ui/testing"
-import { Context, Effect, Layer, Option, Record, Schema } from "effect"
+import { Context, Effect, Layer, Option, Predicate, Record, pipe, Schema } from "effect"
 
-/**
- * What the console's tests share: real explorations of the eight bundled PRs as a service the tests' Layers build,
- * an engine that answers from those explorations, the Layers an entry module would provide, and route values.
- *
- * Everything here is an Effect or a Layer: a test yields the races it needs inside its own fiber, under the Layers
- * its `it.layer` provides, so nothing starts a runtime of its own.
- */
-import type { RaceFailed, RaceRun } from "#domain/Race"
-import { RaceRequest } from "#domain/Race"
-import type { ScenarioId, Variant } from "#domain/Scenarios"
+import type { RaceFailed, RaceRequest, RaceRun } from "#domain/race"
+import { RaceRequestSchema } from "#domain/race"
+import type { ScenarioId, Variant } from "#domain/scenario-catalog"
 
-import { AppModel, AppNoDeps } from "../src/App.ts"
+import { AppModelSchema } from "../src/app-state.ts"
+import type { AppModel } from "../src/app-state.ts"
+import { AppNoDeps } from "../src/app.ts"
+import type { RaceRoute } from "../src/routes.ts"
 import { AppRoute } from "../src/routes.ts"
-import { RaceEngine } from "../src/services/RaceEngine.ts"
+import { RaceEngine } from "../src/services/race-engine.ts"
 
-/** The request the page makes for one tape's PR, as written or edited, on its `attempt`th run (0 as written). */
 export const requestFor = (
   scenario: ScenarioId,
   variant: Variant,
@@ -30,13 +25,12 @@ export const requestFor = (
   attempt,
 })
 
-const encodeRequest = Schema.encodeSync(RaceRequest)
-/** One request's identity: its JSON, in the Schema's field order, whichever object it came in. */
+const encodeRequest = Schema.encodeSync(RaceRequestSchema)
+
 export const requestKey = (request: RaceRequest): string => JSON.stringify(encodeRequest(request))
 
-/** Explores a request on the engine the test provides. */
 export const race = (request: RaceRequest): Effect.Effect<RaceRun, RaceFailed, RaceEngine> =>
-  Effect.flatMap(RaceEngine, (engine) => engine.run(request))
+  RaceEngine.pipe(Effect.flatMap((engine) => engine.run(request)))
 
 const bundledRequests = {
   checkoutBuggy: requestFor("checkout", "buggy"),
@@ -49,72 +43,63 @@ const bundledRequests = {
   authFixed: requestFor("auth", "fixed"),
 } as const
 
-export type BundledRacesShape = { readonly [K in keyof typeof bundledRequests]: RaceRun }
+export type BundledReports = { readonly [K in keyof typeof bundledRequests]: RaceRun }
 
-/** The eight bundled PRs' explorations, made once per Layer build on the in-process engine. */
-export class BundledRaces extends Context.Service<BundledRaces, BundledRacesShape>()(
+export class BundledRaces extends Context.Service<BundledRaces, BundledReports>()(
   "@forkscript-website/forkrace-web/test/BundledRaces"
 ) {
   static readonly layer: Layer.Layer<BundledRaces, RaceFailed> = Layer.effect(
     BundledRaces,
-    Effect.all(
-      Record.map(bundledRequests, (request) => race(request)),
-      { concurrency: 4 }
-    )
+    Effect.all(pipe(bundledRequests, Record.map(race)), { concurrency: 4 })
   ).pipe(Layer.provide(RaceEngine.layerInline))
 }
 
-/**
- * An engine that answers the bundled PRs from their explorations, by request, and explores anything else
- * in-process.
- *
- * `ssr` and a `Play` settle once the tree is idle on the test scheduler, but the ForkScript VM yields between slices
- * on real `setImmediate` turns they don't wait for, so a live race can still be going when they settle. The real
- * server waits on its wall-clock budget instead; tests answer with the same explorations, deterministically.
- */
 export const PrecomputedEngine: Layer.Layer<RaceEngine | BundledRaces, RaceFailed> = Layer.effect(
   RaceEngine,
-  Effect.gen(function* () {
+  Effect.gen(function* precompute() {
     const inline = yield* RaceEngine
     const races = yield* BundledRaces
+
     const byRequest = new Map(
       Record.keys(bundledRequests).map((name) => [requestKey(bundledRequests[name]), races[name]])
     )
+
     return RaceEngine.of({
       kind: "inline",
       run: (request) => {
         const run = byRequest.get(requestKey(request))
+
         return run === undefined ? inline.run(request) : Effect.succeed(run)
       },
     })
   })
 ).pipe(Layer.provideMerge(BundledRaces.layer), Layer.provide(RaceEngine.layerInline))
 
-/** The whole app's environment at `url`, on `TestHost` with the given flush, as `entry.server.ts` and a test need. */
-export const appAt = (url: string, options?: { readonly flush?: TestHost.Flush }) =>
-  Layer.mergeAll(Router.memory({ routes: AppRoute, url }), PrecomputedEngine).pipe(
+export const routerAt = (url: string, options?: { readonly flush?: TestHost.Flush }) =>
+  Router.memory({ routes: AppRoute, url }).pipe(
     Layer.provideMerge(TestHost.layer(options?.flush === undefined ? undefined : { flush: options.flush }))
   )
 
-export const routeAt = (url: string): AppRoute => Option.getOrThrow(AppRoute.parse(url))
+export const appAt = (url: string, options?: { readonly flush?: TestHost.Flush }) =>
+  Layer.mergeAll(routerAt(url, options), PrecomputedEngine)
 
-export const labAt = (search: Record<string, string> = {}): AppRoute =>
+export const routeAt = (url: string): RaceRoute => Option.getOrThrow(AppRoute.parse(url))
+
+export const labAt = (search: Record<string, string> = {}): RaceRoute =>
   routeAt(`/?${new URLSearchParams(search).toString()}`)
 
-const encodeModel = Schema.encodeUnknownSync(AppModel)
-const decodeModel = Schema.decodeUnknownSync(AppModel)
+const encodeModel = Schema.encodeUnknownSync(AppModelSchema)
 
-/** The Model the page saves into a history entry for `model`: its `restore`, round-tripped as a history entry stores it. */
-export const restoredModel = (model: AppModel, props: { readonly route: AppRoute }): AppModel => {
-  const restore = AppNoDeps.definition.restore
-  if (typeof restore !== "function") throw new Error("The page has no restore function")
+const decodeModel = Schema.decodeSync(AppModelSchema)
+
+export const restoredModel = (model: AppModel, props: { readonly route: RaceRoute }): AppModel => {
+  const { restore } = AppNoDeps.definition
+
+  if (!Predicate.isFunction(restore)) {
+    throw new TypeError("The page has no restore function")
+  }
+
   return decodeModel(encodeModel(restore(model, props)))
 }
 
-/**
- * Stands in for the kit Tabs' own `LeavePanel` mount, which a Play answers by name: in the browser it reports a
- * leaving panel's exit transitions finished, and the panel goes.
- */
-export const LeavePanel = Mount.make("LeavePanel", { args: { value: Schema.String } }, (_node: unknown, { value }) =>
-  Effect.succeed({ _tag: "FinishedTransition" as const, value })
-)
+export const required = <A>(value: A | null | undefined): A => Option.getOrThrow(Option.fromNullishOr(value))

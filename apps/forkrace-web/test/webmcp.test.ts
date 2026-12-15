@@ -1,27 +1,34 @@
 import { assert, describe, it } from "@effect/vitest"
-import { registerWebMcpToolsScoped, webMcpInspector } from "@forkscript-website/forkscript-runtime/webmcp"
+import {
+  registerWebMcpToolsScoped,
+  webMcpInspector,
+  WebMcpInputError,
+} from "@forkscript-website/forkscript-runtime/webmcp"
 import type {
   WebMcpInspector,
   WebMcpRealm,
   WebMcpToolInput,
   WebMcpToolResult,
 } from "@forkscript-website/forkscript-runtime/webmcp"
-import { Duration, Effect, Layer, Option, Queue, Schema, SubscriptionRef } from "effect"
+import { Duration, Effect, Function, Layer, Option, Queue, Schema, SubscriptionRef } from "effect"
 import { AsyncResult } from "effect/reactivity"
 
-import type { RaceRun } from "#domain/Race"
-import { scenarioMeta } from "#domain/Scenarios"
-import type { ScenarioId, Variant } from "#domain/Scenarios"
+import { bundledSource } from "#domain/bundled-source"
+import type { RaceRun } from "#domain/race"
+import { scenarioMeta } from "#domain/scenario-catalog"
+import type { ScenarioId, Variant } from "#domain/scenario-catalog"
+import { webMcpStateOf } from "#webmcp/project-state"
 
-import type { AppModel } from "../src/App.ts"
-import { webMcpStateOf } from "../src/App.ts"
-import { AppMessage } from "../src/AppMessage.ts"
-import { bundledSource, RaceEngine } from "../src/services/RaceEngine.ts"
+import type { Message } from "../src/app-message.ts"
+import { AppMessage } from "../src/app-message.ts"
+import type { AppModel } from "../src/app-state.ts"
+import { initialModel } from "../src/app-state.ts"
+import { RaceEngine } from "../src/services/race-engine.ts"
 import { ForkraceStateSchema } from "../src/webmcp/forkrace-state.ts"
 import type { ForkraceState } from "../src/webmcp/forkrace-state.ts"
 import {
   editCodePlan,
-  forkracePortWith,
+  forkracePort,
   forkraceTools,
   resetCodePlan,
   selectTapePlan,
@@ -29,29 +36,20 @@ import {
   setPrVariantPlan,
   toggleExplainPlan,
 } from "../src/webmcp/forkrace-tools.ts"
-import { BundledRaces, labAt, race, requestFor } from "./fixtures.ts"
+import { BundledRaces, labAt, race, requestFor, required } from "./fixtures.ts"
 
 const noEdits = { buggy: null, fixed: null }
 
 const modelAt = (tape: ScenarioId, pr: Variant, patch: Partial<AppModel> = {}): AppModel => ({
-  route: labAt({ tape, pr }),
-  edits: { checkout: noEdits, search: noEdits, cart: noEdits, auth: noEdits },
-  editing: false,
-  runNonce: 0,
-  bundledRetry: false,
-  camera: null,
-  schedule: 0,
-  tick: null,
-  playing: false,
-  engineOpen: false,
-  hintOpen: false,
-  explainGuide: false,
-  explainTopic: null,
+  ...initialModel(labAt({ tape, pr })),
   ...patch,
 })
 
 const stateOf = (model: AppModel, run: RaceRun | null): ForkraceState =>
-  webMcpStateOf(model, { race: run === null ? AsyncResult.initial(true) : AsyncResult.success(run) })
+  webMcpStateOf(model, {
+    fixed: AsyncResult.initial(false),
+    race: run === null ? AsyncResult.initial(true) : AsyncResult.success(run),
+  })
 
 const ToolReplySchema = Schema.Struct({
   applied: Schema.Array(Schema.String),
@@ -64,15 +62,15 @@ const StateReplySchema = Schema.Struct({ state: ForkraceStateSchema })
 interface Harness {
   readonly inspector: WebMcpInspector
   readonly latest: SubscriptionRef.SubscriptionRef<ForkraceState>
-  readonly sent: Queue.Queue<AppMessage>
+  readonly sent: Queue.Queue<Message>
 }
 
 const harness = (state: ForkraceState) =>
   Effect.gen(function* buildHarness() {
     const latest = yield* SubscriptionRef.make(state)
-    const sent = yield* Queue.unbounded<AppMessage>()
+    const sent = yield* Queue.unbounded<Message>()
 
-    const port = yield* forkracePortWith(latest, (message) => {
+    const port = forkracePort(latest, (message) => {
       Queue.offerUnsafe(sent, message)
     })
 
@@ -102,7 +100,7 @@ const answerWith = (built: Harness, next: ForkraceState) =>
 
 const textOf = (result: WebMcpToolResult): string => result.content.map((part) => part.text).join("\n")
 
-it.layer(Layer.mergeAll(BundledRaces.layer, RaceEngine.layerInline), { timeout: 120_000, excludeTestServices: true })(
+it.layer(Layer.mergeAll(BundledRaces.layer, RaceEngine.layerInline), { excludeTestServices: true })(
   "forkrace WebMCP",
   (layered) => {
     describe("the tool list", () => {
@@ -136,7 +134,7 @@ it.layer(Layer.mergeAll(BundledRaces.layer, RaceEngine.layerInline), { timeout: 
 
     describe("forkrace_get_state", () => {
       layered.effect(
-        "reads the checkout tape as the viewer sees it, landing on the first incident at its last step",
+        "reads the checkout tape as the viewer sees it, landing on the first incident at its first fault",
         () =>
           Effect.scoped(
             Effect.gen(function* readsState() {
@@ -153,7 +151,7 @@ it.layer(Layer.mergeAll(BundledRaces.layer, RaceEngine.layerInline), { timeout: 
               assert.strictEqual(state.status, "ON AIR")
               assert.strictEqual(state.code.source, bundledSource.checkout.buggy)
               assert.isFalse(state.code.edited)
-              assert.strictEqual(state.timings?.tally, "ALL 6 TIMINGS")
+              assert.strictEqual(state.timings?.tally, "6 timings")
               assert.strictEqual(state.timings?.incidents, report.incidents)
               assert.deepStrictEqual(
                 state.tapes.map((tape) => tape.id),
@@ -164,7 +162,9 @@ it.layer(Layer.mergeAll(BundledRaces.layer, RaceEngine.layerInline), { timeout: 
                 report.explored
               )
               assert.strictEqual(state.playback?.verdict, "incident")
-              assert.strictEqual(state.playback?.tick, state.playback?.ticks)
+              assert.strictEqual(state.playback?.tick, 9)
+              assert.strictEqual(state.playback?.step?.line, 9)
+              assert.strictEqual(state.playback?.anchorTick, 9)
               assert.strictEqual(state.playback?.timing, state.cameras[state.playback?.camera ?? -1]?.firstTiming)
               assert.strictEqual(state.lesson.title, scenarioMeta.checkout.title)
               assert.strictEqual(state.lesson.fixHint, scenarioMeta.checkout.fix)
@@ -188,7 +188,7 @@ it.layer(Layer.mergeAll(BundledRaces.layer, RaceEngine.layerInline), { timeout: 
             const timing = yield* call(built.inspector, "forkrace_select_timing", { action: "play" })
 
             assert.isTrue(timing.isError)
-            assert.include(textOf(timing), "No timing is on air yet")
+            assert.include(textOf(timing), "No timing is on screen yet")
           })
         )
       )
@@ -223,7 +223,9 @@ it.layer(Layer.mergeAll(BundledRaces.layer, RaceEngine.layerInline), { timeout: 
 
             assert.isTrue(reply.isError)
             assert.include(textOf(reply), "Invalid input")
-            assert.include(textOf(reply), '"auth"')
+            const rejection = yield* Schema.decodeUnknownEffect(WebMcpInputError)(reply.structuredContent)
+            assert.deepStrictEqual(rejection.issues[0]?.path, ["tape"])
+            assert.include(rejection.issues[0]?.message ?? "", "auth")
             assert.strictEqual(yield* Queue.size(built.sent), 0)
           })
         )
@@ -275,8 +277,8 @@ it.layer(Layer.mergeAll(BundledRaces.layer, RaceEngine.layerInline), { timeout: 
             const { checkoutBuggy } = yield* BundledRaces
             const state = stateOf(modelAt("checkout", "buggy"), checkoutBuggy)
             const latest = yield* SubscriptionRef.make(state)
-            const port = yield* forkracePortWith(latest, () => {})
-            const settled = yield* port.settle(() => false, Duration.millis(20))
+            const port = forkracePort(latest, Function.constUndefined)
+            const settled = yield* port.settle(() => false, Duration.zero)
 
             assert.isTrue(Option.isNone(settled))
           })
@@ -304,30 +306,29 @@ it.layer(Layer.mergeAll(BundledRaces.layer, RaceEngine.layerInline), { timeout: 
         })
       )
 
-      layered.effect("puts a timing on air by its index across cameras, and steps the timeline", () =>
+      layered.effect("maps legacy indices and stable keys to one schedule message", () =>
         Effect.gen(function* plansTimings() {
           const { checkoutBuggy } = yield* BundledRaces
           const state = stateOf(modelAt("checkout", "buggy"), checkoutBuggy)
-          const last = state.cameras.at(-1)
+          const last = required(state.cameras.at(-1))
+          const scheduleKey = required(last.scheduleKeys.at(-1))
+          const schedule = last.timings - 1
+          const timing = last.firstTiming + schedule
+          const landed = stateOf(modelAt("checkout", "buggy", { cameraId: last.cameraId, scheduleKey }), checkoutBuggy)
 
-          assert.isDefined(last)
+          for (const input of [{ scheduleKey }, { timing }, { camera: last.camera, schedule }, { schedule }]) {
+            const plan = yield* selectTimingPlan(state, input)
+            assert.deepStrictEqual(plan.messages, [AppMessage.SelectedSchedule({ scheduleKey })])
+            assert.isTrue(plan.done(landed))
+            assert.isFalse(plan.done(state))
+          }
 
-          const timing = (last?.firstTiming ?? 0) + (last?.timings ?? 1) - 1
-          const plan = yield* selectTimingPlan(state, { timing })
-
-          assert.deepStrictEqual(plan.messages, [
-            AppMessage.ClickedCamera({ index: last?.camera ?? -1 }),
-            AppMessage.ClickedScheduleVariant({ index: (last?.timings ?? 1) - 1 }),
-          ])
-
-          const landed = stateOf(
-            modelAt("checkout", "buggy", { camera: last?.camera ?? 0, schedule: (last?.timings ?? 1) - 1 }),
-            checkoutBuggy
-          )
-
-          assert.isTrue(plan.done(landed))
           assert.strictEqual(landed.playback?.timing, timing)
-
+          assert.strictEqual(landed.playback?.scheduleKey, scheduleKey)
+          const invalid = yield* Effect.flip(selectTimingPlan(state, { scheduleKey: "unknown" }))
+          assert.include(invalid.message, "Unknown scheduleKey")
+          const ambiguous = yield* Effect.flip(selectTimingPlan(state, { scheduleKey, timing }))
+          assert.include(ambiguous.message, "on its own")
           const stepped = yield* selectTimingPlan(state, { tick: 2, action: "next" })
 
           assert.deepStrictEqual(stepped.messages, [
@@ -342,33 +343,65 @@ it.layer(Layer.mergeAll(BundledRaces.layer, RaceEngine.layerInline), { timeout: 
           const empty = yield* Effect.flip(selectTimingPlan(state, {}))
 
           assert.include(outOfRange.message, "No timing 99")
-          assert.include(mixed.message, "not both")
-          assert.include(empty.message, "Give `timing`")
+          assert.include(mixed.message, "either timing")
+          assert.include(empty.message, "Give scheduleKey")
         })
       )
 
-      layered.effect("opens the X-ray guide or one inline popover, and closes them", () =>
-        Effect.gen(function* plansExplain() {
+      layered.effect("uses a single guide for direct requests and legacy topic names", () =>
+        Effect.gen(function* plansGuide() {
           const { checkoutBuggy } = yield* BundledRaces
-          const rest = stateOf(modelAt("checkout", "buggy"), checkoutBuggy)
-          const popover = stateOf(modelAt("checkout", "buggy", { explainTopic: "code" }), checkoutBuggy)
-          const guide = stateOf(modelAt("checkout", "buggy", { explainGuide: true }), checkoutBuggy)
-
-          assert.deepStrictEqual(toggleExplainPlan(rest, {}).messages, [AppMessage.ToggledExplainGuide()])
+          const state = (patch: Partial<AppModel>) => stateOf(modelAt("checkout", "buggy", patch), checkoutBuggy)
+          const rest = state({})
+          const guide = state({ guideOpen: true })
+          const code = state({ guideOpen: true, guideTopic: "code" })
+          assert.deepStrictEqual(toggleExplainPlan(rest, {}).messages, [AppMessage.OpenedGuide({ topic: null })])
           assert.deepStrictEqual(toggleExplainPlan(rest, { open: false }).messages, [])
-          assert.deepStrictEqual(toggleExplainPlan(guide, {}).messages, [AppMessage.ClosedExplain()])
-          assert.deepStrictEqual(toggleExplainPlan(popover, {}).messages, [AppMessage.ToggledExplainGuide()])
-          assert.deepStrictEqual(toggleExplainPlan(popover, { open: false }).messages, [AppMessage.ClosedExplain()])
+          assert.deepStrictEqual(toggleExplainPlan(guide, {}).messages, [AppMessage.ClosedGuide()])
           assert.deepStrictEqual(toggleExplainPlan(rest, { topic: "code" }).messages, [
-            AppMessage.ToggledExplainTopic({ topic: "code" }),
+            AppMessage.OpenedGuide({ topic: "code" }),
           ])
-          assert.deepStrictEqual(toggleExplainPlan(popover, { topic: "code", open: true }).messages, [])
-          assert.deepStrictEqual(toggleExplainPlan(popover, { topic: "code" }).messages, [
-            AppMessage.ToggledExplainTopic({ topic: "code" }),
-          ])
-          assert.isTrue(toggleExplainPlan(rest, { topic: "code" }).done(popover))
+          assert.deepStrictEqual(toggleExplainPlan(code, { topic: "code", open: true }).messages, [])
+          assert.deepStrictEqual(toggleExplainPlan(code, { topic: "code" }).messages, [AppMessage.ClosedGuide()])
+          assert.isTrue(toggleExplainPlan(rest, { topic: "code" }).done(code))
           assert.isNull(rest.explain.card)
-          assert.isNotEmpty(popover.explain.card?.lookingAt ?? "")
+          assert.isNotEmpty(code.explain.card?.lookingAt ?? "")
+        })
+      )
+
+      layered.effect("dispatches a stable schedule key through the registered tool and returns the settled tick", () =>
+        Effect.scoped(
+          Effect.gen(function* callsTiming() {
+            const { checkoutBuggy } = yield* BundledRaces
+            const state = stateOf(modelAt("checkout", "buggy"), checkoutBuggy)
+            const built = yield* harness(state)
+            const owner = required(state.cameras[0])
+            const scheduleKey = required(owner.scheduleKeys[0])
+            const next = stateOf(modelAt("checkout", "buggy", { scheduleKey, tick: 2 }), checkoutBuggy)
+            yield* answerWith(built, next)
+            const reply = yield* call(built.inspector, "forkrace_select_timing", { scheduleKey, tick: 2 })
+            const decoded = yield* Schema.decodeUnknownEffect(ToolReplySchema)(reply.structuredContent)
+            assert.isTrue(decoded.settled)
+            assert.strictEqual(decoded.state.playback?.tick, 2)
+            assert.strictEqual(decoded.state.playback?.scheduleKey, scheduleKey)
+            assert.deepStrictEqual(decoded.applied, ["SelectedSchedule", "ClickedStepColumn"])
+          })
+        )
+      )
+      layered.effect("reports both real comparison anchors without defaulting to the fixed final tick", () =>
+        Effect.gen(function* projectsComparison() {
+          const { checkoutBuggy, checkoutFixed } = yield* BundledRaces
+
+          const state = webMcpStateOf(modelAt("checkout", "buggy", { comparing: true }), {
+            race: AsyncResult.success(checkoutBuggy),
+            fixed: AsyncResult.success(checkoutFixed),
+          })
+
+          assert.strictEqual(state.comparison?.brokenTick, 9)
+          assert.strictEqual(state.comparison?.fixedTick, 3)
+          assert.strictEqual(state.comparison?.fixedGuard, "ignoreClick(#2)")
+          assert.strictEqual(state.comparison?.fixedIncidents, 0)
+          assert.strictEqual(state.playback?.step?.line, 9)
         })
       )
     })

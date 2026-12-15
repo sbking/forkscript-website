@@ -9,15 +9,16 @@
   "imports": {
     "#domain/*": "./src/domain/*.ts",
     "#queries/*": "./src/queries/*.ts",
-    "#components/*": "./src/components/*.ts"
+    "#components/*": "./src/components/*.ts",
+    "#services/*": "./src/services/*.ts",
+    "#webmcp/*": "./src/webmcp/*.ts"
   },
   "scripts": {
     "dev": "vite",
     "build": "vite build",
     "start": "node src/server.ts",
     "typecheck": "effect-tsgo tsc --noEmit -p tsconfig.json",
-    "test": "vitest run",
-    "verify:rhythm": "node scripts/verify-rhythm.ts"
+    "test": "vitest run"
   },
   "dependencies": {
     "@effect/platform-node": "4.1.7",

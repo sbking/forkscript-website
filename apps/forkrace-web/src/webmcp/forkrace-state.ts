@@ -1,18 +1,16 @@
 import { Schema } from "effect"
 
-import { TraceKind, Verdict } from "#domain/Race"
-import { ScenarioId, Variant } from "#domain/Scenarios"
+import { TraceKindSchema, VerdictSchema } from "#domain/race"
+import { ScenarioIdSchema, VariantSchema } from "#domain/scenario-catalog"
 
-import { ExplainTopic } from "../AppMessage.ts"
-
-export const explainTopics: readonly ExplainTopic[] = ["verdict", "code", "wall", "controls", "timeline"]
+import { ExplainTopicSchema } from "../app-message.ts"
 
 export const ForkraceStatusSchema = Schema.Literals(["EXPLORING", "FAILED", "ON AIR"])
 
 export type ForkraceStatus = typeof ForkraceStatusSchema.Type
 
 export const ForkraceTapeSchema = Schema.Struct({
-  id: ScenarioId,
+  id: ScenarioIdSchema,
   number: Schema.String,
   name: Schema.String,
   pr: Schema.Int,
@@ -50,10 +48,12 @@ export type ForkraceTimings = typeof ForkraceTimingsSchema.Type
 
 export const ForkraceCameraSchema = Schema.Struct({
   camera: Schema.Int,
-  verdict: Verdict,
+  verdict: VerdictSchema,
   verdictLabel: Schema.String,
   summary: Schema.String,
   firstTiming: Schema.Int,
+  cameraId: Schema.String,
+  scheduleKeys: Schema.Array(Schema.String),
   timings: Schema.Int,
 })
 
@@ -62,7 +62,7 @@ export type ForkraceCamera = typeof ForkraceCameraSchema.Type
 export const ForkraceStepSchema = Schema.Struct({
   tick: Schema.Int,
   lane: Schema.String,
-  kind: TraceKind,
+  kind: TraceKindSchema,
   label: Schema.String,
   detail: Schema.String,
   line: Schema.NullOr(Schema.Int),
@@ -73,8 +73,11 @@ export type ForkraceStep = typeof ForkraceStepSchema.Type
 export const ForkracePlaybackSchema = Schema.Struct({
   camera: Schema.Int,
   schedule: Schema.Int,
+  scheduleKey: Schema.String,
+  cameraId: Schema.String,
+  anchorTick: Schema.Int,
   timing: Schema.Int,
-  verdict: Verdict,
+  verdict: VerdictSchema,
   summary: Schema.String,
   tick: Schema.Int,
   ticks: Schema.Int,
@@ -95,7 +98,7 @@ export type ForkraceExplainCard = typeof ForkraceExplainCardSchema.Type
 
 export const ForkraceExplainSchema = Schema.Struct({
   guide: Schema.Boolean,
-  topic: Schema.NullOr(ExplainTopic),
+  topic: Schema.NullOr(ExplainTopicSchema),
   card: Schema.NullOr(ForkraceExplainCardSchema),
 })
 
@@ -114,8 +117,19 @@ export type ForkraceLesson = typeof ForkraceLessonSchema.Type
 
 export const ForkraceStateSchema = Schema.Struct({
   page: Schema.Literals(["console", "not-found"]),
-  tape: ScenarioId,
-  pr: Variant,
+  tape: ScenarioIdSchema,
+  comparing: Schema.Boolean,
+  runNonce: Schema.Int,
+  comparison: Schema.NullOr(
+    Schema.Struct({
+      brokenTick: Schema.Int,
+      fixedTick: Schema.Int,
+      fixedScheduleKey: Schema.String,
+      fixedGuard: Schema.String,
+      fixedIncidents: Schema.Int,
+    })
+  ),
+  pr: VariantSchema,
   tapes: Schema.Array(ForkraceTapeSchema),
   status: ForkraceStatusSchema,
   code: ForkraceCodeSchema,

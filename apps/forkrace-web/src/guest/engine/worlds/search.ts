@@ -4,12 +4,12 @@ import type { LaneSpec, Recorder, SearchSnapshot, Verdict, World } from "../type
 
 export function searchWorld(): World {
   const suggestions: Readonly<Record<string, ReadonlyArray<string>>> = {
-    ef: ["ef", "effort", "efficient"],
-    effect: ["effect", "effect-ts", "effect/Schema"],
+    co: ["cocoa", "coconut", "cold brew"],
+    coffee: ["coffee", "coffee-roast", "coffee/espresso"],
   }
   const lanes: ReadonlyArray<LaneSpec> = [
-    { label: "Type “ef”", arg: "ef" },
-    { label: "Type “effect”", arg: "effect" },
+    { label: "Type “co”", arg: "co" },
+    { label: "Type “coffee”", arg: "coffee" },
   ]
   const latest = String(lanes[lanes.length - 1]!.arg)
   const state: { input: string; resultsFor: string | null; items: Array<string>; loading: number; dropped: number } = {

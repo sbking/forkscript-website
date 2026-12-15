@@ -10,7 +10,9 @@
     "#components/*": "./src/components/*.ts",
     "#domain/*": "./src/domain/*.ts",
     "#queries/*": "./src/queries/*.ts",
-    "#forkrace": "./src/guest/forkrace.ts"
+    "#forkrace": "./src/domain/guest-api.d.ts",
+    "#services/*": "./src/services/*.ts",
+    "#webmcp/*": "./src/webmcp/*.ts"
   },
   "scripts": {
     "dev": "vite",

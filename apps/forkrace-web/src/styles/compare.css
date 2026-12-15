@@ -1,0 +1,139 @@
+.comparison {
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+}
+.compare-channel > .panel {
+  display: contents;
+}
+.diff-variant {
+  display: none;
+}
+.compare-channel {
+  --rail: 45px;
+  --row: 18px;
+  --visible-lines: 16;
+  --font-size: clamp(12px, 0.95vw, 14px);
+}
+.proof-clean {
+  --accent: var(--emerald);
+  --emphasis: var(--pass);
+}
+.proof-broken {
+  --accent: var(--scarlet);
+  --emphasis: var(--fail);
+}
+.compare-channel .panel-head {
+  min-height: 48px;
+  border-bottom: none;
+}
+.compare-channel .panel-head h2 .icon {
+  color: white;
+  background: var(--accent);
+  border-radius: 50%;
+  padding: 2px;
+  stroke-width: 2.3;
+}
+.compare-verdict {
+  color: var(--muted);
+  font-size: 13px;
+}
+.outcome-summary {
+  margin-left: auto;
+  color: var(--emphasis);
+  font: 600 22px var(--mono);
+  letter-spacing: -0.05em;
+}
+.compare-focus {
+  margin: 0 10px 8px;
+  padding-block: 8px;
+}
+.pinned {
+  --rail: 93px;
+  --first: 62px;
+  --graph: 158px;
+}
+.pinned .port {
+  padding-inline: 7px;
+  gap: 6px;
+}
+.pinned .port-label {
+  font-size: 12px;
+}
+.pinned .port-id {
+  width: 21px;
+  height: 21px;
+  font-size: 12px;
+}
+.pinned .chart {
+  min-width: calc(var(--columns) * 24px);
+}
+.pinned .tick-col > span {
+  font-size: 10px;
+  padding-inline: 4px;
+}
+.pinned .lane-labels {
+  font-size: 11px;
+}
+.compare-caption {
+  padding: 8px var(--pad);
+  font-size: 14px;
+  line-height: 1.4;
+  color: var(--ink-2);
+}
+.diff-head {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  border-top: 1px solid var(--seam);
+  padding: 8px var(--pad) 3px;
+}
+.focus-line {
+  margin-left: auto;
+  color: var(--emphasis);
+}
+.compare-channel .reel-scroll {
+  flex: auto;
+  height: calc(var(--visible-lines) * var(--row) + 7px);
+  container-type: scroll-state;
+}
+.compare-channel .reel-pre {
+  padding-block: 7px;
+}
+@container scroll-state(scrollable: top) {
+  .reel-pre::before {
+    content: "";
+    display: block;
+    position: sticky;
+    top: 0;
+    height: 6px;
+    margin-bottom: -6px;
+    background: linear-gradient(#402c1326, transparent);
+    pointer-events: none;
+  }
+}
+@container scroll-state(scrollable: bottom) {
+  .reel-pre::after {
+    content: "";
+    display: block;
+    position: sticky;
+    bottom: 0;
+    height: 6px;
+    margin-top: -6px;
+    background: linear-gradient(transparent, #402c1326);
+    pointer-events: none;
+  }
+}
+.compare-footer {
+  grid-column: 1/-1;
+  display: flex;
+  align-items: center;
+  gap: 24px;
+}
+.compare-footer .schedules {
+  margin-inline: 0;
+  max-width: 50%;
+}
+.compare-footer p {
+  font-size: 14px;
+  color: var(--pass);
+  font-weight: 500;
+}

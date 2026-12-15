@@ -1,39 +1,47 @@
 import { Route } from "@effect/ui"
-import { Effect, Schema, SchemaTransformation } from "effect"
+import { Effect, Predicate, Schema, SchemaTransformation } from "effect"
 
-import { defaultScenario, ScenarioId, Tab, TreeMode, Variant } from "#domain/StudioState"
+import { defaultScenario, ScenarioId, Tab, TreeMode, Variant } from "#domain/studio-state"
 
-/** A yes/no search field, `true` or `false` in the URL. */
-export const BooleanParam = Schema.Literals(["true", "false"]).pipe(
+const flag = Schema.Literals(["true", "false"]).pipe(
   Schema.decodeTo(
     Schema.Boolean,
     SchemaTransformation.transform({
       decode: (value) => value === "true",
       encode: (value) => (value ? ("true" as const) : ("false" as const)),
     })
-  )
+  ),
+  Schema.withDecodingDefaultKey(Effect.succeed("false" as const))
 )
 
-/**
- * The studio's one page. Its search holds what a link should reproduce: the scenario, the variant, the result tab,
- * the decision tree's mode and whether the search finds every counterexample. Each field has a default and decodes
- * leniently, so `/` is the first scenario's buggy variant on the decision tree, and an unknown value falls back to its
- * default. `print` leaves defaults out of the URL.
- */
 export const AppRoute = Route.union({
   Studio: Route.make("/", {
     search: {
       model: ScenarioId.pipe(Schema.withDecodingDefaultKey(Effect.succeed<string>(defaultScenario.meta.id))),
       variant: Variant.pipe(Schema.withDecodingDefaultKey(Effect.succeed("buggy" as const))),
-      tab: Tab.pipe(Schema.withDecodingDefaultKey(Effect.succeed("tree" as const))),
+      tab: Tab.pipe(Schema.withDecodingDefaultKey(Effect.succeed("swimlane" as const))),
       treeMode: TreeMode.pipe(Schema.withDecodingDefaultKey(Effect.succeed("tree" as const))),
-      findAll: BooleanParam.pipe(Schema.withDecodingDefaultKey(Effect.succeed("false" as const))),
+      findAll: flag,
+      code: flag,
     },
   }),
   NotFound: Route.make("/*"),
 })
-export type AppRoute = typeof AppRoute.Type
 
-/** The studio route alone, for code that patches its search. */
-export const StudioRoute = AppRoute.subset(["Studio"])
-export type StudioRoute = typeof StudioRoute.Type
+export type StudioRoute = typeof AppRoute.Type
+
+const studio = AppRoute.subset(["Studio"])
+
+export type StudioSearch = (typeof studio.Type)["search"]
+
+const defaults: StudioSearch = {
+  model: defaultScenario.meta.id,
+  variant: "buggy",
+  tab: "swimlane",
+  treeMode: "tree",
+  findAll: false,
+  code: false,
+}
+
+export const searchOf = (route: StudioRoute): StudioSearch =>
+  Predicate.isTagged(route, "Studio") ? route.search : defaults

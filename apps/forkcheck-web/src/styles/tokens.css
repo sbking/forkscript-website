@@ -1,0 +1,241 @@
+:root {
+  color-scheme: dark;
+  --chassis: #0c0f14;
+  --well: #11161f;
+  --deck: #171e2b;
+  --edge: #263042;
+  --divider: #334157;
+  --control: #637792;
+  --ink: #f1f3f7;
+  --secondary: #c1ccdc;
+  --muted: #a4b4cb;
+  --fault: #ff7582;
+  --fault-rail: #f45b69;
+  --fault-band: #2a1218;
+  --pass: #4ade80;
+  --pass-rail: #34d399;
+  --pass-band: #0d241c;
+  --blue: #60a5fa;
+  --amber: #f5b942;
+  --violet: #c084fc;
+  --cyan: #5ddcd7;
+  --font: -apple-system, BlinkMacSystemFont, "Inter", "Segoe UI", Arial, sans-serif;
+  --mono: ui-monospace, "SFMono-Regular", Menlo, "Cascadia Mono", Consolas, monospace;
+  --rail-gap: 10px;
+  --pad: 16px;
+  --head: 48px;
+  --split: 56%;
+  --radius: 6px;
+  background: var(--chassis);
+  color: var(--ink);
+  font-family: var(--font);
+  font-size: 13px;
+  font-variant-numeric: tabular-nums lining-nums;
+  -webkit-font-smoothing: antialiased;
+  -webkit-text-size-adjust: 100%;
+  accent-color: var(--blue);
+}
+
+*,
+*::before,
+*::after {
+  box-sizing: border-box;
+}
+* {
+  scrollbar-width: thin;
+  scrollbar-color: var(--control) transparent;
+}
+body,
+h1,
+h2,
+h3,
+p,
+pre,
+dl,
+dd {
+  margin: 0;
+}
+button,
+select,
+textarea,
+a {
+  font: inherit;
+  color: inherit;
+  font-variant-numeric: tabular-nums lining-nums;
+  -webkit-tap-highlight-color: transparent;
+}
+button,
+select,
+a {
+  cursor: pointer;
+  touch-action: manipulation;
+}
+button,
+select {
+  appearance: none;
+  border: none;
+  background: transparent;
+  padding: 0;
+}
+button,
+a {
+  text-decoration: none;
+  white-space: nowrap;
+  user-select: none;
+}
+button {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  font-size: 13px;
+  font-weight: 500;
+  line-height: 1.2;
+  border-radius: 5px;
+}
+button:disabled {
+  cursor: default;
+  color: var(--muted);
+}
+button:focus-visible,
+a:focus-visible,
+select:focus-visible,
+textarea:focus-visible {
+  outline: 2px solid #99c8ff;
+  outline-offset: 2px;
+}
+button:not(:disabled):active {
+  filter: brightness(1.08);
+}
+code,
+pre,
+.mono {
+  font-family: var(--mono);
+  font-variant-ligatures: none;
+}
+::selection {
+  background: #274978;
+  color: var(--ink);
+}
+svg {
+  display: block;
+}
+.glyph {
+  flex-shrink: 0;
+}
+.icon-play,
+.icon-pause {
+  fill: currentColor;
+}
+.icon-pause {
+  stroke-width: 3.6;
+}
+.icon-button {
+  width: 30px;
+  height: 30px;
+  color: var(--secondary);
+}
+.tool {
+  height: 29px;
+  padding-inline: 9px;
+  color: var(--secondary);
+  background: #1d2736;
+  border: 1px solid #38465a;
+  box-shadow: inset 0 1px 0 #ffffff08;
+  transition:
+    background-color 0.13s,
+    border-color 0.13s,
+    color 0.13s;
+}
+.tool[aria-pressed="true"] {
+  color: var(--ink);
+  background: #23344e;
+  border-color: var(--blue);
+}
+.segments {
+  display: flex;
+  align-items: center;
+  gap: 2px;
+  border-radius: 6px;
+  background: var(--chassis);
+  padding: 3px;
+  box-shadow:
+    0 1px #ffffff0d,
+    inset 0 0 0 1px #303b4a;
+}
+.segments button {
+  font-size: 12px;
+  height: 24px;
+  padding: 0 11px;
+  border-radius: 4px;
+  color: var(--secondary);
+}
+.segments button[aria-pressed="true"] {
+  background: #2c394c;
+  box-shadow:
+    0 1px 2px #0009,
+    inset 0 1px 0 #ffffff13;
+  color: var(--ink);
+  font-weight: 600;
+}
+.graticule {
+  background-color: var(--well);
+  background-image: radial-gradient(circle, #273143 0.65px, transparent 0.85px);
+  background-size: 16px 16px;
+  background-position: 8px 8px;
+}
+.ch-0 {
+  --channel: #76b5ff;
+}
+.ch-1 {
+  --channel: #f5b942;
+}
+.ch-2 {
+  --channel: #c89aff;
+}
+.ch-3 {
+  --channel: #5ddcd7;
+}
+.ch-4 {
+  --channel: #ffa484;
+}
+.actor {
+  color: var(--channel);
+  font-family: var(--mono);
+  font-size: 12px;
+  letter-spacing: -0.02em;
+  font-weight: 600;
+}
+.channel-light {
+  display: inline-block;
+  width: 7px;
+  height: 7px;
+  flex: none;
+  border-radius: 2px;
+  background: var(--channel);
+  box-shadow: 0 0 7px color-mix(in srgb, var(--channel) 26%, transparent);
+}
+.narrow {
+  display: none;
+}
+@media (hover: hover) {
+  .tool:not(:disabled):hover,
+  .segments button:hover,
+  .icon-button:hover {
+    color: var(--ink);
+    background: #29364a;
+    border-color: var(--control);
+  }
+  .tool[aria-pressed="true"]:hover {
+    border-color: var(--blue);
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::after,
+  *::before {
+    animation-duration: 0s !important;
+    transition-duration: 0s !important;
+    scroll-behavior: auto !important;
+  }
+}

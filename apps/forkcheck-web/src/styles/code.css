@@ -1,0 +1,283 @@
+.code-pane {
+  grid-template-rows: auto minmax(0, 1fr);
+  background: #0e131b;
+  --line: 22px;
+  --gutter: 49px;
+  --cap: 12px;
+  --syntax: 13px;
+}
+.code-head .pane-head {
+  height: var(--head);
+}
+.code-head .icon-button {
+  margin-left: auto;
+}
+.diff-note {
+  font-size: 12px;
+  color: var(--secondary);
+  display: flex;
+  align-items: center;
+  gap: 7px;
+}
+.diff-note::before {
+  content: "";
+  display: block;
+  width: 3px;
+  height: 11px;
+  background: var(--muted);
+}
+.diff-note.buggy::before {
+  background: var(--fault);
+}
+.diff-note.fixed::before {
+  background: var(--pass);
+}
+.editor-tools {
+  display: flex;
+  align-items: center;
+  padding: 8px var(--pad);
+  gap: 10px;
+  background: var(--well);
+  border-bottom: 1px solid var(--edge);
+}
+.editor-tools .live {
+  border: none;
+  box-shadow: none;
+  padding: 0 6px 0 0;
+  background: transparent;
+}
+.switch {
+  width: 25px;
+  height: 14px;
+  display: inline-flex;
+  padding: 2px;
+  background: #60718b;
+  border-radius: 9px;
+}
+.switch::after {
+  content: "";
+  width: 10px;
+  height: 10px;
+  background: var(--ink);
+  border-radius: 50%;
+}
+.live[aria-pressed="true"] .switch {
+  background: var(--blue);
+  justify-content: flex-end;
+}
+.live[aria-pressed="true"] .switch::after {
+  background: var(--chassis);
+}
+.reset {
+  margin-left: auto;
+  background: none;
+  box-shadow: none;
+  border-color: transparent;
+}
+.editor-tools .run {
+  color: var(--chassis);
+  font-weight: 620;
+  background: #a6ccff;
+  border-color: var(--blue);
+}
+.editor-tools .run:not(:disabled):hover {
+  background: #cae0ff;
+  color: var(--chassis);
+}
+.code-scroll {
+  position: relative;
+  min-height: 0;
+  overflow: auto;
+  overflow-x: auto;
+  overscroll-behavior: contain;
+  isolation: isolate;
+}
+.editor {
+  display: grid;
+  grid-template-columns: var(--gutter) minmax(max-content, 1fr) 0;
+  min-width: 100%;
+  width: max-content;
+  position: relative;
+}
+.source-text {
+  position: relative;
+}
+.highlight,
+.source-input,
+.gutter,
+.pins {
+  padding-block: var(--cap);
+  font: var(--syntax)/var(--line) var(--mono);
+  font-variant-numeric: tabular-nums lining-nums;
+  font-variant-ligatures: none;
+  white-space: pre;
+  tab-size: 2;
+  letter-spacing: 0;
+  text-align: left;
+}
+.highlight,
+.source-input {
+  padding-inline: 14px 148px;
+}
+.highlight {
+  position: relative;
+  pointer-events: none;
+  overflow-x: auto;
+  min-width: max-content;
+}
+.source-input {
+  display: block;
+  border: none;
+  margin: 0;
+  resize: none;
+  white-space: pre;
+  position: absolute;
+  inset: 0;
+  overflow: hidden;
+  width: 100%;
+  height: 100%;
+  color: transparent;
+  background: transparent;
+  caret-color: var(--ink);
+  outline: none;
+  -webkit-text-fill-color: transparent;
+}
+.source-input:focus-visible {
+  outline: none;
+}
+.source-input::selection {
+  background: #7398cc55;
+  color: transparent;
+}
+.gutter {
+  position: sticky;
+  left: 0;
+  z-index: 2;
+  background: #101620;
+  box-shadow: 1px 0 var(--edge);
+  font-size: 12px;
+  user-select: none;
+}
+.ln,
+.source-line,
+.pin-line {
+  display: block;
+  height: var(--line);
+  white-space: pre;
+}
+.ln {
+  text-align: right;
+  padding-right: 10px;
+  color: var(--muted);
+  position: relative;
+}
+.diff::before {
+  content: "";
+  width: 3px;
+  position: absolute;
+  right: -1px;
+  height: 100%;
+  background: var(--fault-rail);
+}
+.variant-fixed .diff::before {
+  background: var(--pass-rail);
+}
+.ln.pointer {
+  color: var(--ink);
+  background: #20334b;
+}
+.pointer::after {
+  content: "";
+  position: absolute;
+  left: 6px;
+  top: calc(50% - 4px);
+  border: 4px solid transparent;
+  border-left: 5px solid var(--blue);
+}
+.source-line {
+  position: relative;
+}
+.source-line:is(.active, .target)::before {
+  content: "";
+  position: absolute;
+  inset: 0 -148px 0 -14px;
+  z-index: -1;
+  background: #192a3c;
+  box-shadow:
+    inset 3px 0 var(--blue),
+    inset 8px 0 13px -9px var(--blue);
+}
+.source-line.invalid::before {
+  background: var(--fault-band);
+  box-shadow: inset 3px 0 var(--fault);
+}
+.pins {
+  pointer-events: none;
+  user-select: none;
+  position: sticky;
+  right: 0;
+  z-index: 3;
+}
+.pin-line {
+  display: flex;
+  justify-content: flex-end;
+  gap: 4px;
+  padding-right: 10px;
+  align-items: center;
+}
+.pin {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  background: #101721;
+  border: 1px solid var(--control);
+  border-radius: 4px;
+  padding: 0 5px;
+  height: 18px;
+  font-weight: 500;
+  color: var(--channel);
+  font-size: 11px;
+  box-shadow: -4px 0 9px #0c0f14;
+}
+.pin.running {
+  border-color: var(--channel);
+}
+.pin.done .channel-light {
+  background: none;
+  border: 1px solid currentColor;
+}
+.editor:focus-within .pins {
+  visibility: hidden;
+}
+.t-k,
+.t-l {
+  color: #93b4ff;
+}
+.t-s {
+  color: #7ee2b8;
+}
+.t-n {
+  color: #f6c177;
+}
+.t-api {
+  color: #f8d486;
+}
+.t-c {
+  color: var(--muted);
+}
+.t-pr {
+  color: #b4d7ff;
+}
+.t-ty {
+  color: #d1a8ff;
+}
+.t-f {
+  color: #93d9f5;
+}
+.t-o,
+.t-p {
+  color: var(--secondary);
+}
+.t-ti {
+  color: #ffc09d;
+}

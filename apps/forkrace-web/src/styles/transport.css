@@ -1,0 +1,212 @@
+.deck-legend,
+.schedules,
+.schedule-pills,
+.response-order,
+.transport,
+.transport-keys {
+  display: flex;
+  align-items: center;
+}
+.deck-legend {
+  color: var(--muted);
+  font: 500 12px var(--mono);
+  gap: 6px;
+  padding-left: 16px;
+  border-left: 1px solid var(--seam);
+}
+.gate-sample {
+  height: 16px;
+  width: 9px;
+}
+.response-sample {
+  width: 12px;
+  height: 12px;
+  border-width: 2px;
+  margin-left: 10px;
+}
+.schedules {
+  margin-left: auto;
+  justify-content: flex-end;
+  gap: 11px;
+  min-width: 0;
+}
+.timing-caption {
+  color: var(--muted);
+  font-size: 13px;
+  font-weight: 500;
+}
+.schedule-pills {
+  gap: 6px;
+  min-width: 0;
+  padding: 3px;
+  overflow-x: auto;
+  scrollbar-width: thin;
+  overscroll-behavior-x: contain;
+}
+.schedule-pill {
+  font: 500 12px var(--mono);
+  flex-shrink: 0;
+  padding: 0 10px;
+  gap: 8px;
+  border-radius: 7px;
+  min-height: 30px;
+}
+.schedule-pill[aria-pressed="true"],
+.schedule-pill[aria-pressed="true"]:hover:not(:disabled) {
+  background: var(--ink);
+  color: var(--face);
+  border-color: var(--ink);
+  box-shadow: var(--pressed);
+}
+.response-order {
+  gap: 2px;
+}
+.response-order span {
+  background: var(--trace);
+  width: 3px;
+  height: 12px;
+  border-radius: 1px;
+}
+.schedule-pill[aria-pressed="true"] .lane-a {
+  background: #ff965d;
+}
+.schedule-pill[aria-pressed="true"] .lane-b {
+  background: #94abff;
+}
+.deck-foot {
+  display: grid;
+  grid-template-columns: minmax(0, 1.08fr) minmax(0, 1fr);
+  gap: 22px;
+  align-items: center;
+  padding: 12px var(--pad) 14px;
+}
+.transport {
+  gap: 16px;
+  min-width: 0;
+}
+.transport-keys {
+  gap: 5px;
+}
+.transport-key {
+  width: 39px;
+  min-height: 37px;
+  padding: 0;
+  font: 600 13px var(--mono);
+}
+.transport-key .icon {
+  width: 18px;
+  height: 18px;
+  stroke-width: 2.2;
+}
+.play-key:not(:disabled),
+.play-key:hover:not(:disabled) {
+  background: linear-gradient(#413b35, #26221e);
+  color: var(--face);
+  border-color: var(--ink);
+  width: 48px;
+  box-shadow:
+    inset 0 1px #fff4,
+    var(--lift);
+}
+.play-key .icon {
+  fill: currentColor;
+  stroke-width: 1.5;
+}
+.timecode {
+  font: 500 13px var(--mono);
+  color: var(--muted);
+  white-space: nowrap;
+}
+.timecode strong {
+  font-weight: 600;
+  color: var(--ink);
+}
+.scrubber {
+  appearance: none;
+  min-width: 56px;
+  height: var(--tap);
+  flex: 1;
+  border-radius: 6px;
+  --groove: linear-gradient(90deg, var(--br-ink) 0 var(--progress), #918574 var(--progress) 100%);
+  --knob: linear-gradient(90deg, #ddd3c5, #fffdf9 39%, var(--br-ink) 39% 61%, #fffdf9 61%, #dcd1bf);
+  --knob-shadow: inset 0 1px #fff, 0 1px 2px #4226035c;
+}
+.scrubber::-webkit-slider-runnable-track {
+  height: 4px;
+  background: var(--groove);
+  border-radius: 2px;
+}
+.scrubber::-webkit-slider-thumb {
+  appearance: none;
+  width: 18px;
+  height: 25px;
+  border: 1px solid #63584b;
+  background: var(--knob);
+  box-shadow: var(--knob-shadow);
+  margin-top: -10px;
+  border-radius: 5px;
+  cursor: grab;
+}
+.scrubber::-moz-range-track {
+  height: 4px;
+  background: var(--groove);
+  border-radius: 2px;
+}
+.scrubber::-moz-range-thumb {
+  width: 16px;
+  height: 23px;
+  border: 1px solid #63584b;
+  background: var(--knob);
+  box-shadow: var(--knob-shadow);
+  border-radius: 5px;
+  cursor: grab;
+}
+.scrubber:active::-webkit-slider-thumb {
+  cursor: grabbing;
+}
+.jump {
+  color: var(--fail);
+}
+.readout,
+.compare-focus {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  font-size: 13px;
+  line-height: 1.32;
+  background: var(--well);
+  color: var(--ink-2);
+  padding: 10px 14px;
+  border-radius: 7px;
+  border-left: 3px solid var(--brass);
+}
+.readout strong,
+.compare-focus strong {
+  font: 600 14px/1.35 var(--mono);
+  color: var(--br-ink);
+}
+.readout strong {
+  flex: none;
+  max-width: 48%;
+  overflow-wrap: anywhere;
+}
+.fault-readout,
+.proof-broken .compare-focus {
+  background: var(--fail-wash);
+  color: var(--fail-deep);
+  border-color: var(--scarlet);
+}
+.fault-readout strong,
+.proof-broken .compare-focus strong {
+  color: var(--fail-deep);
+}
+.safe-readout,
+.proof-clean .compare-focus {
+  background: var(--pass-wash);
+  color: var(--pass-deep);
+  border-color: var(--emerald);
+}
+.safe-readout strong,
+.proof-clean .compare-focus strong {
+  color: var(--pass-deep);
+}

@@ -1,0 +1,112 @@
+.manual {
+  width: min(1040px, 92vw);
+  max-height: 90dvh;
+  margin: auto;
+  border-radius: 10px;
+  border: 1px solid var(--control);
+  padding: 0;
+  color: var(--ink);
+  background: var(--deck);
+  box-shadow: 0 28px 100px #0008;
+  overscroll-behavior: contain;
+}
+.manual::backdrop {
+  background: #05080dd9;
+  backdrop-filter: blur(4px);
+}
+.manual-head {
+  position: sticky;
+  z-index: 1;
+  top: 0;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 15px 24px;
+  background: var(--deck);
+  border-bottom: 1px solid var(--divider);
+}
+.manual-head h2 {
+  font-size: 20px;
+  letter-spacing: -0.03em;
+  white-space: normal;
+}
+.manual-head button {
+  flex: none;
+}
+.manual-body {
+  padding: 20px 24px 24px;
+  line-height: 1.55;
+}
+.lead {
+  color: var(--secondary);
+  font-size: 14px;
+  max-width: 100ch;
+}
+.lead a {
+  color: #a6ccff;
+  text-decoration: underline;
+}
+.manual-columns {
+  margin-top: 20px;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1.18fr);
+  gap: 24px;
+}
+.walkthrough h3 {
+  margin-bottom: 10px;
+  font-size: 16px;
+}
+.walkthrough p {
+  color: var(--secondary);
+  margin-bottom: 13px;
+}
+.walkthrough .bug,
+.walkthrough .fix {
+  padding-left: 12px;
+  border-left: 2px solid var(--fault-rail);
+  color: var(--ink);
+}
+.walkthrough .fix {
+  border-color: var(--pass-rail);
+}
+.measures {
+  padding-top: 12px;
+  border-top: 1px solid var(--edge);
+  font: 12px/1.7 var(--mono);
+}
+.measures .meter {
+  margin-bottom: 6px;
+  color: var(--ink);
+}
+.measures dl {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(198px, 1fr));
+  gap: 3px 16px;
+}
+.measures dl > div {
+  display: flex;
+  justify-content: space-between;
+  color: var(--secondary);
+}
+.measures dd {
+  color: var(--ink);
+  font-weight: 650;
+}
+.handler {
+  background: #0e131b;
+  align-self: stretch;
+  border-radius: 6px;
+  font: 12px/1.8 var(--mono);
+  padding: 14px 0;
+  overflow-x: auto;
+}
+.clause {
+  display: block;
+  white-space: pre;
+  padding: 0 14px;
+  min-width: max-content;
+}
+.clause.active {
+  background: #192a3c;
+  box-shadow: inset 3px 0 var(--blue);
+}
