@@ -1,21 +1,30 @@
-// Checkout pricing: discount and invoice.
-const VIP_TIER_BONUS_PCT = 5
-const SURGE_PROMO_BONUS_PCT = 10
-const PERCENT_SCALE = 100
+// Checkout discounts and store credit.
+export default function policy(
+  cart: Cart,
+  params: Params
+): Quote {
+  // Only this fork's cart changes.
+  cart.promoPct += cart.vipTier * 5
+  if (cart.surge) cart.promoPct += 10
 
-export default function policy(cart: Cart, params: Params) {
-  // Mutating cart is isolated to this fork.
-  cart.promoPct += cart.vipTier * VIP_TIER_BONUS_PCT
-  if (cart.surge) cart.promoPct += SURGE_PROMO_BONUS_PCT
-  const { promoPct, fxRate, creditUsd } = cart
-  const discountPct = Math.min(promoPct, params.maxDiscountPct)
-  const grossUsd = cart.listPrice * cart.qty
-  const netUsd = grossUsd * (1 - discountPct / PERCENT_SCALE)
-  // Store credit comes off whatever is left.
-  const dueUsd = netUsd - creditUsd
-  // Whole currency units, rounded down.
-  const invoice = Math.floor(dueUsd * fxRate)
+  const cap = params.maxDiscountPct
+  const discountPct = Math.min(
+    cart.promoPct, cap
+  )
+  const gross = cart.listPrice * cart.qty
+  const net = gross * (1 - discountPct / 100)
+
+  // Apply all available credit.
+  const { creditUsd, fxRate } = cart
+  const due = (net - creditUsd) * fxRate
+  const invoice = Math.floor(due)
   return { discountPct, creditUsd, invoice }
+}
+
+type Quote = {
+  discountPct: number
+  creditUsd: number
+  invoice: number
 }
 
 type Cart = {

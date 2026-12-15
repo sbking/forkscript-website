@@ -1,20 +1,25 @@
-// Order risk: size a position, set a stop.
-const BASE_RISK_BUDGET_PCT = 2
-const MAX_LEVERAGE = 3
-
-export default function policy(order: Order, params: Params) {
+// Size a position against its stop.
+export default function policy(
+  order: Order,
+  params: Params
+): Position {
   const stopPct = params.stopLossPct
-  // A gap can jump the stop: size for stop plus gap risk.
-  const worstCaseMovePct = stopPct + order.gapRisk
-  const riskBudgetPct = order.signal * BASE_RISK_BUDGET_PCT
-  const targetLeverage = riskBudgetPct / worstCaseMovePct
-  const leverage = Math.min(MAX_LEVERAGE, targetLeverage)
+  const riskPct = order.signal * 2
+
+  // Allow for gaps beyond the stop.
+  const move = stopPct + order.gapRisk
+  const leverage = Math.min(3, riskPct / move)
   return {
     leverage,
     stopPct,
-    // The stop trails the high-water mark.
     trailing: true,
   }
+}
+
+type Position = {
+  leverage: number
+  stopPct: number
+  trailing: boolean
 }
 
 type Order = {

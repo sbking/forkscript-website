@@ -40,8 +40,15 @@ function runSim(policyFactory: PolicyFactory, request: SimRequestBinding): unkno
   // ---- The effect --------------------------------------------------------------------------------------------
   // `Fx.define` is type-only (no runtime arity): each handler clause's formal parameters determine where `k` lands.
   const Sim = Fx.define<{
-    choose(label: string, options: ReadonlyArray<number>): number
-    guard(ok: boolean, label: string, detail: WorldResult): void
+    choose(
+      label: string,
+      options: ReadonlyArray<number>
+    ): number
+    guard(
+      ok: boolean,
+      label: string,
+      detail: WorldResult
+    ): void
     trace(line: string): void
   }>("Sim")
 
@@ -60,26 +67,29 @@ function runSim(policyFactory: PolicyFactory, request: SimRequestBinding): unkno
   // ---- The multi-shot handler ---------------------------------------------------------------------------------
   function simClauses(): SimClauses {
     return {
-      // A finished world is one result; forks join their lists.
+      // Each fork returns its own results.
       return: (value) => [value],
       choose: (_label, options, k) => {
         stats.value.ops++
         const worlds: Array<WorldResult> = []
         for (const option of options) {
           stats.value.worldsForked++
-          // Each fork resumes in its own isolated memory copy.
+          // Resume from the same snapshot.
           const branch = k.resume(option)
-          for (const world of branch) worlds.push(world)
+          for (const world of branch) {
+            worlds.push(world)
+          }
         }
         return worlds
       },
       guard: (ok, label, detail, k) => {
         stats.value.ops++
         if (ok) return k.resume(undefined)
-        // Invariant failed: unwind. `finally` runs, not `catch`.
+        // An abort still runs finally.
         stats.value.aborts++
         k.abort(label)
-        const note = `k.abort("${label}") · world unwound`
+        const note =
+          `k.abort("${label}") · world unwound`
         const trace = [...detail.trace, note]
         return [{ ...detail, aborted: true, trace }]
       },
@@ -88,7 +98,8 @@ function runSim(policyFactory: PolicyFactory, request: SimRequestBinding): unkno
         const branch = k.resume(undefined)
         const traced: Array<WorldResult> = []
         for (const world of branch) {
-          traced.push({ ...world, trace: [line, ...world.trace] })
+          const trace = [line, ...world.trace]
+          traced.push({ ...world, trace })
         }
         return traced
       },
@@ -174,8 +185,7 @@ function runSim(policyFactory: PolicyFactory, request: SimRequestBinding): unkno
 
   // ---- The handled block --------------------------------------------------------------------------------------
   function body(): WorldResult {
-    // Setup runs once, before any fork: the suite, the ledger and
-    // the policy module are built here and only here.
+    // Prepare the suite before branching.
     const suite = buildSuite(request.domain)
     stats.value.setupRuns++
     const ledger = { writes: 0 }
@@ -185,15 +195,25 @@ function runSim(policyFactory: PolicyFactory, request: SimRequestBinding): unkno
       const index = Sim.choose("scenario", indices)
       const scenario = scenarioAt(suite, index)
       const param = request.paramValue
-      return evaluate(policy, scenario, param, ledger, { guarded: false })
+      return evaluate(
+        policy, scenario, param, ledger,
+        { guarded: false }
+      )
     }
-    const param = Sim.choose(request.paramName, request.candidates)
+    const param = Sim.choose(
+      request.paramName,
+      request.candidates
+    )
     const index = Sim.choose("scenario", indices)
     const scenario = scenarioAt(suite, index)
-    return evaluate(policy, scenario, param, ledger, { guarded: true })
+    return evaluate(
+      policy, scenario, param, ledger,
+      { guarded: true }
+    )
   }
 
-  const worlds = Fx.use(Fx.handler(Sim, simClauses)).run(body)
+  const handler = Fx.handler(Sim, simClauses)
+  const worlds = Fx.use(handler).run(body)
 
   const telemetry: Telemetry = {
     setupRuns: stats.value.setupRuns,

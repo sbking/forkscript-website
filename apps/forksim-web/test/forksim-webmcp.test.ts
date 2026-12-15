@@ -5,11 +5,14 @@ import { webMcpInspector } from "@forkscript-website/forkscript-runtime/webmcp"
 import type { WebMcpRealm, WebMcpToolInput } from "@forkscript-website/forkscript-runtime/webmcp"
 import { Effect, Schema, Stream, SubscriptionRef } from "effect"
 
-import { AppNoDeps, stressRequestOf, sweepRequestOf, webMcpSnapshotOf } from "../src/App.ts"
-import { AppMessage } from "../src/AppMessage.ts"
-import { forksimSnapshotOf, serveForksimWebMcp } from "../src/components/forksim-webmcp.ts"
-import { domainMeta, policyTemplates } from "../src/domain/Domains.ts"
-import { SimEngine } from "../src/services/SimEngine.ts"
+import { domainMeta, policyTemplates } from "#domain/domains"
+
+import { AppMessage } from "../src/app-message.ts"
+import type { ConsoleMessage } from "../src/app-message.ts"
+import { stressRequestOf, sweepRequestOf } from "../src/app-state.ts"
+import { AppNoDeps, webMcpSnapshotOf } from "../src/app.ts"
+import { SimEngine } from "../src/services/sim-engine.ts"
+import { forksimSnapshotOf, serveForksimWebMcp } from "../src/webmcp/forksim-webmcp.ts"
 import { BundledRuns, consoleAt, PrecomputedEngine } from "./fixtures.ts"
 
 const Gate = Schema.Struct({
@@ -111,7 +114,7 @@ const openLab = Effect.gen(function* openLab() {
         )
   })
 
-  const deliver = (message: AppMessage) =>
+  const deliver = (message: ConsoleMessage) =>
     Effect.gen(function* deliverMessage() {
       s.send(message)
 
@@ -151,7 +154,7 @@ const openLab = Effect.gen(function* openLab() {
   return { s, runs, inspector, call, decoded }
 })
 
-layer(PrecomputedEngine, { timeout: 120_000 })("forksim WebMCP", (it) => {
+layer(PrecomputedEngine)("forksim WebMCP", (it) => {
   describe("registration", () => {
     it.effect("lists the six forksim tools, with only the state reader marked read-only", () =>
       Effect.gen(function* listsSixTools() {
@@ -170,7 +173,7 @@ layer(PrecomputedEngine, { timeout: 120_000 })("forksim WebMCP", (it) => {
           ]
         )
         assert.deepStrictEqual(
-          tools.filter((tool) => tool.annotations?.readOnlyHint === true).map((tool) => tool.name),
+          tools.flatMap((tool) => (tool.annotations?.readOnlyHint === true ? [tool.name] : [])),
           ["forksim_get_state"]
         )
       }).pipe(Effect.scoped)
@@ -366,7 +369,7 @@ layer(PrecomputedEngine, { timeout: 120_000 })("forksim WebMCP", (it) => {
   })
 
   describe("forksim_toggle_explain", () => {
-    it.effect("opens the guide with a line per pane, then an inline topic with its lesson", () =>
+    it.effect("opens the guide with a line per pane, then a topic tab with its lesson", () =>
       Effect.gen(function* teachesExplain() {
         const { decoded, s } = yield* openLab
         const guide = yield* decoded(ExplainResult)("forksim_toggle_explain")

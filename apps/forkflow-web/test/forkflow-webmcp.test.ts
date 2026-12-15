@@ -6,11 +6,10 @@ import type { WebMcpRealm, WebMcpToolInput } from "@forkscript-website/forkscrip
 import { Effect, Option, Predicate, Schema, SubscriptionRef } from "effect"
 import type { Layer } from "effect"
 
-import { ExplainTopic } from "#components/Explain"
 import { ForkflowWebMcpState, serveForkflowWebMcp } from "#components/forkflow-webmcp"
+import { ExplainTopicSchema } from "#components/guide"
 
 import {
-  AppNoDeps,
   AuditSession,
   ClearSaveLink,
   CloseSession,
@@ -20,10 +19,12 @@ import {
   StepChoice,
   WakeSave,
   WalkPaths,
-  webMcpStateAt,
-} from "../src/App.ts"
-import { AppMessage } from "../src/AppMessage.ts"
-import { AppRoute, saveTokenOf, searchOfRoute } from "../src/routes.ts"
+} from "../src/app-commands.ts"
+import { AppMessage } from "../src/app-message.ts"
+import type { DeskMessage } from "../src/app-message.ts"
+import { webMcpStateAt } from "../src/app-webmcp.ts"
+import { AppNoDeps } from "../src/app.ts"
+import { AppRoute, searchOfRoute } from "../src/routes.ts"
 import { initialOf, routeAt, settle, TestServices } from "./fixtures.ts"
 
 const workCommands = [
@@ -44,7 +45,7 @@ const StateReply = Schema.Struct({
   state: ForkflowWebMcpState,
   teaching: Schema.Struct({
     workflow: Schema.String,
-    concept: Schema.Struct({ topic: ExplainTopic, title: Schema.String, howForkScriptDoesIt: Schema.String }),
+    concept: Schema.Struct({ topic: ExplainTopicSchema, title: Schema.String, howForkScriptDoesIt: Schema.String }),
   }),
   workflows: Schema.Array(Schema.Struct({ id: Schema.String, title: Schema.String })),
   source: Schema.NullOr(Schema.String),
@@ -59,30 +60,23 @@ const FreezeReply = Schema.Struct({
 const GuideReply = Schema.Struct({
   settled: Schema.Boolean,
   guideOn: Schema.Boolean,
-  guide: Schema.Array(Schema.Struct({ topic: ExplainTopic, short: Schema.String })),
+  guide: Schema.Array(Schema.Struct({ topic: ExplainTopicSchema, short: Schema.String })),
 })
 
 const TopicReply = Schema.Struct({
   settled: Schema.Boolean,
   open: Schema.Boolean,
   mode: Schema.String,
-  content: Schema.Struct({ topic: ExplainTopic, title: Schema.String, tryThis: Schema.String }),
-  explain: Schema.Struct({ guideOn: Schema.Boolean, topic: Schema.NullOr(ExplainTopic) }),
+  content: Schema.Struct({ topic: ExplainTopicSchema, title: Schema.String, tryThis: Schema.String }),
+  explain: Schema.Struct({ guideOn: Schema.Boolean, topic: Schema.NullOr(ExplainTopicSchema) }),
 })
 
 const isRoute = Schema.is(AppRoute)
-
-const queryKey = (route: AppRoute) => {
-  const search = searchOfRoute(route)
-
-  return `${search.wf}|${search.mode === "audit"}|${saveTokenOf(route) ?? ""}`
-}
 
 const openDesk = Effect.fn("WebMcpTest.openDesk")(function* openDesk(url: string) {
   const route = routeAt(url)
   const search = searchOfRoute(route)
   const s = yield* Story.make(AppNoDeps, { route })
-  const loadedKey = { current: queryKey(route) }
 
   const pushedRoute = () => {
     const args = s.pending.find((entry) => entry.command.name === Command.nameOf(Router.Push))?.command.args
@@ -114,20 +108,10 @@ const openDesk = Effect.fn("WebMcpTest.openDesk")(function* openDesk(url: string
         continue
       }
 
-      const key = queryKey(s.model.route)
-
-      if (key === loadedKey.current) {
-        return
-      }
-
-      const next = searchOfRoute(s.model.route)
-
-      loadedKey.current = key
-      s.loaded(
-        "initial",
-        yield* initialOf(next.wf, next.mode === "audit", Option.fromNullishOr(saveTokenOf(s.model.route)))
-      )
+      return yield* Effect.void
     }
+
+    return yield* Effect.die(new Error("The workflow did not settle after 80 commands"))
   })
 
   yield* pump()
@@ -135,7 +119,7 @@ const openDesk = Effect.fn("WebMcpTest.openDesk")(function* openDesk(url: string
   const views = yield* SubscriptionRef.make(webMcpStateAt(s.model, s.queries.initial))
   const services = yield* Effect.context<Layer.Success<typeof TestServices>>()
 
-  const deliver = (message: AppMessage) =>
+  const deliver = (message: DeskMessage) =>
     Effect.gen(function* deliverMessage() {
       s.send(message)
       yield* pump()
@@ -177,7 +161,7 @@ const openDesk = Effect.fn("WebMcpTest.openDesk")(function* openDesk(url: string
 
 layer(TestServices, { timeout: "180 seconds", excludeTestServices: true })("ForkFlow WebMCP tools", (it) => {
   describe("registration", () => {
-    it.effect("registers six forkflow tools with only the state reader marked read-only", () =>
+    it.effect("registers seven forkflow tools with only the state reader marked read-only", () =>
       Effect.scoped(
         Effect.gen(function* registration() {
           const { inspector } = yield* openDesk("/")
@@ -191,6 +175,7 @@ layer(TestServices, { timeout: "180 seconds", excludeTestServices: true })("Fork
               "forkflow_set_mode",
               "forkflow_submit_decision",
               "forkflow_freeze_url",
+              "forkflow_explain",
               "forkflow_toggle_explain",
             ]
           )
@@ -360,7 +345,7 @@ layer(TestServices, { timeout: "180 seconds", excludeTestServices: true })("Fork
 
           assert.isFalse(off.guideOn)
 
-          const topic = yield* decoded(TopicReply)("forkflow_toggle_explain", { topic: "reachable-paths" })
+          const topic = yield* decoded(TopicReply)("forkflow_explain", { topic: "reachable-paths" })
 
           assert.isTrue(topic.settled)
           assert.strictEqual(topic.mode, "audit")

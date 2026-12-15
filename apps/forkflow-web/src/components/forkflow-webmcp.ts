@@ -9,8 +9,9 @@ import type {
 import { Effect, Match, Option, Queue, Schema, Stream, SubscriptionRef } from "effect"
 import type { Duration } from "effect"
 
-import { explainEntry, ExplainTopic } from "#components/Explain"
-import { askLine, sourceLines, sourceOf } from "#components/WorkflowSource"
+import { explainEntry, ExplainTopicSchema } from "#components/guide"
+import type { ExplainTopic } from "#components/guide"
+import { askLine, sourceLines, sourceOf } from "#components/workflow-source"
 import {
   askAt,
   askInfo,
@@ -22,14 +23,15 @@ import {
   primaryOf,
   secondaryOf,
   Workflows,
-} from "#domain/Catalog"
-import { LedgerRow, NodeId, Scalar, WorkflowId, WorkflowIds } from "#domain/Flow"
-import type { AskFrame, AuditReport, FlowMode, FlowNode, FlowSummary } from "#domain/Flow"
-import type { SealCard } from "#domain/SealToken"
-import { childOf, Lane, nodeOf, pathTo } from "#domain/Timeline"
-import type { Session, Split } from "#domain/Timeline"
+} from "#domain/catalog"
+import { LedgerRowSchema, NodeIdSchema, ScalarSchema, WorkflowIdSchema, WorkflowIds } from "#domain/flow"
+import type { NodeId, WorkflowId, AskFrame, AuditReport, FlowMode, FlowNode, FlowSummary } from "#domain/flow"
+import type { SealCard } from "#domain/seal-token"
+import { childOf, LaneSchema, nodeOf, pathTo } from "#domain/timeline"
+import type { Lane, Session, Split } from "#domain/timeline"
 
-import { AppMessage } from "../AppMessage.ts"
+import { AppMessage } from "../app-message.ts"
+import type { DeskMessage } from "../app-message.ts"
 
 export const AgentMode = Schema.Literals(["run", "compare", "audit"])
 
@@ -54,7 +56,7 @@ const Crumb = Schema.Struct({
 const Figure = Schema.Struct({ label: Schema.String, value: Schema.String })
 
 const AgentLane = Schema.Struct({
-  lane: Lane,
+  lane: LaneSchema,
   nodeId: Schema.Int,
   status: Schema.Literals(["paused", "finished"]),
   step: Schema.NullOr(Schema.Int),
@@ -64,8 +66,8 @@ const AgentLane = Schema.Struct({
   question: Schema.NullOr(Schema.String),
   context: Schema.NullOr(Schema.String),
   decisions: Schema.Array(Decision),
-  locals: Schema.Record(Schema.String, Scalar),
-  ledger: Schema.Array(LedgerRow),
+  locals: Schema.Record(Schema.String, ScalarSchema),
+  ledger: Schema.Array(LedgerRowSchema),
   figures: Schema.Array(Figure),
   statusLine: Schema.String,
   intakeRuns: Schema.Int,
@@ -124,7 +126,7 @@ const FrozenLink = Schema.Struct({
 export const ForkflowWebMcpState = Schema.Struct({
   page: Schema.Literals(["workflow", "not-found"]),
   workflow: Schema.Struct({
-    id: WorkflowId,
+    id: WorkflowIdSchema,
     title: Schema.String,
     lede: Schema.String,
     functionName: Schema.String,
@@ -161,7 +163,7 @@ export const ForkflowWebMcpState = Schema.Struct({
     link: Schema.NullOr(FrozenLink),
     fullSource: Schema.Boolean,
   }),
-  explain: Schema.Struct({ guideOn: Schema.Boolean, topic: Schema.NullOr(ExplainTopic) }),
+  explain: Schema.Struct({ guideOn: Schema.Boolean, topic: Schema.NullOr(ExplainTopicSchema) }),
 })
 
 export type WebMcpState = typeof ForkflowWebMcpState.Type
@@ -191,8 +193,8 @@ export interface ForkflowWebMcpView {
   readonly notice: string | null
   readonly cue: string | null
   readonly fullSource: boolean
-  readonly explainAll: boolean
-  readonly explainTopic: ExplainTopic | null
+  readonly guideOpen: boolean
+  readonly guideTopic: ExplainTopic | null
 }
 
 export const agentModeOf = (mode: FlowMode): Mode => (mode === "split" ? "compare" : mode)
@@ -394,7 +396,7 @@ export const forkflowWebMcpStateOf = (view: ForkflowWebMcpView): WebMcpState => 
       link: frozenOf(view.seal, view.workflowId),
       fullSource: view.fullSource,
     },
-    explain: { guideOn: view.explainAll, topic: view.explainTopic },
+    explain: { guideOn: view.guideOpen, topic: view.guideTopic },
   }
 }
 
@@ -405,7 +407,7 @@ interface Settled {
 
 interface ForkflowDesk {
   readonly read: Effect.Effect<WebMcpState>
-  readonly send: (message: AppMessage) => Effect.Effect<void>
+  readonly send: (message: DeskMessage) => Effect.Effect<void>
   readonly settle: (done: (state: WebMcpState) => boolean, within: Duration.Input) => Effect.Effect<Settled>
 }
 
@@ -421,7 +423,7 @@ const stateResult = (settled: Settled, extra: Readonly<Record<string, string | n
 const decodeInput =
   <S extends Schema.Top & { readonly DecodingServices: never }>(schema: S) =>
   (input: WebMcpToolInput) =>
-    Schema.decodeUnknownEffect(schema)(input)
+    Schema.decodeEffect(schema)(input)
 
 const runTool = (program: Effect.Effect<WebMcpToolResult, Schema.SchemaError>): Promise<WebMcpToolResult> =>
   Effect.runPromise(program.pipe(Effect.catchTag("SchemaError", (invalid) => Effect.succeed(failure(invalid.message)))))
@@ -478,7 +480,7 @@ const entryText = (topic: ExplainTopic, workflowId: WorkflowId) => {
 
 const StateInput = Schema.Struct({ includeSource: Schema.optionalKey(Schema.Boolean) })
 
-const WorkflowInput = Schema.Struct({ workflowId: WorkflowId, fresh: Schema.optionalKey(Schema.Boolean) })
+const WorkflowInput = Schema.Struct({ workflowId: WorkflowIdSchema, fresh: Schema.optionalKey(Schema.Boolean) })
 
 const ModeInput = Schema.Struct({
   mode: AgentMode,
@@ -489,19 +491,19 @@ const ModeInput = Schema.Struct({
 const DecisionInput = Schema.Struct({
   action: Schema.optionalKey(Schema.Literals(["choose", "rewind", "restart", "diverge"])),
   choice: Schema.optionalKey(Schema.String),
-  lane: Schema.optionalKey(Lane),
-  nodeId: Schema.optionalKey(NodeId),
+  lane: Schema.optionalKey(LaneSchema),
+  nodeId: Schema.optionalKey(NodeIdSchema),
 })
 
 const FreezeInput = Schema.Struct({
   action: Schema.optionalKey(Schema.Literals(["freeze", "restore", "close", "source"])),
-  lane: Schema.optionalKey(Lane),
+  lane: Schema.optionalKey(LaneSchema),
   link: Schema.optionalKey(Schema.String.check(Schema.isMinLength(1))),
   fullSource: Schema.optionalKey(Schema.Boolean),
 })
 
 const ExplainInput = Schema.Struct({
-  topic: Schema.optionalKey(ExplainTopic),
+  topic: Schema.optionalKey(ExplainTopicSchema),
   open: Schema.optionalKey(Schema.Boolean),
 })
 
@@ -770,7 +772,7 @@ const restoreLink = Effect.fn("ForkflowWebMcp.restoreLink")(function* restoreLin
   link: string | undefined
 ) {
   if (link === undefined) {
-    return failure("Restore needs link: a #save= or ?save= URL, or a bare FRKSEAL1 token.")
+    return failure("Restore needs link: a #save= or ?save= URL, or a bare continuation token.")
   }
 
   yield* desk.send(AppMessage.RequestedWakeSealDialog({ text: link }))
@@ -831,7 +833,7 @@ const setGuide = Effect.fn("ForkflowWebMcp.setGuide")(function* setGuide(
   const target = open ?? !before.explain.guideOn
 
   if (target !== before.explain.guideOn) {
-    yield* desk.send(AppMessage.ToggledExplainAll())
+    yield* desk.send(AppMessage.ToggledGuide())
   }
 
   const settled = yield* desk.settle((state) => state.explain.guideOn === target, UI_SETTLE)
@@ -840,9 +842,9 @@ const setGuide = Effect.fn("ForkflowWebMcp.setGuide")(function* setGuide(
   return textResult({
     settled: settled.settled,
     guideOn: settled.state.explain.guideOn,
-    guide: ExplainTopic.literals
-      .filter((topic) => topicModes(topic).includes(mode))
-      .map((topic) => entryText(topic, workflow.id)),
+    guide: ExplainTopicSchema.literals.flatMap((topic) =>
+      topicModes(topic).includes(mode) ? [entryText(topic, workflow.id)] : []
+    ),
     explain: settled.state.explain,
   })
 })
@@ -861,11 +863,7 @@ const setTopic = Effect.fn("ForkflowWebMcp.setTopic")(function* setTopic(
     yield* desk.settle(modeReady(home), VM_SETTLE)
   }
 
-  yield* desk.send(
-    open
-      ? AppMessage.OpenedExplain({ topic, slot: topic === "freeze-url" ? "strip" : "main" })
-      : AppMessage.ClosedExplain()
-  )
+  yield* desk.send(open ? AppMessage.OpenedGuide({ topic }) : AppMessage.ClosedGuide())
 
   const settled = yield* desk.settle(
     (state) => (open ? state.explain.topic === topic : state.explain.topic === null),
@@ -965,7 +963,7 @@ export const forkflowTools = (desk: ForkflowDesk): readonly WebMcpToolDefinition
     name: "forkflow_freeze_url",
     title: "Freeze or restore a paused continuation",
     description:
-      'action "freeze" (the default) serializes the paused continuation a lane shows (call stack, locals and ledger) into a portable FRKSEAL1 token, opens the Freeze dialog, and returns its #save= link (wakes in the browser) and ?save= link (server preview), plus size, step and line. lane defaults to the visible lane; in Verify Rules it freezes the audit root. action "restore" wakes a pasted link or bare token in a fresh session, mid-workflow, without replaying intake, and switches to Run. action "close" closes the dialog. action "source" shows or hides the full workflow source under the Run (fullSource true/false, omitted to flip).',
+      'action "freeze" (the default) serializes the paused continuation a lane shows (call stack, locals and ledger) into a portable continuation token, opens the Freeze dialog, and returns its #save= link (wakes in the browser) and ?save= link (server preview), plus size, step and line. lane defaults to the visible lane; in Verify Rules it freezes the audit root. action "restore" wakes a pasted link or bare token in a fresh session, mid-workflow, without replaying intake, and switches to Run. action "close" closes the dialog. action "source" shows or hides the Workflow Source dialog (fullSource true/false, omitted to flip).',
     annotations: { destructiveHint: false },
     inputSchema: {
       type: "object",
@@ -979,27 +977,27 @@ export const forkflowTools = (desk: ForkflowDesk): readonly WebMcpToolDefinition
     },
     execute: (input) => runTool(freezeTool(desk, input)),
   },
-  {
-    name: "forkflow_toggle_explain",
+  ...["forkflow_explain", "forkflow_toggle_explain"].map((name): WebMcpToolDefinition => ({
+    name,
     title: "Show an explanation",
     description:
-      'Teach with the page\'s own guidance. With no topic, turn the top-bar "? Explain" guide on or off (omit open to flip it) and get every callout for the current mode. With a topic, open (or with open: false close) that inline ? popover and get its text: what the viewer sees, how ForkScript does it, and something to try. Topics: intake, freeze-url, decision-prompt, audit-ledger, workflow-source, frame-locals (Run); compare-branches, dual-inspector (Fork & Compare); policy-verification, audit-metrics, reachable-paths (Verify Rules). Opening a topic from another mode switches to that mode first.',
+      "Open or close the Clearing Desk Guide and return its guidance. Omit open to toggle the guide. Supply a topic to read that topic and focus the matching guide section.",
     annotations: { idempotentHint: true },
     inputSchema: {
       type: "object",
       properties: {
-        topic: { type: "string", enum: [...ExplainTopic.literals] },
+        topic: { type: "string", enum: [...ExplainTopicSchema.literals] },
         open: { type: "boolean" },
       },
       additionalProperties: false,
     },
     execute: (input) => runTool(explainTool(desk, input)),
-  },
+  })),
 ]
 
 const deskOf = (
   latest: SubscriptionRef.SubscriptionRef<WebMcpState>,
-  send: (message: AppMessage) => Effect.Effect<void>
+  send: (message: DeskMessage) => Effect.Effect<void>
 ): ForkflowDesk => ({
   read: SubscriptionRef.get(latest),
   send,
@@ -1021,7 +1019,7 @@ const deskOf = (
 export const serveForkflowWebMcp = Effect.fn("ForkflowWebMcp.serve")(function* serve(
   initial: WebMcpState,
   changes: Stream.Stream<WebMcpState>,
-  send: (message: AppMessage) => Effect.Effect<void>,
+  send: (message: DeskMessage) => Effect.Effect<void>,
   realm: WebMcpRealm = globalThis
 ) {
   const latest = yield* SubscriptionRef.make(initial)
@@ -1035,7 +1033,7 @@ export const ForkflowWebMcp = Mount.makeStream(
   "ForkflowWebMcp",
   { args: { state: ForkflowWebMcpState } },
   (_node: HTMLElement, { state }, changes) =>
-    Stream.callback<AppMessage>((queue) =>
+    Stream.callback<DeskMessage>((queue) =>
       serveForkflowWebMcp(state, changes.pipe(Stream.map((next) => next.state)), (message) =>
         Effect.asVoid(Queue.offer(queue, message))
       )

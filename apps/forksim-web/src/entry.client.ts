@@ -1,29 +1,14 @@
 import { Router } from "@effect/ui"
 import { BrowserRouter, HtmlHydrate } from "@effect/ui/html"
-/**
- * The browser entry: adopts the console the server rendered, with its Model and its first stress pass, and runs
- * later simulations on the Rust VM over the server's API or the TypeScript VM in a Web Worker. It provides the
- * browser's platform Layers: the Router and the engine.
- */
 import { installBrowserYieldShim } from "@forkscript-website/forkscript-runtime/BrowserYield"
-import { Effect, Schema } from "effect"
+import { Effect, Layer, Option, Schema } from "effect"
 
-import { App } from "./App.ts"
+import { App } from "./app.ts"
 import { AppRoute } from "./routes.ts"
-import { SimEngine } from "./services/SimEngine.ts"
+import { layerBrowserEngine } from "./worker/sim-client.ts"
 
-// The ForkScript VM yields between slices with `setImmediate`, which browsers lack. Runs normally happen in the
-// worker, which installs its own; the main thread needs it for the in-page fallback.
 installBrowserYieldShim()
 
-// Vite bundles the worker from this `new Worker(new URL(...))` expression, so it stays in the browser entry.
-const spawnSimulation = () => new Worker(new URL("./worker/sim.worker.ts", import.meta.url), { type: "module" })
-
-/**
- * The page state `HtmlServerHttp` writes into `<script id="state">`: each instance's saved state by path, and the
- * `~`-prefixed entries the hydrating runtime reads. `@effect/ui` decodes each instance's Model with its own Schema;
- * this checks the envelope, so malformed JSON fails here, with a message, rather than inside hydration.
- */
 const HydrationState = Schema.fromJsonString(
   Schema.StructWithRest(
     Schema.Struct({
@@ -36,24 +21,58 @@ const HydrationState = Schema.fromJsonString(
   )
 )
 
-const hydrate = Effect.gen(function* () {
-  const state = yield* Schema.decodeUnknownEffect(HydrationState)(document.getElementById("state")?.textContent ?? "{}")
-  const container = document.getElementById("app")
-  if (container === null) return yield* Effect.die(new Error("The page has no #app element to hydrate"))
-  const root = yield* HtmlHydrate.hydrateEffect(App, Router.props(AppRoute), container, state)
-  yield* root.adopted
-  document.documentElement.dataset["hydrated"] = "true"
-  return yield* Effect.never
-}).pipe(
-  Effect.scoped,
-  Effect.provide([
-    BrowserRouter.layer({ routes: AppRoute, base: import.meta.env.BASE_URL }),
-    // A page without Workers gets no spawner: templates still run in the page, and edits are refused there.
-    SimEngine.layerBrowser(
-      typeof Worker === "undefined" ? null : spawnSimulation,
-      `${import.meta.env.BASE_URL}api/run`
-    ),
-  ])
+type Hydrated = typeof HydrationState.Type
+
+const HydratedSimEntry = Schema.TupleWithRest(
+  Schema.Tuple([Schema.String, Schema.Int, Schema.Struct({ vmKind: Schema.String, rustAvailable: Schema.Boolean })]),
+  [Schema.Unknown]
 )
+
+const HydratedSimulations = Schema.Struct({
+  "~query": Schema.Struct({ "forksim/Simulation": Schema.Array(HydratedSimEntry) }),
+})
+
+const decodeHydratedSimulations = Schema.decodeUnknownOption(HydratedSimulations)
+
+const hydratedRustAvailability = (state: Hydrated): Option.Option<boolean> => {
+  const decoded = decodeHydratedSimulations(state)
+
+  if (Option.isNone(decoded)) {
+    return Option.none()
+  }
+
+  for (const [, status, run] of decoded.value["~query"]["forksim/Simulation"]) {
+    if (status === 0 && (run.vmKind === "rust-native" || run.vmKind === "server-ts")) {
+      return Option.some(run.vmKind === "rust-native" || run.rustAvailable)
+    }
+  }
+
+  return Option.none()
+}
+
+const hydrate = Effect.gen(function* hydrate() {
+  const state = yield* Schema.decodeEffect(HydrationState)(document.querySelector("#state")?.textContent ?? "{}")
+  const container = document.querySelector("#app")
+
+  if (container === null) {
+    return yield* Effect.die(new Error("The page has no #app element to hydrate"))
+  }
+
+  const options = Option.match(hydratedRustAvailability(state), {
+    onNone: () => ({}),
+    onSome: (rustAvailable) => ({ rustAvailable }),
+  })
+
+  const services = yield* Layer.build(layerBrowserEngine(options))
+
+  const root = yield* HtmlHydrate.hydrateEffect(App, Router.props(AppRoute), container, state).pipe(
+    Effect.provide(services)
+  )
+
+  yield* root.adopted
+  document.documentElement.dataset.hydrated = "true"
+
+  return yield* Effect.never
+}).pipe(Effect.scoped, Effect.provide(BrowserRouter.layer({ routes: AppRoute, base: import.meta.env.BASE_URL })))
 
 Effect.runFork(hydrate)

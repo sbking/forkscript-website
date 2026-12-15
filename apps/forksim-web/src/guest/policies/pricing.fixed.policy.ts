@@ -1,29 +1,35 @@
-// Checkout pricing: discount and invoice.
-const VIP_TIER_BONUS_PCT = 5
-const SURGE_PROMO_BONUS_PCT = 10
-const PERCENT_SCALE = 100
-const MAX_COST_SHARE = 0.85
-const FLOOR_BUFFER_USD = 0.01
-const CENTS_PER_UNIT = 100
+// Checkout discounts and store credit.
+export default function policy(
+  cart: Cart,
+  params: Params
+): Quote {
+  // Only this fork's cart changes.
+  cart.promoPct += cart.vipTier * 5
+  if (cart.surge) cart.promoPct += 10
 
-export default function policy(cart: Cart, params: Params) {
-  // Mutating cart is isolated to this fork.
-  cart.promoPct += cart.vipTier * VIP_TIER_BONUS_PCT
-  if (cart.surge) cart.promoPct += SURGE_PROMO_BONUS_PCT
-  const { promoPct, fxRate } = cart
-  const discountPct = Math.min(promoPct, params.maxDiscountPct)
-  const grossUsd = cart.listPrice * cart.qty
-  const netUsd = grossUsd * (1 - discountPct / PERCENT_SCALE)
-  // Never sell below a 15% gross margin, plus a one-cent buffer.
-  const totalCostUsd = cart.unitCost * cart.qty
-  const marginFloorUsd = totalCostUsd / MAX_COST_SHARE + FLOOR_BUFFER_USD
-  const owedUsd = Math.max(netUsd, marginFloorUsd)
-  // Store credit covers at most what is owed.
-  const creditUsd = Math.min(cart.creditUsd, owedUsd)
-  const dueLocal = (owedUsd - creditUsd) * fxRate
-  // Round up to the cent in local currency.
-  const invoice = Math.ceil(dueLocal * CENTS_PER_UNIT) / CENTS_PER_UNIT
+  const cap = params.maxDiscountPct
+  const discountPct = Math.min(
+    cart.promoPct, cap
+  )
+  const gross = cart.listPrice * cart.qty
+  const net = gross * (1 - discountPct / 100)
+
+  // Keep 15% margin and a cent of buffer.
+  const cost = cart.unitCost * cart.qty
+  const floor = cost / 0.85 + 0.01
+  const owed = Math.max(net, floor)
+  const creditUsd = Math.min(
+    cart.creditUsd, owed
+  )
+  const due = (owed - creditUsd) * cart.fxRate
+  const invoice = Math.ceil(due * 100) / 100
   return { discountPct, creditUsd, invoice }
+}
+
+type Quote = {
+  discountPct: number
+  creditUsd: number
+  invoice: number
 }
 
 type Cart = {

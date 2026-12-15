@@ -1,0 +1,282 @@
+.scenario-switch {
+  display: none;
+}
+.diptych {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) clamp(224px, 17.6vw, 268px) minmax(0, 1fr);
+}
+.scenario {
+  min-width: 0;
+  padding: 18px var(--inset) 0;
+  box-shadow: inset 0 3px var(--branch);
+}
+.scenario-a,
+.locals-a {
+  --branch: var(--cobalt);
+  --wash: var(--blue-wash);
+}
+.scenario-b,
+.locals-b {
+  --branch: var(--spruce);
+  --wash: var(--green-wash);
+}
+.scenario-head,
+.delta-spine header,
+.branch-ledger summary {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 10px;
+}
+.scenario-head h2 {
+  font-size: 21px;
+  letter-spacing: -0.025em;
+  color: var(--branch);
+}
+.scenario-line,
+.spine-step {
+  font: 500 11.5px var(--mono);
+  color: var(--slate);
+}
+.scenario-figures {
+  display: flex;
+  gap: 30px;
+  align-items: center;
+  margin-top: 12px;
+}
+.scenario-figures dd {
+  font-size: 21px;
+}
+.scenario-figures dt {
+  font-size: 10.5px;
+}
+.scenario .trail {
+  border-top: var(--hairline);
+  margin-top: 12px;
+  padding-top: 8px;
+}
+.scenario .prompt,
+.scenario .terminal {
+  margin-top: 14px;
+}
+.scenario .prompt-question {
+  font-size: 24px;
+  margin: 8px 0 4px;
+}
+.scenario .prompt-context,
+.scenario .terminal-status {
+  font-size: 13px;
+}
+.scenario .choices {
+  grid-template-columns: 1fr;
+  gap: 8px;
+  margin-top: 12px;
+}
+.scenario .choice-card {
+  padding: 10px 13px;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  gap: 4px 10px;
+}
+.scenario .choice-card:hover:enabled,
+.scenario .choice-card:focus-visible {
+  border-color: var(--branch);
+  box-shadow: 0 0 0 1px var(--branch);
+}
+.scenario .choice-title {
+  font-size: 15px;
+}
+.scenario .choice-top {
+  justify-content: flex-start;
+  gap: 4px 9px;
+}
+.scenario .return-value {
+  color: var(--branch);
+  font-size: 11px;
+}
+.scenario .rationale {
+  font-size: 12.5px;
+  line-height: 1.3;
+}
+.scenario .choice-bottom {
+  display: flex;
+  grid-column: 2;
+  grid-row: 1/3;
+  align-self: center;
+  margin: 0;
+  padding: 0;
+  flex-direction: column;
+  align-items: flex-end;
+  max-width: 156px;
+}
+.scenario .impact {
+  font-size: 11px;
+  text-align: right;
+}
+.scenario .action-pill {
+  font-size: 12px;
+  padding: 6px 10px;
+  background: var(--branch);
+}
+.scenario .kept {
+  grid-column: 1/-1;
+}
+.branch-ledger {
+  margin-top: 14px;
+  padding-bottom: 4px;
+  border-top: var(--hairline);
+}
+.branch-ledger summary {
+  font-size: 13px;
+  font-weight: 550;
+  justify-content: start;
+  padding: 10px 0;
+}
+.branch-ledger summary::before {
+  content: "+";
+  font: 500 17px/1 var(--mono);
+  color: var(--branch);
+}
+.branch-ledger[open] summary::before {
+  content: "−";
+}
+.branch-ledger summary span {
+  margin-left: auto;
+  color: var(--slate);
+  font: 400 12px var(--mono);
+}
+.branch-ledger .folio-head {
+  display: none;
+}
+.branch-ledger table {
+  font-size: 12px;
+}
+.delta-spine {
+  display: flex;
+  align-items: center;
+  flex-direction: column;
+  padding: 20px 14px;
+  border-inline: var(--rule);
+}
+.delta-spine header {
+  width: 100%;
+  padding-inline: 4px;
+}
+.fork-diagram {
+  width: 200px;
+  max-width: 100%;
+  height: auto;
+  margin: 12px auto;
+  font: 500 12px/1 var(--mono);
+}
+.fork-diagram path {
+  stroke-linejoin: round;
+}
+.delta-pair {
+  display: grid;
+  justify-items: center;
+  gap: 3px;
+  padding: 12px 0;
+  width: 100%;
+  border-block: var(--hairline);
+}
+.delta-primary {
+  font: 600 clamp(24px, 2.15vw, 36px)/1.16 var(--mono);
+  letter-spacing: -0.05em;
+}
+.delta-better {
+  color: var(--spruce);
+}
+.delta-worse {
+  color: var(--amber);
+}
+.delta-secondary {
+  color: var(--slate);
+  text-align: center;
+  font-size: 13px;
+}
+.delta-spine .btn {
+  margin-top: 16px;
+  width: 100%;
+  padding-inline: 6px;
+  font-size: 13px;
+}
+.rewind-fork {
+  border: var(--rule);
+}
+.rewind-fork:hover {
+  background: var(--desk);
+  border-color: var(--slate);
+}
+.delta-status {
+  width: 100%;
+  display: grid;
+  gap: 8px;
+  margin-top: 18px;
+}
+.delta-status > div {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  font-size: 13px;
+  line-height: 1.3;
+  font-weight: 500;
+}
+.branch-badge {
+  flex-shrink: 0;
+}
+.dual-inspector {
+  border-top: var(--rule);
+}
+.dual-inspector .source-head {
+  border-bottom: var(--hairline);
+  min-height: 54px;
+}
+.dual-inspector .source-file {
+  color: var(--slate);
+  font-size: 12px;
+}
+.dual-body {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+}
+.dual-listing {
+  border-right: var(--rule);
+  min-width: 0;
+}
+.dual-listing .contract {
+  border-top: 0;
+}
+.branch-locals {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+}
+.branch-locals .locals {
+  padding: 10px 18px;
+  border-top: 0;
+}
+.branch-locals h3 {
+  color: var(--branch);
+  font-size: 15px;
+}
+.branch-locals .local-table {
+  font-size: 12px;
+}
+.branch-locals .local-row dt {
+  color: var(--ink);
+  overflow-wrap: anywhere;
+}
+.branch-locals .local-type {
+  display: none;
+}
+.branch-locals .local-line {
+  font-size: 11px;
+}
+.branch-locals .locals-b {
+  border-left: var(--rule);
+}
+.split-footnote {
+  margin: 0;
+  padding: 13px var(--inset);
+  border-top: var(--rule);
+}

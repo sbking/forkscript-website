@@ -1,23 +1,18 @@
-/**
- * The ForkFlow VM's module Web Worker: the inline VM behind the shared `WorkerChannel` endpoint, so audits run off the
- * page's thread. Each call runs in its own fiber; the page's cancellation interrupts it, which stops an audit inside
- * the VM and keeps the session.
- */
 import { installBrowserYieldShim } from "@forkscript-website/forkscript-runtime/BrowserYield"
 import { attachWorkerEndpoint } from "@forkscript-website/forkscript-runtime/WorkerChannel"
 import { Effect, Option } from "effect"
 
-import { FlowProtocol } from "../services/FlowProtocol.ts"
-import { makeInlineFlowVm } from "../services/InlineFlowVm.ts"
+import { FlowProtocol } from "../services/flow-protocol.ts"
+import { FlowVm } from "../services/flow-vm.ts"
 
-// The VM yields between bytecode slices with `setImmediate`, which a Worker lacks: install it before the VM starts.
 installBrowserYieldShim()
 
-const serve = Effect.gen(function* () {
-  const vm = yield* makeInlineFlowVm
+const serve = Effect.gen(function* runServe() {
+  const vm = yield* FlowVm
   yield* attachWorkerEndpoint(FlowProtocol, {
     Initial: ({ audit, token, workflowId }) => vm.initial(workflowId, audit, Option.fromNullishOr(token)),
-    Open: ({ token, workflowId }) => vm.openSession(workflowId, Option.fromNullishOr(token)),
+    Open: ({ seed, token, workflowId }) =>
+      vm.openSession(workflowId, Option.fromNullishOr(token), Option.fromNullishOr(seed)),
     Wake: ({ hint, token }) => vm.wake(token, Option.fromNullishOr(hint)),
     Step: ({ choice, from, sessionId }) => vm.step(sessionId, from, choice),
     Walk: ({ from, paths, sessionId }) => vm.walk(sessionId, from, paths),
@@ -25,7 +20,8 @@ const serve = Effect.gen(function* () {
     Audit: ({ nodeId, sessionId }) => vm.audit(sessionId, nodeId),
     Close: ({ sessionId }) => Effect.as(vm.closeSession(sessionId), null),
   })
+
   return yield* Effect.never
 })
 
-Effect.runFork(Effect.scoped(serve))
+Effect.runFork(serve.pipe(Effect.provide(FlowVm.layerInline), Effect.scoped))

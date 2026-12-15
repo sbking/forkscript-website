@@ -1,10 +1,17 @@
 import { defineConfig } from "vitest/config"
 
-// Tests run without the SSR and devtools Vite plugins: `vite.config.ts` is for `vite dev` and `vite build` only.
 export default defineConfig({
   test: {
-    include: ["test/**/*.test.ts"],
-    testTimeout: 120_000,
-    hookTimeout: 60_000,
+    projects: [
+      {
+        test: {
+          name: "forksim-vm",
+          environment: "node",
+          include: ["test/**/*.test.ts"],
+          exclude: ["test/app-*.test.ts"],
+        },
+      },
+      { test: { name: "forksim-ui", environment: "happy-dom", include: ["test/app-*.test.ts"] } },
+    ],
   },
 })

@@ -1,24 +1,26 @@
-// SLA credits: what each cohort gets back.
-const PERCENT_SCALE = 100
-const MINUTES_PER_HOUR = 60
-const CENTS_PER_DOLLAR = 100
-const UNSCALED_FACTOR = 1
+// Compute a credit for each cohort.
+export default function policy(
+  outage: Outage,
+  params: Params
+): number[] {
+  const rate = params.creditMultiplier / 100
 
-export default function policy(outage: Outage, params: Params) {
-  const creditRate = params.creditMultiplier / PERCENT_SCALE
-  const rawCredits = outage.cohorts.map((cohort) => {
-    const downtimeHours = cohort.downtimeMin / MINUTES_PER_HOUR
-    return cohort.spendUsd * downtimeHours * creditRate
+  const credits = outage.cohorts.map((c) => {
+    const hours = c.downtimeMin / 60
+    return c.spendUsd * hours * rate
   })
-  let totalCredit = 0
-  for (const credit of rawCredits) {
-    totalCredit += credit
+  let total = 0
+  for (const credit of credits) {
+    total += credit
   }
-  // Over budget: scale every credit by one factor so equal impact gets equal pay.
-  const budgetCap = outage.budgetCapUsd
-  const scale = totalCredit > budgetCap ? budgetCap / totalCredit : UNSCALED_FACTOR
-  const floorToCents = (usd: number) => Math.floor(usd * CENTS_PER_DOLLAR) / CENTS_PER_DOLLAR
-  return rawCredits.map((credit) => floorToCents(credit * scale))
+
+  // Scale all groups by the same factor.
+  const cap = outage.budgetCapUsd
+  const scale = total > cap ? cap / total : 1
+  return credits.map((credit) => {
+    const due = credit * scale
+    return Math.floor(due * 100) / 100
+  })
 }
 
 type Cohort = {

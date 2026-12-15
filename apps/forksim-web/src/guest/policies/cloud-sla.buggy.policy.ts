@@ -1,16 +1,16 @@
-// SLA credits: what each cohort gets back.
-const PERCENT_SCALE = 100
-const MINUTES_PER_HOUR = 60
-const PER_COHORT_BUDGET_SHARE = 0.5
+// Compute a credit for each cohort.
+export default function policy(
+  outage: Outage,
+  params: Params
+): number[] {
+  const rate = params.creditMultiplier / 100
 
-export default function policy(outage: Outage, params: Params) {
-  const creditRate = params.creditMultiplier / PERCENT_SCALE
-  const cohortCap = outage.budgetCapUsd * PER_COHORT_BUDGET_SHARE
+  // Give each group half the budget.
+  const cap = outage.budgetCapUsd * 0.5
   return outage.cohorts.map((cohort) => {
-    const downtimeHours = cohort.downtimeMin / MINUTES_PER_HOUR
-    const rawCredit = cohort.spendUsd * downtimeHours * creditRate
-    // Clip each cohort independently to half the budget.
-    return Math.min(rawCredit, cohortCap)
+    const hours = cohort.downtimeMin / 60
+    const base = cohort.spendUsd * hours
+    return Math.min(base * rate, cap)
   })
 }
 

@@ -1,14 +1,17 @@
-// Rate limiter: allow or block each bucket.
-const ACTION_BLOCK = "block"
-const ACTION_ALLOW = "allow"
+// Decide which requests to admit.
+export default function policy(
+  traffic: Load,
+  params: Params
+): Action[] {
+  const limit = params.burstThreshold
 
-export default function policy(traffic: Load, params: Params) {
-  const burstLimit = params.burstThreshold
-  // Faster than the burst threshold is treated as a bot.
+  // Treat every burst as bot traffic.
   return traffic.buckets.map((bucket) =>
-    bucket.rps > burstLimit ? ACTION_BLOCK : ACTION_ALLOW
+    bucket.rps > limit ? "block" : "allow"
   )
 }
+
+type Action = "block" | "allow"
 
 type Bucket = {
   kind: string

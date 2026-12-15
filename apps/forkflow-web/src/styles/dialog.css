@@ -1,0 +1,223 @@
+.dialog-portal,
+.dialog-viewport,
+.dialog-backdrop {
+  position: fixed;
+  inset: 0;
+  z-index: 20;
+}
+.dialog-backdrop {
+  background: rgb(23 28 36 / 42%);
+}
+.dialog-viewport {
+  display: grid;
+  grid-template: minmax(0, 1fr) / minmax(0, 1fr);
+  place-items: center;
+  padding: clamp(12px, 3.5dvh, 44px) clamp(12px, 3.5vw, 50px);
+}
+.dialog-popup {
+  --pad: clamp(20px, 2.3vw, 36px);
+  width: min(720px, 100%);
+  max-height: 100%;
+  min-width: 0;
+  overflow: auto;
+  overscroll-behavior: contain;
+  position: relative;
+  background: var(--paper);
+  border: 1px solid var(--slate);
+  border-radius: 8px;
+  box-shadow: 0 20px 88px rgb(15 22 38 / 19%);
+}
+.dialog-head,
+.seal-head {
+  padding: 24px var(--pad) 21px;
+  border-bottom: var(--rule);
+  background: var(--desk);
+  position: relative;
+}
+.dialog-head h2,
+.seal-head h2 {
+  font-size: clamp(23px, 2.05vw, 31px);
+  margin: 6px 34px 0 0;
+}
+.dialog-lead,
+.seal-lede {
+  margin-top: 11px;
+  line-height: 1.5;
+  color: var(--slate);
+  text-wrap: pretty;
+}
+.dialog-x {
+  position: absolute;
+  right: var(--pad);
+  top: 22px;
+  width: 34px;
+  height: 34px;
+  display: grid;
+  place-items: center;
+  font: 400 24px/1 var(--sans);
+  border: var(--rule);
+  border-radius: 4px;
+  background: var(--paper);
+}
+.dialog-x:hover {
+  color: var(--cobalt);
+  border-color: var(--cobalt);
+}
+.guide-section {
+  margin: 0 var(--pad);
+  padding: 17px 0;
+}
+.guide-section + .guide-section {
+  border-top: var(--hairline);
+}
+.guide-section h3 {
+  font-size: 16px;
+  color: var(--cobalt);
+}
+.guide-section p {
+  margin-top: 5px;
+  line-height: 1.5;
+  text-wrap: pretty;
+}
+.focused-topic {
+  background: var(--blue-wash);
+  margin: 0;
+  padding-inline: var(--pad);
+  box-shadow: inset 3px 0 var(--cobalt);
+}
+.guide-keys {
+  padding: 16px var(--pad);
+  font: 500 12.5px/1.6 var(--mono);
+  color: var(--slate);
+  background: var(--desk);
+  border-top: var(--rule);
+}
+.source-popup {
+  width: min(810px, 100%);
+}
+.source-popup .dialog-head {
+  border: none;
+  display: grid;
+  grid-template-columns: 1fr auto;
+  align-items: baseline;
+  gap: 4px;
+  padding: 18px var(--pad);
+}
+.source-popup .eyebrow {
+  grid-column: 1/-1;
+}
+.source-popup h2 {
+  font: 500 24px/1.25 var(--mono);
+  letter-spacing: -0.045em;
+  margin: 0;
+}
+.source-caption {
+  color: var(--slate);
+  font: 400 12px var(--mono);
+  padding-right: 55px;
+}
+.source-popup .contract {
+  font-size: 14px;
+}
+.source-popup .source-full {
+  --code: 14px;
+  --gutter: 80px;
+  max-height: min(700px, round(down, calc(100dvh - 230px), 20px));
+  margin: 14px 0;
+  scroll-padding-top: 60px;
+}
+.source-full .line-no {
+  font-size: 13px;
+}
+.seal-envelope,
+.seal-wake {
+  padding: 20px var(--pad);
+}
+.seal-envelope {
+  border-bottom: var(--rule);
+}
+.envelope-header {
+  display: grid;
+  grid-template-columns: 1.5fr 1fr 1fr;
+  gap: 13px;
+  border-bottom: var(--hairline);
+  padding-bottom: 16px;
+}
+.env-paused {
+  grid-column: 1/span 2;
+}
+.env-cell dd {
+  font-size: 13.5px;
+  margin-top: 4px;
+  line-height: 1.45;
+  overflow-wrap: anywhere;
+}
+.env-cell .seal-magic {
+  color: var(--spruce);
+  font-weight: 600;
+}
+.seal-link-row {
+  display: block;
+  margin-top: 16px;
+}
+.seal-link-label {
+  display: flex;
+  gap: 4px 10px;
+  align-items: baseline;
+  flex-wrap: wrap;
+}
+.seal-link-name,
+.seal-wake-label {
+  font-weight: 600;
+}
+.seal-link-hint {
+  font-size: 12px;
+  color: var(--slate);
+}
+.seal-link-field {
+  display: flex;
+  width: 100%;
+  gap: 9px;
+  margin-top: 7px;
+}
+.seal-link-input,
+.seal-input {
+  font-size: 13px;
+  line-height: 1.5;
+  min-width: 0;
+  padding: 9px;
+  border: var(--rule);
+  border-radius: 4px;
+  background: var(--desk);
+}
+.seal-link-input {
+  flex: 1;
+  text-overflow: ellipsis;
+}
+.seal-more-toggle {
+  font-size: 13px;
+  color: var(--cobalt);
+  font-weight: 550;
+  margin-top: 14px;
+}
+.seal-input {
+  width: 100%;
+  margin-top: 9px;
+  display: block;
+  resize: vertical;
+  min-height: 56px;
+}
+.seal-input::placeholder {
+  color: var(--slate);
+}
+.seal-actions {
+  margin-top: 16px;
+  display: flex;
+  gap: 10px;
+  align-items: center;
+}
+.seal-notice {
+  font-size: 13px;
+  margin-right: auto;
+  overflow-wrap: anywhere;
+}

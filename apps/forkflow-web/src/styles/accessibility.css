@@ -1,0 +1,67 @@
+.sr-only {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+}
+:focus-visible {
+  outline: 3px solid var(--cobalt);
+  outline-offset: 3px;
+}
+.workflow-tabs button:focus-visible,
+.source:focus-visible,
+.workspace-panel:focus-visible {
+  outline-offset: -3px;
+}
+.seg button:focus-visible {
+  outline-offset: 1px;
+  z-index: 1;
+}
+::selection {
+  color: var(--paper);
+  background: var(--cobalt);
+}
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    transition: none !important;
+    animation: none !important;
+    scroll-behavior: auto !important;
+  }
+}
+@media (forced-colors: active) {
+  :focus-visible {
+    outline: 3px solid Highlight;
+  }
+  .btn,
+  .seg button,
+  .choice-card,
+  .action-pill,
+  .dialog-popup {
+    border: 1px solid ButtonText;
+  }
+  .is-here,
+  .workflow-tabs [aria-selected="true"],
+  .seg button[aria-pressed="true"] {
+    outline: 2px solid Highlight;
+    outline-offset: -2px;
+  }
+  .cursor,
+  .branch-badge {
+    outline: 1px solid CanvasText;
+  }
+  .fork-diagram path,
+  .fork-diagram circle,
+  .fork-diagram rect[stroke] {
+    stroke: CanvasText;
+  }
+  .fork-label rect {
+    fill: Canvas;
+  }
+  .fork-label text {
+    fill: CanvasText;
+  }
+}

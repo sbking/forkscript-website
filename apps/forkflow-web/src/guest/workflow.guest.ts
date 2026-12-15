@@ -1,4 +1,6 @@
 /**
+ * @effect-diagnostics asyncFunction:off
+ * The portable guest runs in the ForkScript VM and waits for the host exchange without loading a host runtime.
  * ForkFlow's guest programs: the code that runs inside the ForkScript VM.
  *
  * The host never imports these functions. `scripts/build-guest.ts` strips this file's types (keeping every line where
@@ -29,7 +31,7 @@ import type {
   RowKind,
   Scalar,
   WorkflowId
-} from "../domain/Flow.ts"
+} from "../domain/flow.ts"
 
 declare const Fx: FxGlobal
 declare const Continuation: ContinuationGlobal
@@ -54,7 +56,7 @@ interface Inspect {
 /** A workflow paused at `flow.ask(...)`: its frame and the continuation that takes the answer. */
 interface Paused {
   readonly frame: AskFrame
-  readonly k: Continuation<string | Inspect, Node>
+  readonly k: Continuation<string, Node>
   readonly summary?: undefined
 }
 /** A finished workflow. */
@@ -93,7 +95,7 @@ export type GuestCommand =
  * continuation as a portable base64url snapshot.
  */
 function workflowUnit(workflowId: WorkflowId): string {
-  const Flow = Fx.define<{ ask(frame: AskFrame): string | Inspect }>("Flow")
+  const Flow = Fx.define<{ ask(frame: AskFrame): string }>("Flow")
 
   // Shared across every branch of every fork: if any resume replayed the intake, this count would climb past 1.
   const intakeCell: SharedCell<{ runs: number }> = Fx.shared({ runs: 0 })
@@ -120,7 +122,7 @@ function workflowUnit(workflowId: WorkflowId): string {
       ask(askId, options, locals) {
         step++
         while (true) {
-          const answer: string | Inspect = Flow.ask({
+          const answer: unknown = Flow.ask({
             askId,
             step,
             options: options.slice(),
@@ -129,7 +131,7 @@ function workflowUnit(workflowId: WorkflowId): string {
             metrics: { primary: metrics.primary, secondary: metrics.secondary, status: metrics.status },
             intakeRuns: intakeCell.value.runs
           })
-          if (typeof answer === "object") {
+          if (typeof answer === "object" && answer !== null && "inspect" in answer) {
             if (answer.inspect !== workflowId) throw Error("Sealed for a different workflow")
             continue
           }
@@ -286,24 +288,26 @@ function workflowUnit(workflowId: WorkflowId): string {
 
   function taxReturn(flow: Workflow): void {
     const books = flow.intake(() => {
-      const household = Tax2024.sampleHousehold
-      const seTax = Math.round(
-        household.contract * Tax2024.seTaxableFraction * Tax2024.seTaxRate
-      )
-      return { ...household, seTax }
+      const home = Tax2024.sampleHousehold
+      const base = home.contract *
+        Tax2024.seTaxableFraction
+      const seTax = Math.round(base * Tax2024.seTaxRate)
+      return { ...home, seTax }
     })
-    const gross = books.w2 + books.contract
-    const { seTax, withheld } = books
+    const { w2, contract, seTax, withheld } = books
+    const gross = w2 + contract
 
-    flow.post("Intake · W-2 wages, Spouse A", books.w2, "income")
-    flow.post("Intake · 1099 income, Spouse B", books.contract, "income")
-    flow.post("Self-employment tax · 15.3% × 92.35%", -seTax, "tax")
-    flow.post("Federal withholding on file", withheld, "payment")
-    flow.post(
-      "Child tax credit · 2 children",
+    flow.post("Intake · W-2 wages, Spouse A",
+      w2, "income")
+    flow.post("Intake · 1099 income, Spouse B",
+      contract, "income")
+    flow.post("Self-employment tax · 15.3% × 92.35%",
+      -seTax, "tax")
+    flow.post("Federal withholding on file",
+      withheld, "payment")
+    flow.post("Child tax credit · 2 children",
       Tax2024.childTaxCreditPerChild * books.kids,
-      "credit"
-    )
+      "credit")
 
     let status: "joint" | "separate" = "joint"
     let strategy: "standard" | "itemized" = "standard"
@@ -312,83 +316,93 @@ function workflowUnit(workflowId: WorkflowId): string {
     let gain = 0
     let penalty = 0
     let estimatePaid = 0
-
-    const recompute = () =>
-      householdTax({ status, strategy, deferral, capitalLoss, gain, penalty, books })
-
+    const recompute = () => householdTax({
+      status, strategy, deferral, capitalLoss,
+      gain, penalty, books,
+    })
     let owed = recompute()
-    flow.track(owed.total, owed.total / gross, "Intake posted")
+    const track = (label: string) =>
+      flow.track(owed.total, owed.total / gross, label)
+    track("Intake posted")
 
     try {
-      status = flow.ask("filing-status", ["joint", "separate"], { gross, seTax, withheld })
+      status = flow.ask("filing-status",
+        ["joint", "separate"],
+        { gross, seTax, withheld },
+      )
       if (status === "joint") {
-        flow.post(
-          "Dependent care credit · joint only",
-          Tax2024.dependentCareCreditJoint,
-          "credit"
-        )
+        flow.post("Dependent care credit · joint only",
+          Tax2024.dependentCareCreditJoint, "credit")
       }
 
-      // Applies the chosen brackets until Step 2 picks a deduction.
+      // Apply brackets before choosing a deduction.
       owed = recompute()
-      flow.track(owed.total, owed.total / gross, "Filing status set")
+      track("Filing status set")
 
-      strategy = flow.ask("deduction", ["standard", "itemized"], { status, gross, agi: owed.agi })
-      const itemized =
-        books.mortgage + Math.min(books.salt, Tax2024.saltCap.joint) + books.charity
-      const deduction =
-        strategy === "standard" ? Tax2024.standardDeduction.joint : itemized
-      flow.post(`Deduction · ${strategy}`, -deduction, "deduction")
+      strategy = flow.ask("deduction",
+        ["standard", "itemized"],
+        { status, gross, agi: owed.agi },
+      )
+      const salt = Math.min(
+        books.salt, Tax2024.saltCap.joint,
+      )
+      const deduction = strategy === "standard"
+        ? Tax2024.standardDeduction.joint
+        : books.mortgage + salt + books.charity
+      flow.post(`Deduction · ${strategy}`,
+        -deduction, "deduction")
       owed = recompute()
-      flow.track(owed.total, owed.total / gross, "Deduction chosen")
+      track("Deduction chosen")
 
-      const shelter = flow.ask("shelter", ["max", "match", "none"], {
-        status, strategy, agi: owed.agi, tax: owed.total,
-      })
+      const shelter = flow.ask("shelter",
+        ["max", "match", "none"],
+        { status, strategy,
+          agi: owed.agi, tax: owed.total },
+      )
       if (shelter === "max") {
-        deferral = Tax2024.max401kDeferral + Tax2024.maxFamilyHsaDeferral
+        deferral = Tax2024.max401kDeferral +
+          Tax2024.maxFamilyHsaDeferral
       }
       if (shelter === "match") {
-        deferral = Math.round(books.w2 * Tax2024.employerMatchRate)
+        deferral = Math.round(
+          w2 * Tax2024.employerMatchRate,
+        )
       }
       if (deferral > 0) {
-        flow.post(`Pre-tax deferral · ${shelter}`, -deferral, "deduction")
+        flow.post(`Pre-tax deferral · ${shelter}`,
+          -deferral, "deduction")
       }
 
       owed = recompute()
       const balance = owed.total - withheld
-      const balanceLabel =
-        balance > 0
-          ? `Balance due ${money(balance)}`
-          : balance < 0
-            ? `Refund ${money(balance)}`
-            : "Settled"
-      flow.track(owed.total, owed.total / gross, balanceLabel)
-
       if (balance > 0) {
-        const lossCap =
-          status === "separate"
-            ? Tax2024.capitalLossCap.separate
-            : Tax2024.capitalLossCap.joint
-        const underpaid =
-          withheld < owed.total * Tax2024.safeHarborWithholdingRate &&
+        track(`Balance due ${money(balance)}`)
+        const lossCap = Tax2024.capitalLossCap[status]
+        const threshold =
+          owed.total * Tax2024.safeHarborWithholdingRate
+        const underpaid = withheld < threshold &&
           balance >= Tax2024.safeHarborBalanceFloor
-        const offset = flow.ask("estimated-offset", ["harvest-loss", "pay-estimate", "defer"], {
-          balance, marginal: owed.marginal, deferral, lossCap, underpaid,
-        })
+        const offset = flow.ask("estimated-offset",
+          ["harvest-loss", "pay-estimate", "defer"],
+          { balance, marginal: owed.marginal,
+            deferral, lossCap, underpaid },
+        )
         if (offset === "harvest-loss") {
           capitalLoss = lossCap
+          flow.post("Harvested capital loss",
+            -capitalLoss, "deduction")
         }
         if (offset === "defer" && underpaid) {
           penalty = Math.round(
-            balance * Tax2024.underpaymentAnnualRate * Tax2024.underpaymentHalfYearFactor
+            balance * Tax2024.underpaymentAnnualRate *
+              Tax2024.underpaymentHalfYearFactor,
           )
         }
-        if (capitalLoss > 0) {
-          flow.post("Harvested capital loss", -capitalLoss, "deduction")
-        }
         if (penalty > 0) {
-          flow.post("Underpayment charge · 8% for half a year", -penalty, "tax")
+          flow.post(
+            "Underpayment charge · 8% for half a year",
+            -penalty, "tax",
+          )
         }
         owed = recompute()
         if (offset !== "defer") {
@@ -396,42 +410,46 @@ function workflowUnit(workflowId: WorkflowId): string {
           estimatePaid = Math.max(0, shortfall)
         }
         if (estimatePaid > 0) {
-          flow.post("Q4 estimated payment", estimatePaid, "payment")
+          flow.post("Q4 estimated payment",
+            estimatePaid, "payment")
         }
       } else {
-        const harvest = flow.ask("gain-harvest", ["hold", "harvest-gain"], {
-          refund: -balance, marginal: owed.marginal, deferral,
-        })
+        track(balance < 0
+          ? `Refund ${money(balance)}`
+          : "Settled")
+        const harvest = flow.ask("gain-harvest",
+          ["hold", "harvest-gain"],
+          { refund: -balance,
+            marginal: owed.marginal, deferral },
+        )
         if (harvest === "harvest-gain") {
           gain = Tax2024.harvestedLongTermGain
-        }
-        if (gain > 0) {
-          flow.post("Long-term gain realized at 15%", gain, "income")
+          flow.post("Long-term gain realized at 15%",
+            gain, "income")
         }
         owed = recompute()
       }
 
       const due = owed.total - withheld - estimatePaid
       if (due > 0) {
-        flow.settle("balance-due", `Balance due ${money(due)} at filing`)
+        flow.settle("balance-due",
+          `Balance due ${money(due)} at filing`)
       } else if (due < 0) {
         flow.settle("refund", `Refund of ${money(due)}`)
       } else {
-        flow.settle("settled", "Paid in full by the Q4 estimate")
+        flow.settle("settled",
+          "Paid in full by the Q4 estimate")
       }
     } finally {
       const due = owed.total - withheld - estimatePaid
-      flow.post("Filing summary · net at filing", -due, "memo")
-      flow.track(
-        owed.total,
-        owed.total / gross,
-        `Marginal ${Math.round(owed.marginal * 100)}%`
-      )
+      flow.post("Filing summary · net at filing",
+        -due, "memo")
+      const rate = Math.round(owed.marginal * 100)
+      track(`Marginal ${rate}%`)
       flow.close({
         taxOwed: owed.total,
         effectiveRate: owed.total / gross,
-        due,
-        penalty,
+        due, penalty,
       })
     }
   }
@@ -445,7 +463,10 @@ function workflowUnit(workflowId: WorkflowId): string {
       remediation: 2400,
     }))
     let hold = request.budgetHold
-    flow.post("Budget hold · Q4 Infrastructure & Security", -hold, "hold")
+    flow.post(
+      "Budget hold · Q4 Infrastructure & Security",
+      -hold, "hold",
+    )
     flow.track(hold, 0, "Hold placed")
 
     let amount = 0
@@ -458,23 +479,38 @@ function workflowUnit(workflowId: WorkflowId): string {
 
     try {
       while (true) {
-        const scope = flow.ask("scope", ["full", "pilot", "cancel"], { hold, revisions })
+        const scope = flow.ask("scope",
+          ["full", "pilot", "cancel"],
+          { hold, revisions },
+        )
         if (scope === "cancel") {
-          return flow.settle("cancelled", "Request withdrawn")
+          return flow.settle("cancelled",
+            "Request withdrawn")
         }
-        amount = scope === "full" ? request.budgetHold : request.pilotAmount
+
+        amount = scope === "full"
+          ? request.budgetHold
+          : request.pilotAmount
         if (amount !== hold) {
-          const kind = amount < hold ? "release" : "hold"
-          flow.post(`Hold resized to ${scope}`, hold - amount, kind)
+          const kind =
+            amount < hold ? "release" : "hold"
+          flow.post(`Hold resized to ${scope}`,
+            hold - amount, kind)
         }
         hold = amount
-        flow.track(hold, escalations, `Manager review · ${money(amount)}`)
+        flow.track(hold, escalations,
+          `Manager review · ${money(amount)}`)
 
-        const options =
-          revisions === 0 ? ["approve", "revise", "reject"] : ["approve", "reject"]
-        const review = flow.ask("manager-review", options, { amount, hold, revisions })
+        // Only the first review permits a revision.
+        const options = revisions === 0
+          ? ["approve", "revise", "reject"]
+          : ["approve", "reject"]
+        const review = flow.ask("manager-review",
+          options, { amount, hold, revisions },
+        )
         if (review === "reject") {
-          return flow.settle("rejected", "Manager rejected the request")
+          return flow.settle("rejected",
+            "Manager rejected the request")
         }
         if (review === "approve") break
         revisions++
@@ -482,53 +518,59 @@ function workflowUnit(workflowId: WorkflowId): string {
 
       if (amount > request.securityFloor) {
         escalations++
-        flow.track(hold, escalations, "Security architecture review")
-        const security = flow.ask("security-review", ["pass", "remediate"], {
-          amount, escalations, vendorSoftware: true,
-        })
+        flow.track(hold, escalations,
+          "Security architecture review")
+        const security = flow.ask("security-review",
+          ["pass", "remediate"],
+          { amount, escalations, vendorSoftware: true },
+        )
         if (security === "remediate") {
           amount += request.remediation
           hold += request.remediation
-          flow.post("Remediation scope added to hold", -request.remediation, "hold")
+          flow.post("Remediation scope added to hold",
+            -request.remediation, "hold")
         }
         securityCleared = true
       }
 
       if (amount >= request.vpThreshold) {
         escalations++
-        flow.track(hold, escalations, "VP Finance sign-off")
-        const signOff = flow.ask("vp-signoff", ["sign", "reject"], {
-          amount, escalations, securityCleared,
-        })
+        flow.track(hold, escalations,
+          "VP Finance sign-off")
+        const signOff = flow.ask("vp-signoff",
+          ["sign", "reject"],
+          { amount, escalations, securityCleared },
+        )
         if (signOff === "reject") {
-          return flow.settle("rejected", "VP Finance declined")
+          return flow.settle("rejected",
+            "VP Finance declined")
         }
         vpSignedOff = true
       }
 
       disbursed = true
-      flow.post("Disbursed to vendor", -amount, "disbursement")
-      flow.post("Hold consumed by disbursement", hold, "release")
+      flow.post("Disbursed to vendor",
+        -amount, "disbursement")
+      flow.post("Hold consumed by disbursement",
+        hold, "release")
       hold = 0
-      flow.settle("disbursed", `Disbursed ${money(amount)}`)
+      flow.settle("disbursed",
+        `Disbursed ${money(amount)}`)
     } finally {
       if (!disbursed) {
-        flow.post("Budget hold released in finally", hold, "release")
+        flow.post("Budget hold released in finally",
+          hold, "release")
         hold = 0
         holdReleased = true
       }
       flow.track(
         disbursed ? amount : 0,
         escalations,
-        disbursed ? "Disbursed" : "Hold released"
+        disbursed ? "Disbursed" : "Hold released",
       )
       flow.close({
-        disbursed,
-        amount,
-        vpSignedOff,
-        securityCleared,
-        holdReleased,
-        hold,
+        disbursed, amount, vpSignedOff,
+        securityCleared, holdReleased, hold,
         escalations,
       })
     }
@@ -541,45 +583,57 @@ function workflowUnit(workflowId: WorkflowId): string {
       downgradeArr: 18000,
       monthsPerYear: 12,
     }))
-    flow.post("Annual enterprise plan · ARR on books", account.arr, "income")
-    flow.post("Invoice declined · card on file", -account.invoice, "receivable")
-    flow.track(account.arr, 0, "First charge declined")
+    const { arr, invoice, monthsPerYear } = account
+    flow.post("Annual enterprise plan · ARR on books",
+      arr, "income")
+    flow.post("Invoice declined · card on file",
+      -invoice, "receivable")
+    flow.track(arr, 0, "First charge declined")
 
-    let planArr = account.arr
+    let planArr = arr
     let attempt = 1
     let declines = 0
     let firstDecline = "none"
     let disposition = "open"
     let strategy = "none"
+    const captured = () =>
+      planArr === arr ? "recovered" : "downgraded"
 
     try {
-      strategy = flow.ask("strategy", ["grace", "downgrade-offer", "retry-only"], {
-        arr: planArr, invoice: account.invoice,
-      })
+      strategy = flow.ask("strategy",
+        ["grace", "downgrade-offer", "retry-only"],
+        { arr: planArr, invoice },
+      )
       const graceActive = strategy === "grace"
       if (strategy === "downgrade-offer") {
         planArr = account.downgradeArr
-        flow.post("Retention plan · 25% off", planArr - account.arr, "contraction")
+        flow.post("Retention plan · 25% off",
+          planArr - arr, "contraction")
       }
 
       while (attempt <= 2) {
-        flow.track(planArr, declines, `Retry ${attempt} of 2`)
-        const gateway = flow.ask("gateway", ["succeeds", "soft-decline", "hard-decline"], {
-          attempt, planArr, graceActive, declines,
-        })
+        flow.track(planArr, declines,
+          `Retry ${attempt} of 2`)
+        const gateway = flow.ask("gateway",
+          ["succeeds", "soft-decline", "hard-decline"],
+          { attempt, planArr, graceActive, declines },
+        )
         if (gateway === "succeeds") {
-          flow.post("Payment captured", planArr / account.monthsPerYear, "payment")
-          disposition = planArr === account.arr ? "recovered" : "downgraded"
+          flow.post("Payment captured",
+            planArr / monthsPerYear, "payment")
+          disposition = captured()
           break
         }
         declines++
+        const soft = gateway === "soft-decline"
         if (firstDecline === "none") {
-          firstDecline = gateway === "soft-decline" ? "soft" : "hard"
+          firstDecline = soft ? "soft" : "hard"
         }
-        const graceRetry =
-          gateway === "soft-decline" && graceActive && attempt === 1
-        if (graceRetry) {
-          flow.post("14-day grace · smart retry scheduled", 0, "memo")
+        if (soft && graceActive && attempt === 1) {
+          flow.post(
+            "14-day grace · smart retry scheduled",
+            0, "memo",
+          )
           attempt++
           continue
         }
@@ -588,52 +642,56 @@ function workflowUnit(workflowId: WorkflowId): string {
           continue
         }
 
-        const replies =
-          strategy === "downgrade-offer"
-            ? ["updates-card", "no-response"]
-            : ["updates-card", "accepts-downgrade", "no-response"]
-        flow.track(planArr, declines, "Customer outreach")
-        const outreach = flow.ask("outreach", replies, { attempt, declines, planArr })
+        const replies = strategy === "downgrade-offer"
+          ? ["updates-card", "no-response"]
+          : ["updates-card", "accepts-downgrade",
+              "no-response"]
+        flow.track(planArr, declines,
+          "Customer outreach")
+        const outreach = flow.ask("outreach",
+          replies, { attempt, declines, planArr },
+        )
         if (outreach === "updates-card") {
-          flow.post(
-            "Card updated · charge captured",
-            planArr / account.monthsPerYear,
-            "payment"
-          )
-          disposition = planArr === account.arr ? "recovered" : "downgraded"
+          flow.post("Card updated · charge captured",
+            planArr / monthsPerYear, "payment")
+          disposition = captured()
           break
         }
         if (outreach === "accepts-downgrade") {
           planArr = account.downgradeArr
-          flow.post("Annual downgrade accepted", planArr - account.arr, "contraction")
+          flow.post("Annual downgrade accepted",
+            planArr - arr, "contraction")
           disposition = "downgraded"
           break
         }
         attempt++
       }
 
-      if (disposition === "open") disposition = "churned"
-      const title = disposition.charAt(0).toUpperCase() + disposition.slice(1)
-      flow.settle(disposition, `${title} · ${money(planArr)} plan`)
-    } finally {
-      const recovered = disposition === "recovered" ? account.arr : 0
-      const retained = disposition === "downgraded" ? planArr : 0
-      const contracted = disposition === "downgraded" ? account.arr - planArr : 0
-      const churned = disposition === "churned" ? account.arr : 0
-      if (churned > 0) {
-        flow.post("Revenue recognition · churned ARR", -planArr, "churn")
+      if (disposition === "open") {
+        disposition = "churned"
       }
-      flow.track(recovered + retained, declines, `Disposition · ${disposition}`)
+      const title = disposition.charAt(0).toUpperCase()
+        + disposition.slice(1)
+      flow.settle(disposition,
+        `${title} · ${money(planArr)} plan`)
+    } finally {
+      const kept = disposition === "downgraded"
+      const recovered =
+        disposition === "recovered" ? arr : 0
+      const retained = kept ? planArr : 0
+      const contracted = kept ? arr - planArr : 0
+      const churned =
+        disposition === "churned" ? arr : 0
+      if (churned > 0) {
+        flow.post("Revenue recognition · churned ARR",
+          -planArr, "churn")
+      }
+      flow.track(recovered + retained, declines,
+        `Disposition · ${disposition}`)
       flow.close({
-        strategy,
-        disposition,
-        recovered,
-        retained,
-        contracted,
-        churned,
-        arr: account.arr,
-        declines,
-        firstDecline,
+        strategy, disposition, recovered, retained,
+        contracted, churned, arr,
+        declines, firstDecline,
       })
     }
   }
@@ -648,7 +706,7 @@ function workflowUnit(workflowId: WorkflowId): string {
 
   const suspend = Fx.handler(Flow, {
     return: (finished: Finished): Node => finished,
-    ask: (frame: AskFrame, k: Continuation<string | Inspect, Node>): Node => ({ frame, k })
+    ask: (frame: AskFrame, k: Continuation<string, Node>): Node => ({ frame, k })
   })
   const root: Node = Fx.use(suspend).run(() => run())
   if (root.k === undefined) throw Error(`${workflowId} finished without asking anything`)

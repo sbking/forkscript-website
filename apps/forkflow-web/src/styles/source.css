@@ -1,0 +1,249 @@
+.source-folio {
+  min-width: 0;
+  border-left: var(--rule);
+}
+.source-head {
+  padding: 0 var(--inset);
+  min-height: 62px;
+  gap: 14px;
+}
+.source-identity {
+  display: flex;
+  align-items: center;
+  gap: 9px;
+}
+.ts-mark {
+  display: grid;
+  align-items: end;
+  justify-items: end;
+  width: 22px;
+  height: 22px;
+  padding: 0 2px 1px 0;
+  font: 600 12px/1 var(--sans);
+  background: var(--cobalt);
+  color: var(--paper);
+  border-radius: 2px;
+}
+.source-file {
+  font: 500 14px var(--mono);
+  letter-spacing: -0.035em;
+}
+.status-pill {
+  color: var(--amber);
+  font: 500 11px/1.4 var(--mono);
+  letter-spacing: 0.02em;
+  white-space: nowrap;
+}
+.inspect-code {
+  margin-left: auto;
+  min-height: 32px;
+  padding: 7px 10px;
+  font-size: 12.5px;
+  gap: 6px;
+  border: var(--rule);
+  color: var(--ink);
+}
+.inspect-code svg {
+  width: 15px;
+  height: 15px;
+}
+.inspect-code:hover {
+  color: var(--cobalt);
+  border-color: var(--cobalt);
+  background: var(--blue-wash);
+}
+.contract {
+  padding: 10px var(--inset);
+  background: var(--well);
+  border-block: var(--rule);
+  line-height: 1.4;
+  overflow-wrap: anywhere;
+  font-size: clamp(11.5px, 0.87vw, 13px);
+}
+.effect-contract {
+  white-space: pre-wrap;
+}
+.tok-keyword {
+  color: #633a9a;
+  font-weight: 500;
+}
+.tok-string {
+  color: #116443;
+}
+.tok-number {
+  color: #8d4600;
+}
+.tok-call {
+  color: #1c4bad;
+}
+.tok-ask {
+  color: #133f9f;
+  font-weight: 600;
+}
+.tok-comment {
+  color: var(--slate);
+  font-style: normal;
+}
+.source {
+  --gutter: 64px;
+  --stripe: var(--desk);
+  width: 100%;
+  overflow-x: auto;
+  overflow-y: auto;
+  white-space: pre;
+  margin: 12px 0;
+  font: 400 var(--code)/20px var(--mono);
+  font-variant-numeric: lining-nums tabular-nums;
+  background: linear-gradient(
+    to right,
+    var(--stripe) 0 var(--gutter),
+    var(--fine) var(--gutter) calc(var(--gutter) + 1px),
+    transparent calc(var(--gutter) + 1px)
+  );
+  overscroll-behavior: contain;
+  scrollbar-color: var(--slate) var(--well);
+  tab-size: 2;
+}
+.source-row {
+  display: flex;
+  width: max-content;
+  min-width: 100%;
+  height: 20px;
+  line-height: 20px;
+  position: relative;
+}
+.source-code {
+  padding-inline: 14px;
+  line-height: 20px;
+}
+.source-gutter {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  min-width: var(--gutter);
+  padding: 0 11px 0 7px;
+  user-select: none;
+  font-size: 12px;
+  font-weight: 400;
+  color: var(--slate);
+}
+.line-no {
+  text-align: right;
+}
+.is-here {
+  background: var(--amber-wash);
+  box-shadow: inset 3px 0 var(--amber);
+}
+.is-here .line-no {
+  font-weight: 600;
+  color: var(--amber);
+}
+.cursor-strip {
+  display: flex;
+  align-items: center;
+  gap: 2px;
+}
+.cursor,
+.branch-badge {
+  display: grid;
+  place-items: center;
+  font: 600 11.5px/1 var(--mono);
+  height: 16px;
+  width: 16px;
+  border-radius: 2px;
+}
+.cursor-flag-run {
+  color: var(--amber);
+  font-size: 10px;
+}
+.source-fold {
+  padding-left: 20px;
+  color: var(--slate);
+  background: var(--well);
+}
+.locals {
+  padding: 8px var(--inset) 18px;
+  border-top: var(--rule);
+}
+.local-table {
+  font: 400 13.5px/1.38 var(--mono);
+}
+.local-row {
+  display: flex;
+  align-items: baseline;
+  gap: 12px;
+  border-top: var(--hairline);
+  padding: 9px 0;
+}
+.local-row dt {
+  color: var(--cobalt);
+  font-weight: 500;
+}
+.local-row dd {
+  display: flex;
+  align-items: baseline;
+  gap: 14px;
+  margin-left: auto;
+  min-width: 0;
+}
+.local-row code {
+  overflow-wrap: anywhere;
+}
+.local-value {
+  font-weight: 500;
+  text-align: right;
+}
+.local-type {
+  font-size: 11.5px;
+  color: var(--slate);
+}
+.dual-source {
+  --gutter: 78px;
+}
+.cursor-a {
+  background: var(--blue-wash);
+  box-shadow: inset 3px 0 var(--cobalt);
+}
+.cursor-b {
+  background: var(--green-wash);
+  box-shadow: inset 3px 0 var(--spruce);
+}
+.cursor-ab {
+  background: linear-gradient(90deg, var(--blue-wash) 0 38%, var(--green-wash) 92%);
+  box-shadow:
+    inset 3px 0 var(--cobalt),
+    inset -3px 0 var(--spruce);
+}
+.dual-source .is-here .line-no {
+  color: var(--ink);
+}
+.cursor-flag-a,
+.status-a .branch-badge {
+  background: var(--cobalt);
+  color: var(--paper);
+}
+.cursor-flag-b,
+.status-b .branch-badge {
+  background: var(--spruce);
+  color: var(--paper);
+}
+@media (min-width: 1200px) and (max-width: 1300px) {
+  .source-head {
+    gap: 10px;
+  }
+  .source-file {
+    font-size: 13px;
+  }
+  .source-gutter {
+    font-size: 11.5px;
+  }
+  .status-pill {
+    font-size: 10.5px;
+  }
+  .source-identity {
+    gap: 7px;
+  }
+  .source:not(.dual-source) {
+    --gutter: 60px;
+  }
+}

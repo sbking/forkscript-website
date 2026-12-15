@@ -2,19 +2,24 @@ import { fileURLToPath } from "node:url"
 
 import { DevToolsVite } from "@effect/ui-devtools/node"
 import { plugin as htmlServer } from "@effect/ui/html/HtmlServerVite"
-import { defineConfig, type Plugin } from "vite"
+import { defineConfig, transformWithOxc } from "vite"
+import type { Plugin } from "vite"
 
-/** The public base path, such as `/forkflow/` behind a reverse proxy. Always starts and ends with `/`. */
 const basePath = (raw: string | undefined): string => {
-  const trimmed = (raw ?? "/").trim().replace(/^\/+|\/+$/g, "")
+  const trimmed = (raw ?? "/").trim().replaceAll(/^\/+|\/+$/gu, "")
+
   return trimmed === "" ? "/" : `/${trimmed}/`
 }
 
-/**
- * Builds the server's `?save=` preview process (`src/worker/ssr-preview.worker.ts`) as a second server entry,
- * `dist/server/ssr-preview.worker.js`, beside the handler that spawns it with `node`. `post`, so the SSR plugin's own entry
- * (`index`) stays the first input, which is the one it prerenders with.
- */
+const browserSnapshotGlobals = (): Plugin => ({
+  name: "forkflow-browser-snapshot-globals",
+  applyToEnvironment: (environment) => environment.name === "ssr",
+  transform: {
+    filter: { id: /\/forkscript\/dist\/runtime\/globals\.js$/u },
+    handler: (code, id) => transformWithOxc(code, id, { define: { Buffer: "undefined" } }),
+  },
+})
+
 const ssrPreviewWorker = (): Plugin => ({
   name: "forkflow-ssr-preview-worker",
   enforce: "post",
@@ -24,7 +29,7 @@ const ssrPreviewWorker = (): Plugin => ({
         build: {
           rolldownOptions: {
             input: {
-              "ssr-preview.worker": fileURLToPath(new URL("./src/worker/ssr-preview.worker.ts", import.meta.url)),
+              "ssr-preview.worker": fileURLToPath(new URL("src/worker/ssr-preview.worker.ts", import.meta.url)),
             },
           },
         },
@@ -33,24 +38,37 @@ const ssrPreviewWorker = (): Plugin => ({
   }),
 })
 
+const sharedGroups = [
+  { name: "effect", test: /\/node_modules\/effect\//u },
+  { name: "parser", test: /\/(?:acorn\/|forkscript\/dist\/(?:compiler\/typescript|runtime\/model)\.js$)/u },
+  { name: "runtime", test: /\/forkscript\/dist\/(?:runtime|stdlib)\//u },
+  { name: "prelude", test: /\/forkscript\/dist\/prelude\/(?:bytecode\.json|source\.js)$/u },
+]
+
 export default defineConfig({
-  base: basePath(process.env["BASE_PATH"]),
+  base: basePath(process.env.BASE_PATH),
   plugins: [
-    // `vite dev` renders every page on the server; `vite build` builds the client, then the server entry into
-    // `dist/server/index.js` (the handler `src/server.ts` serves), and prerenders `prerender`.
     htmlServer({ entry: "/src/entry.server.ts", serverOutDir: "dist/server" }),
     DevToolsVite.plugin({ overlay: { position: "BottomLeft" } }),
+    browserSnapshotGlobals(),
     ssrPreviewWorker(),
   ],
   build: {
     outDir: "dist/client",
     emptyOutDir: true,
     target: "es2022",
-    // The guest reaches the ForkScript VM as string literals (`src/guest/workflow.guest.bundle.ts`, built by
-    // `scripts/build-guest.ts`), which a minifier keeps byte for byte: minify like any other app.
     minify: true,
+    rolldownOptions: {
+      output: {
+        codeSplitting: {
+          includeDependenciesRecursively: false,
+          groups: [...sharedGroups, { name: "ui", test: /\/@effect\/ui(?:-kit)?\//u }],
+        },
+      },
+    },
   },
   worker: {
     format: "es",
+    rolldownOptions: { output: { codeSplitting: { includeDependenciesRecursively: false, groups: sharedGroups } } },
   },
 })
