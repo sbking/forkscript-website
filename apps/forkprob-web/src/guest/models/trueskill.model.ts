@@ -1,30 +1,44 @@
 import type { Prob, TrueSkillInput } from "#forkprob"
 
-export function model(prob: Prob, input: TrueSkillInput) {
+export function model(
+  prob: Prob, input: TrueSkillInput
+) {
   const prior = tierPrior(input.tiers)
-  const tiers = prior.map((_, index) => index + FIRST_TIER)
-  const skillByPlayer: Record<string, number> = {}
+  const tiers = prior.map((_, i) => i + FIRST_TIER)
+  const skills: Record<string, number> = {}
 
-  for (const playerName of input.players) {
-    skillByPlayer[playerName] = prob.categorical(prior, tiers, playerName)
+  for (const player of input.players) {
+    skills[player] = prob.categorical(
+      prior, tiers, player
+    )
   }
 
   for (const match of input.matches) {
-    const winnerName = input.players[match.winner]
-    const loserName = input.players[match.loser]
-    const winnerSkill = winnerName ? skillByPlayer[winnerName] : null
-    const loserSkill = loserName ? skillByPlayer[loserName] : null
-    if (winnerSkill == null || loserSkill == null) continue
+    const winner = input.players[match.winner]
+    const loser = input.players[match.loser]
+    if (!winner || !loser) continue
+    const winnerSkill = skills[winner]
+    const loserSkill = skills[loser]
+    if (winnerSkill == null) continue
+    if (loserSkill == null) continue
 
-    const skillGap = winnerSkill - loserSkill
-    // The stronger player usually wins; a decisive margin grows likelier with the gap.
-    const winProb = logistic(WIN_GAP_SLOPE * skillGap)
-    const decisiveProb = logistic(MARGIN_GAP_SLOPE * skillGap - MARGIN_GAP_OFFSET)
-    const marginProb = match.decisive ? decisiveProb : 1 - decisiveProb
-    prob.factor(Math.log(winProb * marginProb), `${winnerName} beat ${loserName}`)
+    // A larger skill gap makes both a win and
+    // a decisive margin more likely.
+    const gap = winnerSkill - loserSkill
+    const win = logistic(WIN_GAP_SLOPE * gap)
+    const decisive = logistic(
+      MARGIN_GAP_SLOPE * gap - MARGIN_GAP_OFFSET
+    )
+    const margin = match.decisive
+      ? decisive
+      : 1 - decisive
+    prob.factor(
+      Math.log(win * margin),
+      `${winner} beat ${loser}`
+    )
   }
 
-  return skillByPlayer
+  return skills
 }
 
 const FIRST_TIER = 1
@@ -32,15 +46,16 @@ const WIN_GAP_SLOPE = 0.9
 const MARGIN_GAP_SLOPE = 1.1
 const MARGIN_GAP_OFFSET = 0.6
 
-// A binomial-shaped prior over skill tiers 1..tiers, centered on the middle tier.
+// A binomial prior favors the middle tiers.
 function tierPrior(tierCount: number) {
   let weight = 1
   const weights = [weight]
-  for (let tierIndex = 1; tierIndex < tierCount; tierIndex++) {
-    weight = (weight * (tierCount - tierIndex)) / tierIndex
+  for (let i = 1; i < tierCount; i++) {
+    weight = (weight * (tierCount - i)) / i
     weights.push(weight)
   }
   return weights
 }
 
-const logistic = (logit: number) => 1 / (1 + Math.exp(-logit))
+const logistic = (logit: number) =>
+  1 / (1 + Math.exp(-logit))

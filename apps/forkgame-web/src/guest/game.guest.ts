@@ -19,8 +19,8 @@
  * save token.
  */
 import type { Continuation, FxGlobal } from "@forkscript-website/forkscript-runtime"
-import type { GhostOutcome, GhostTrail, GuestBoard, Move, SearchStats } from "../domain/GameState.ts"
-import type { PreparedLevel } from "../domain/Level.ts"
+import type { GhostOutcome, GhostTrail, GuestBoard, Move, SearchStats } from "../domain/game-state.ts"
+import type { PreparedLevel } from "../domain/level.ts"
 
 declare const Fx: FxGlobal
 /** Host function: hands the host a reply and waits for its next command. */

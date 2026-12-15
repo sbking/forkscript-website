@@ -1,0 +1,231 @@
+.timeline {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  grid-template-rows: auto minmax(0, 1fr);
+  gap: clamp(7px, 1dvh, 14px);
+  padding: clamp(10px, 1.37dvh, 18px) var(--edge) 3px;
+  background: linear-gradient(180deg, #1d2025 0, #15181d 52%, #101217);
+  border-top: 1px solid #87663e;
+  box-shadow:
+    inset 0 2px #090a0e,
+    inset 0 3px #ffffff09,
+    0 -5px 18px #0a0c1042;
+  position: relative;
+}
+.timeline-head,
+.timeline-legend,
+.timeline-stats {
+  display: flex;
+  align-items: center;
+}
+.timeline-head {
+  gap: 22px;
+}
+.timeline-stats {
+  white-space: pre;
+  font-size: 12px;
+  color: var(--muted);
+}
+.timeline-stats b {
+  color: var(--ink);
+  font-weight: 500;
+}
+.timeline-legend {
+  margin-left: auto;
+  gap: 6px;
+  font-size: 12px;
+  color: var(--muted);
+}
+.lg {
+  display: inline-block;
+  width: 10px;
+  height: 10px;
+  border-radius: 50%;
+  border: 1.5px solid var(--ink);
+  margin-left: 11px;
+}
+.lg.current {
+  border-color: var(--brass-hi);
+  background: var(--brass);
+  box-shadow:
+    0 0 0 2px #16181d,
+    0 0 0 3px #a87c42;
+}
+.lg.win {
+  background: var(--emerald);
+  border-color: var(--emerald);
+}
+.lg.dead {
+  background: var(--ruby);
+  border-color: var(--ruby);
+}
+.lg.lock {
+  border: 1.5px dashed var(--brass-hi);
+}
+.lg-hint {
+  margin-left: 16px;
+  padding-left: 20px;
+  border-left: 1px solid #515056;
+  color: var(--dim);
+}
+.timeline-scroll {
+  overflow: auto;
+  overscroll-behavior: contain;
+  min-width: 0;
+}
+.tree {
+  display: block;
+  overflow: visible;
+  user-select: none;
+}
+.axis text,
+.tree-hint {
+  fill: var(--dim);
+  font-size: 12px;
+  text-anchor: middle;
+}
+.axis .track,
+.axis .tick,
+.axis .divisions {
+  stroke: #87816f;
+  stroke-width: 1;
+  fill: none;
+}
+.axis .tick.now {
+  stroke: var(--gold);
+  stroke-width: 2;
+}
+.axis .tick.limit {
+  stroke: var(--ruby);
+}
+.axis .now {
+  fill: var(--brass-hi);
+  font-weight: 700;
+}
+.axis .divisions {
+  stroke: #696765;
+}
+.axis .sealed {
+  fill: #28282b;
+  stroke: #646057;
+  stroke-dasharray: 5 4;
+}
+.axis .sealed-text {
+  dominant-baseline: central;
+  fill: var(--ink);
+}
+.tree-hint {
+  font-family: var(--sans);
+  font-size: 13px;
+  text-anchor: start;
+  dominant-baseline: central;
+  fill: var(--muted);
+}
+.edge {
+  fill: none;
+  stroke: #9e9d99;
+  stroke-width: 1.65;
+  stroke-linecap: round;
+}
+.edge.on {
+  stroke: var(--gold);
+  stroke-width: 2.6;
+  filter: drop-shadow(0 0 4px #f3be6659);
+}
+.edge.dead:not(.on),
+.edge.timeout:not(.on) {
+  stroke: #db777e;
+}
+.node {
+  --rim: #e5dccc;
+  --dot: #282b32;
+  --glyph: var(--ivory);
+  cursor: pointer;
+  touch-action: manipulation;
+  outline: none;
+}
+.node .hit {
+  fill: transparent;
+  pointer-events: all;
+}
+.node .halo {
+  fill: #e9ab422c;
+  stroke: #d69241;
+  stroke-width: 1.25;
+  filter: drop-shadow(0 0 6px #ffbb4ba1);
+}
+.node .bezel {
+  fill: #0e1014;
+  stroke: #171819;
+  stroke-width: 1.4;
+}
+.node .dot {
+  fill: var(--dot);
+  stroke: var(--rim);
+  stroke-width: 1.65;
+}
+.node .glyph {
+  fill: var(--glyph);
+  font-size: 13px;
+  font-weight: 600;
+  dominant-baseline: central;
+  text-anchor: middle;
+  pointer-events: none;
+}
+.node.on:not(.active) {
+  --rim: var(--gold);
+  --glyph: var(--brass-hi);
+}
+.node.active {
+  --rim: #ffdb96;
+  --dot: #e9b55f;
+  --glyph: #201707;
+}
+.node.win {
+  --rim: #95ecbe;
+  --dot: #51ce96;
+  --glyph: #071c17;
+}
+.node.dead,
+.node.timeout {
+  --rim: #ffacb4;
+  --dot: #fd717f;
+  --glyph: #3d0512;
+}
+.node .lock {
+  stroke: #ffc66e;
+  stroke-width: 1.5;
+  stroke-dasharray: 4 3;
+  fill: none;
+}
+.node:focus-visible .bezel,
+.node:hover .bezel {
+  stroke: var(--brass-hi);
+  stroke-width: 2;
+}
+.node:focus-visible .dot {
+  stroke: #0e1014;
+  stroke-width: 1.5;
+}
+.timeline.dimmed .node {
+  cursor: default;
+}
+@media (min-width: 761px) {
+  .timeline {
+    min-height: 122px;
+    max-height: 196px;
+  }
+}
+.app.editing,
+.app[data-route="NotFound"] {
+  grid-template-rows: clamp(66px, 8.5dvh, 80px) minmax(0, 1fr);
+}
+.app.editing .timeline,
+.app[data-route="NotFound"] .timeline {
+  display: none;
+}
+@media (max-width: 990px) {
+  .lg-hint {
+    display: none;
+  }
+}

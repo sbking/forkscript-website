@@ -8,26 +8,27 @@ import type {
 import { Duration, Effect, FiberSet, Option, Schema, Stream } from "effect"
 import type { Scope } from "effect"
 
-import { explainEntryFor, xrayCopyFor } from "#components/Explain"
-import type { ExplainContext } from "#components/Explain"
-import { BayesKind, DemoId, demoIds, demoMeta } from "#domain/Demos"
-import type { EngineMode } from "#domain/Engine"
-import { Clue, hiddenAnswer, isWord, MAX_CLUES, normalizeGuess, openingClues, words } from "#domain/Wordle"
+import { explainEntryFor, xrayCopyFor } from "#components/explain"
+import type { ExplainContext } from "#components/explain"
+import { BayesKindSchema, DemoIdSchema, demoIds, demoMeta } from "#domain/demos"
+import type { DemoId } from "#domain/demos"
+import type { EngineMode } from "#domain/engine"
+import { ClueSchema, hiddenAnswer, isWord, MAX_CLUES, normalizeGuess, openingClues, words } from "#domain/wordle"
 
-import { AppMessage, ExplainTopic } from "../AppMessage.ts"
-import { Plate } from "../routes.ts"
+import { AppMessage, ExplainTopicSchema } from "../app-message.ts"
+import type { Message, ExplainTopic } from "../app-message.ts"
+import { PlateSchema } from "../routes.ts"
 
-// oxlint-disable-next-line eslint/no-redeclare -- A Schema and its decoded type share one name across TypeScript's value and type namespaces.
-export const WebMcpSolver = Schema.Literals(["exact", "importance", "particles"])
+export const WebMcpSolverSchema = Schema.Literals(["exact", "importance", "particles"])
 
-export type WebMcpSolver = typeof WebMcpSolver.Type
+export type WebMcpSolver = typeof WebMcpSolverSchema.Type
 
 export const solverOf = (mode: EngineMode): WebMcpSolver => (mode === "smc" ? "particles" : mode)
 
 export const engineOf = (solver: WebMcpSolver): EngineMode => (solver === "particles" ? "smc" : solver)
 
 export const WebMcpTelemetry = Schema.Struct({
-  solver: WebMcpSolver,
+  solver: WebMcpSolverSchema,
   survivingProbability: Schema.Finite,
   survivingReadout: Schema.String,
   prunedPaths: Schema.Int,
@@ -37,12 +38,11 @@ export const WebMcpTelemetry = Schema.Struct({
   topPosterior: Schema.Array(Schema.Struct({ key: Schema.String, prob: Schema.Finite })),
 })
 
-// oxlint-disable-next-line eslint/no-redeclare -- A Schema and its decoded type share one name across TypeScript's value and type namespaces.
-export const ForkprobSnapshot = Schema.Struct({
+export const ForkprobSnapshotSchema = Schema.Struct({
   page: Schema.Literals(["lab", "not-found"]),
-  demo: DemoId,
-  solver: WebMcpSolver,
-  plate: Plate,
+  demo: DemoIdSchema,
+  solver: WebMcpSolverSchema,
+  plate: PlateSchema,
   status: Schema.Literals(["updating", "failed", "ready"]),
   failure: Schema.NullOr(Schema.Struct({ message: Schema.String, line: Schema.NullOr(Schema.Int) })),
   modelFile: Schema.String,
@@ -50,15 +50,15 @@ export const ForkprobSnapshot = Schema.Struct({
   modelEdited: Schema.Boolean,
   requestedSource: Schema.String,
   telemetry: Schema.NullOr(WebMcpTelemetry),
-  wordleClues: Schema.Array(Clue),
+  wordleClues: Schema.Array(ClueSchema),
   wordleSecret: Schema.NullOr(Schema.String),
   wordleSecretHidden: Schema.Boolean,
-  bayesKind: BayesKind,
+  bayesKind: BayesKindSchema,
   explainGuide: Schema.Boolean,
-  explainTopic: Schema.NullOr(ExplainTopic),
+  explainTopic: Schema.NullOr(ExplainTopicSchema),
 })
 
-export type ForkprobSnapshot = typeof ForkprobSnapshot.Type
+export type ForkprobSnapshot = typeof ForkprobSnapshotSchema.Type
 
 export interface LiveSnapshot {
   readonly version: number
@@ -68,7 +68,7 @@ export interface LiveSnapshot {
 export interface ForkprobPort {
   readonly current: Effect.Effect<LiveSnapshot>
   readonly changes: Stream.Stream<LiveSnapshot>
-  readonly dispatch: (message: AppMessage) => Effect.Effect<void>
+  readonly dispatch: (message: Message) => Effect.Effect<void>
 }
 
 export class ForkprobToolError extends Schema.TaggedError<ForkprobToolError, { readonly brand: unique symbol }>()(
@@ -170,7 +170,7 @@ const awaitLive = (port: ForkprobPort, reached: (live: LiveSnapshot) => boolean,
     Effect.flatMap(Option.match({ onNone: () => port.current, onSome: Effect.succeed }))
   )
 
-const step = (port: ForkprobPort, message: AppMessage, applied: (snapshot: ForkprobSnapshot) => boolean) =>
+const step = (port: ForkprobPort, message: Message, applied: (snapshot: ForkprobSnapshot) => boolean) =>
   Effect.gen(function* stepThenAwait() {
     const before = yield* port.current
     yield* port.dispatch(message)
@@ -221,9 +221,9 @@ const runTool =
 
 const GetStateInput = Schema.Struct({})
 
-const SelectDemoInput = Schema.Struct({ demo: DemoId })
+const SelectDemoInput = Schema.Struct({ demo: DemoIdSchema })
 
-const SetSolverInput = Schema.Struct({ solver: WebMcpSolver })
+const SetSolverInput = Schema.Struct({ solver: WebMcpSolverSchema })
 
 const WordleAction = Schema.Literals(["set_secret", "guess", "clear", "reset", "hide_secret", "reveal_secret"])
 
@@ -236,7 +236,7 @@ const WordleActionInput = Schema.Struct({
 const EditModelInput = Schema.Struct({
   action: Schema.Literals(["run", "reset"]),
   source: Schema.optionalKey(Schema.String),
-  demo: Schema.optionalKey(DemoId),
+  demo: Schema.optionalKey(DemoIdSchema),
 })
 
 const ExplainTarget = Schema.Literals([
@@ -255,7 +255,7 @@ const ToggleExplainInput = Schema.Struct({
   open: Schema.optionalKey(Schema.Boolean),
 })
 
-const isExplainTopic = Schema.is(ExplainTopic)
+const isExplainTopic = Schema.is(ExplainTopicSchema)
 
 const lexiconHint = () =>
   `Choose one of the ${words.length} words in forkprob's lexicon, such as ${words.slice(0, 10).join(", ")}.`
@@ -460,11 +460,11 @@ const toggleExplain = (port: ForkprobPort, input: typeof ToggleExplainInput.Type
 
       return toggled.snapshot.explainGuide
         ? textResult({
-            note: "The ? Explain X-ray guide is on: each region of the page is outlined with a numbered note.",
+            note: "The Guide is open. Five numbered notes point to the corresponding regions of the page.",
             guide: guideOf(toggled.snapshot),
             state: publicStateOf(toggled.snapshot),
           })
-        : reportOf(toggled, "The ? Explain X-ray guide is off.")
+        : reportOf(toggled, "The Guide is closed.")
     }
 
     if (!isExplainTopic(target)) {
@@ -614,7 +614,7 @@ export const forkprobWebMcpTools = (
       name: "forkprob_toggle_explain",
       title: "Show an explainer",
       description:
-        "Teach the reader: toggle the ? Explain X-ray guide (target guide), open or close one inline ? popover (solver, telemetry, primary, evidence, trace, model), or close every explainer (target close). Returns the lesson text shown on the page.",
+        "Toggle the Guide (target guide), open or close an anchored explanation (solver, telemetry, primary, evidence, trace, model), or dismiss all explanations (target close). Returns the lesson text shown on the page.",
       inputSchema: {
         type: "object",
         properties: {

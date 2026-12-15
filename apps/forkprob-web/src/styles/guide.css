@@ -1,0 +1,277 @@
+.explain-guide {
+  margin-top: 10px;
+  padding: 10px 14px 12px;
+  border: 1px solid rgba(30, 69, 168, 0.35);
+  border-radius: 2px;
+  background: linear-gradient(180deg, rgba(30, 69, 168, 0.065), rgba(251, 249, 243, 0.94));
+}
+
+.explain-guide-bar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 8px 14px;
+  margin-bottom: 10px;
+}
+
+.explain-guide-lead {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 8px 10px;
+  min-width: 0;
+}
+
+.explain-guide-badge {
+  display: inline-block;
+  padding: 2px 7px;
+  border-radius: 2px;
+  background: var(--blue);
+  color: var(--plate);
+  font-family: var(--mono);
+  font-size: 10px;
+  font-weight: 600;
+  letter-spacing: 0.12em;
+}
+
+.explain-guide-text {
+  font-family: var(--serif);
+  font-size: 14px;
+  color: var(--ink);
+}
+
+.xray-strip {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 10px;
+}
+
+.xray-card {
+  position: relative;
+  margin: 0 0 12px;
+  padding: 9px 12px 10px;
+  border: 1px solid rgba(30, 69, 168, 0.42);
+  border-left: 3px solid var(--blue);
+  border-radius: 1px;
+  background: var(--plate);
+  box-shadow: 0 2px 8px rgba(23, 22, 20, 0.07);
+}
+
+.xray-strip .xray-card {
+  margin-bottom: 0;
+}
+
+.xray-card-head {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  margin-bottom: 4px;
+}
+
+.xray-num {
+  flex: none;
+  display: inline-grid;
+  place-items: center;
+  width: 18px;
+  height: 18px;
+  border-radius: 50%;
+  background: var(--blue);
+  color: var(--plate);
+  font-family: var(--mono);
+  font-size: 10.5px;
+  font-weight: 600;
+  line-height: 1;
+}
+
+.xray-title {
+  font-family: var(--sans);
+  font-size: 12px;
+  font-weight: 600;
+  letter-spacing: 0.03em;
+  color: var(--ink);
+}
+
+.xray-more {
+  margin-left: auto;
+  border: 0;
+  padding: 0;
+  background: none;
+  font-family: var(--serif);
+  font-size: 14px;
+  min-height: 24px;
+  color: var(--blue);
+  text-decoration: underline;
+  text-underline-offset: 2px;
+  white-space: nowrap;
+}
+
+.xray-more:hover {
+  color: #102a6d;
+}
+
+.xray-body {
+  margin: 0;
+  font-family: var(--serif);
+  font-size: 13.5px;
+  line-height: 1.4;
+  color: var(--ink-2);
+}
+
+.xray-region {
+  border-radius: 1px;
+  outline: 1.5px dashed rgba(30, 69, 168, 0.6);
+  outline-offset: 4px;
+}
+
+.engine-switch.xray-region {
+  outline-offset: 2px;
+  padding: 0;
+}
+
+.telemetry.xray-region {
+  margin-top: 8px;
+  padding: 10px 10px 9px;
+  background: rgba(30, 69, 168, 0.03);
+}
+
+.plate-primary.xray-region {
+  padding-top: 14px;
+  padding-left: 12px;
+  margin-top: 10px;
+  background: rgba(30, 69, 168, 0.02);
+}
+
+.trace-region.xray-region,
+.model-panel.xray-region {
+  padding: 10px 12px 12px;
+  background: rgba(30, 69, 168, 0.02);
+}
+
+.explain-layer {
+  position: fixed;
+  inset: 0;
+  z-index: 60;
+  pointer-events: none;
+}
+
+.explain-backdrop {
+  position: fixed;
+  inset: 0;
+  background: rgba(23, 22, 20, 0.1);
+  pointer-events: auto;
+}
+
+.explain-popover {
+  position: fixed;
+  z-index: 61;
+  top: 72px;
+  left: 16px;
+  width: min(392px, calc(100vw - 24px));
+  max-height: calc(100vh - 24px);
+  max-height: calc(100dvh - 24px);
+  overflow-y: auto;
+  border: 1px solid var(--ink-2);
+  border-top: 3px solid var(--blue);
+  border-radius: 2px;
+  background: var(--plate);
+  color: var(--ink);
+  box-shadow:
+    0 12px 32px rgba(23, 22, 20, 0.18),
+    0 2px 6px rgba(23, 22, 20, 0.08);
+  pointer-events: auto;
+}
+
+.explain-pop-head {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 12px 14px 10px;
+  border-bottom: 1px solid var(--rule);
+  background: var(--paper);
+}
+
+.explain-pop-titles {
+  min-width: 0;
+}
+
+.explain-pop-eyebrow {
+  margin: 0 0 2px;
+  font-family: var(--mono);
+  font-size: 9.5px;
+  font-weight: 600;
+  letter-spacing: 0.14em;
+  color: var(--blue);
+}
+
+.explain-pop-title {
+  margin: 0;
+  font-family: var(--serif);
+  font-size: 17px;
+  font-weight: 600;
+  line-height: 1.25;
+  color: var(--ink);
+}
+
+.explain-pop-close {
+  flex: none;
+  display: inline-grid;
+  place-items: center;
+  width: 26px;
+  height: 26px;
+  padding: 0;
+  border: 1px solid var(--control-border);
+  border-radius: 3px;
+  background: var(--plate);
+  color: var(--ink-2);
+  font-size: 18px;
+  line-height: 1;
+}
+
+.explain-pop-close:hover {
+  border-color: var(--ink);
+  color: var(--ink);
+  background: #ffffff;
+}
+
+.explain-pop-body {
+  display: flex;
+  flex-direction: column;
+  gap: 11px;
+  padding: 12px 14px 14px;
+}
+
+.explain-pop-section {
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+}
+
+.explain-pop-section.is-try {
+  padding: 8px 10px;
+  border-left: 3px solid var(--blue);
+  border-radius: 0 3px 3px 0;
+  background: var(--blue-wash);
+}
+
+.explain-pop-label {
+  margin: 0;
+  font-family: var(--sans);
+  font-size: 9.5px;
+  font-weight: 600;
+  letter-spacing: 0.14em;
+  color: var(--ink-2);
+}
+
+.explain-pop-section.is-try .explain-pop-label {
+  color: var(--blue);
+}
+
+.explain-pop-text {
+  margin: 0;
+  font-family: var(--serif);
+  font-size: 13.8px;
+  line-height: 1.48;
+  color: var(--ink);
+}

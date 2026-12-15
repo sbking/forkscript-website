@@ -3,15 +3,16 @@ import { Html } from "@effect/ui/html"
 import { registerWebMcpToolsScoped } from "@forkscript-website/forkscript-runtime/webmcp"
 import { Effect, Queue, Schema, Stream, SubscriptionRef } from "effect"
 
-import { AppMessage } from "../AppMessage.ts"
-import { ForkprobSnapshot, forkprobWebMcpTools } from "./forkprob-tools.ts"
+import { AppMessage } from "../app-message.ts"
+import type { Message } from "../app-message.ts"
+import { ForkprobSnapshotSchema, forkprobWebMcpTools } from "./forkprob-tools.ts"
 import type { ForkprobPort, LiveSnapshot } from "./forkprob-tools.ts"
 
 export const ForkprobWebMcp = Mount.makeStream(
   "ForkprobWebMcp",
-  { args: { snapshot: ForkprobSnapshot } },
+  { args: { snapshot: ForkprobSnapshotSchema } },
   (_node: HTMLElement, { snapshot }, changes) =>
-    Stream.callback<AppMessage>(
+    Stream.callback<Message>(
       Effect.fnUntraced(function* bridgeAgentTools(queue) {
         const live = yield* SubscriptionRef.make<LiveSnapshot>({ version: 0, snapshot })
 
@@ -33,7 +34,7 @@ export const ForkprobWebMcp = Mount.makeStream(
     )
 )
 
-export const AgentBridgeProps = Schema.Struct({ snapshot: ForkprobSnapshot })
+export const AgentBridgeProps = Schema.Struct({ snapshot: ForkprobSnapshotSchema })
 
 export const AgentBridgeMessage = UiSchema.TaggedEnum({
   ReceivedAgentRequest: { message: AppMessage },

@@ -4,7 +4,8 @@ import { registerWebMcpToolsScoped } from "@forkscript-website/forkscript-runtim
 import type { WebMcpRealm } from "@forkscript-website/forkscript-runtime/webmcp"
 import { Duration, Effect, Option, Queue, Schema, Stream, SubscriptionRef } from "effect"
 
-import { AppMessage } from "../AppMessage.ts"
+import { Messages } from "../app-message.ts"
+import type { AppMessage } from "../app-message.ts"
 import { AgentView, forkgameTools } from "../webmcp/forkgame-tools.ts"
 import type { AgentSnapshot } from "../webmcp/forkgame-tools.ts"
 
@@ -72,11 +73,11 @@ export const ExposeForkgameTools = Mount.makeStream(
 )
 
 const BridgeMessage = UiSchema.TaggedEnum({
-  RelayedRequest: { message: AppMessage },
+  RelayedRequest: { message: Messages },
 })
 
 export const WebMcpBridgeEvents = UiSchema.TaggedEnum({
-  Requested: { message: AppMessage },
+  Requested: { message: Messages },
 })
 
 export const WebMcpBridge = Html.component({

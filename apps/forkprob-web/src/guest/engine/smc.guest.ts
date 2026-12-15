@@ -2,7 +2,7 @@
  * Sequential Monte Carlo (particle filter) solver for forkprob's guest engine.
  */
 import type { Continuation, FxGlobal } from "@forkscript-website/forkscript-runtime"
-import type { Checkpoint, EngineReport, Json, SmcReport } from "../../domain/Engine.ts"
+import type { Checkpoint, EngineReport, Json, SmcReport } from "../../domain/engine.ts"
 import type { PrimitivesModule } from "./primitives.guest.ts"
 import type {
   CheckpointStop,

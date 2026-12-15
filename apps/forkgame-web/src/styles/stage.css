@@ -1,0 +1,186 @@
+.board {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  grid-template-rows: minmax(0, 1fr) auto;
+  position: relative;
+  isolation: isolate;
+  overflow: hidden;
+  background:
+    radial-gradient(ellipse at 29% 18%, #a6824f17, transparent 53%),
+    radial-gradient(ellipse at 48% 48%, #24282e 5%, #15181e 55%, #0c0f14 98%);
+}
+.board::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  z-index: -2;
+  opacity: 0.095;
+  background-image: url("data:image/svg+xml,%3Csvg viewBox='0 0 180 180' xmlns='http://www.w3.org/2000/svg' width='180' height='180'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='.82' numOctaves='3' stitchTiles='stitch'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23n)' opacity='.75'/%3E%3C/svg%3E");
+}
+.board-canvas-wrap {
+  position: relative;
+  min-height: 0;
+}
+.board-canvas-wrap::before,
+.board-canvas-wrap::after {
+  content: "";
+  position: absolute;
+  z-index: -1;
+  left: 50%;
+  top: 50%;
+  transform: translate(-50%, -50%);
+  width: min(90%, 84dvh);
+  aspect-ratio: 1;
+  border-radius: 50%;
+  pointer-events: none;
+}
+.board-canvas-wrap::before {
+  border: 1px solid #bd965c24;
+  box-shadow:
+    0 0 0 5px #080a0c4a,
+    0 0 0 6px #ddae6714,
+    0 0 0 40px #080a0c1c,
+    0 0 0 41px #c2a67412,
+    inset 0 0 0 24px #090c101e,
+    inset 0 0 0 25px #cba8711c,
+    inset 0 0 0 55px #ac844309,
+    inset 0 0 0 56px #c2a16d17;
+  background: repeating-conic-gradient(from 0deg, #cfab6a23 0 0.14deg, transparent 0.14deg 15deg);
+}
+.board-canvas-wrap::after {
+  background: repeating-conic-gradient(#d4af7059 0 0.2deg, transparent 0.2deg 1.5deg);
+  mask: radial-gradient(
+    circle closest-side,
+    transparent calc(100% - 18px),
+    #000 calc(100% - 17px),
+    #000 calc(100% - 6px),
+    transparent calc(100% - 5px)
+  );
+}
+.board-canvas {
+  display: block;
+  width: 100%;
+  height: 100%;
+  min-width: 0;
+  min-height: 0;
+  touch-action: none;
+  cursor: pointer;
+  user-select: none;
+}
+.board-canvas.editing {
+  cursor: crosshair;
+}
+.stage-caption {
+  justify-self: center;
+  max-width: 595px;
+  padding: 0 20px clamp(12px, 2dvh, 22px);
+  text-align: center;
+  color: var(--muted);
+  font-size: 13px;
+  line-height: 1.55;
+  text-wrap: balance;
+}
+.board > .seal {
+  justify-self: center;
+  width: min(92%, 650px);
+  max-width: 100%;
+  padding: 0 16px 12px;
+  background: #111419e8;
+  align-self: end;
+  z-index: 1;
+}
+.stage-caption b,
+.stage-caption code {
+  color: var(--brass-hi);
+}
+.stage-caption b {
+  font-weight: 600;
+}
+.stage-caption code {
+  font: 12px var(--mono);
+}
+.banner {
+  position: absolute;
+  left: 50%;
+  bottom: 8%;
+  transform: translateX(-50%);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 14px;
+  width: max-content;
+  max-width: 94%;
+  padding: 13px 20px;
+  border: 1px solid var(--ruby);
+  border-radius: 6px;
+  background: #24161bf5;
+  box-shadow: 0 10px 40px #0009;
+  line-height: 1.4;
+}
+.banner:enabled:active {
+  transform: translate(-50%, 1px);
+}
+.banner b {
+  font: 600 12px var(--mono);
+  color: var(--ruby);
+  letter-spacing: 0.07em;
+}
+.banner[data-state="win"] {
+  background: #11251ff5;
+  border-color: var(--emerald);
+}
+.banner[data-state="win"] b {
+  color: var(--emerald);
+}
+.banner em {
+  color: var(--muted);
+  font-style: normal;
+  font-size: 13px;
+}
+.banner.nudge {
+  animation: nudge 220ms ease-out;
+}
+@keyframes nudge {
+  40% {
+    translate: 4px;
+  }
+  70% {
+    translate: -2px;
+  }
+}
+.toast {
+  position: fixed;
+  z-index: 2;
+  left: 50%;
+  bottom: clamp(149px, 18dvh, 204px);
+  transform: translateX(-50%);
+  max-width: 90vw;
+  padding: 10px 18px;
+  border-radius: 5px;
+  pointer-events: none;
+  background: #1d2928;
+  color: var(--emerald);
+  box-shadow: 0 5px 22px #0008;
+}
+.toast[data-kind="bad"] {
+  background: #2e2025;
+  color: var(--ruby);
+}
+
+@media (min-width: 761px) {
+  .board-canvas-wrap {
+    margin: clamp(7px, 1.3dvh, 20px) 0 4px;
+  }
+  .stage-caption {
+    position: relative;
+    isolation: isolate;
+  }
+  .stage-caption::before {
+    content: "";
+    position: absolute;
+    inset: -12px -60px 0;
+    z-index: -1;
+    background: linear-gradient(transparent, #111419ef 22%, #111419f0);
+    mask: linear-gradient(90deg, transparent, #000 17% 83%, transparent);
+  }
+}

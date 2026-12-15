@@ -2,7 +2,7 @@
  * Exact enumeration solver and Continuation Survival Tree builder for forkprob's guest engine.
  */
 import type { Continuation, FxGlobal } from "@forkscript-website/forkscript-runtime"
-import type { EngineReport, TreeNode, TreeNodeKind } from "../../domain/Engine.ts"
+import type { EngineReport, TreeNode, TreeNodeKind } from "../../domain/engine.ts"
 import type { PrimitivesModule } from "./primitives.guest.ts"
 import type { Choice, EngineContext, Enumeration, ProbClauses, ProbEffect, PrunedWorld, Step, World } from "./types.ts"
 
@@ -137,7 +137,7 @@ function survivalTree(enumeration: Enumeration, logEvidence: number | null): Arr
     nodes.push(node)
     return node
   }
-  const root = makeNode(-1, 0, "model(p, input)", "root")
+  const root = makeNode(-1, 0, "model(prob, input)", "root")
   const walk = (path: ReadonlyArray<Step>, visit: (node: TrieNode, isLast: boolean) => void) => {
     let node = root
     visit(node, path.length === 0)

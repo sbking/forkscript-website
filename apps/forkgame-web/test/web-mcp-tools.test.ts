@@ -1,13 +1,18 @@
 import { assert, describe, it } from "@effect/vitest"
-import { registerWebMcpToolsScoped, webMcpInspector } from "@forkscript-website/forkscript-runtime/webmcp"
+import {
+  registerWebMcpToolsScoped,
+  WebMcpInputError,
+  webMcpInspector,
+} from "@forkscript-website/forkscript-runtime/webmcp"
 import type { WebMcpInspector, WebMcpRealm, WebMcpToolInput } from "@forkscript-website/forkscript-runtime/webmcp"
 import { Deferred, Effect, Fiber, Queue, Schema, Stream, SubscriptionRef } from "effect"
 import { TestClock } from "effect/testing"
 
-import type { BoardState } from "#domain/GameState"
-import { BuiltinLevels } from "#domain/Level"
+import type { BoardState } from "#domain/game-state"
+import { BuiltinLevels } from "#domain/level"
 
-import { AppMessage } from "../src/AppMessage.ts"
+import { Messages } from "../src/app-message.ts"
+import type { AppMessage } from "../src/app-message.ts"
 import { forkgameToolStream, settleAfter } from "../src/components/web-mcp-bridge.ts"
 import { boardRows, forkgameTools } from "../src/webmcp/forkgame-tools.ts"
 import type { AgentSnapshot } from "../src/webmcp/forkgame-tools.ts"
@@ -152,14 +157,14 @@ describe("Forkgame WebMCP tools", () => {
       }
 
       assert.deepStrictEqual(sent, [
-        AppMessage.RequestedMove({ move: "N" }),
-        AppMessage.RequestedMove({ move: "S" }),
-        AppMessage.RequestedMove({ move: "W" }),
-        AppMessage.RequestedMove({ move: "E" }),
-        AppMessage.RequestedMove({ move: "WAIT" }),
-        AppMessage.RequestedUndo(),
-        AppMessage.RequestedRedo(),
-        AppMessage.RequestedRestart(),
+        Messages.RequestedMove({ move: "N" }),
+        Messages.RequestedMove({ move: "S" }),
+        Messages.RequestedMove({ move: "W" }),
+        Messages.RequestedMove({ move: "E" }),
+        Messages.RequestedMove({ move: "WAIT" }),
+        Messages.RequestedUndo(),
+        Messages.RequestedRedo(),
+        Messages.RequestedRestart(),
       ])
     }).pipe(Effect.scoped)
   )
@@ -180,7 +185,11 @@ describe("Forkgame WebMCP tools", () => {
         const result = yield* call(inspector, name, input)
 
         assert.isTrue(result.isError, name)
-        assert.match(result.content[0]?.text ?? "", /^Invalid input: /u)
+        const failure = yield* Schema.decodeUnknownEffect(WebMcpInputError)(result.structuredContent)
+        assert.strictEqual(failure.tool, name)
+        assert.strictEqual(failure.message, `Invalid input for ${name}`)
+        assert.isNotEmpty(failure.issues)
+        assert.strictEqual(result.content[0]?.text, JSON.stringify(failure))
       }
 
       assert.deepStrictEqual(sent, [])
@@ -190,7 +199,7 @@ describe("Forkgame WebMCP tools", () => {
   it.effect("toggles the powers, and leaves a power already in the state asked for alone", () =>
     Effect.gen(function* togglesPowers() {
       const { inspector, sent } = yield* harness((view, message) =>
-        AppMessage.matchOrElse(
+        Messages.matchOrElse(
           message,
           {
             ToggledGhosts: () => ({ ...view, ghosts: !view.ghosts }),
@@ -232,47 +241,34 @@ describe("Forkgame WebMCP tools", () => {
       yield* call(inspector, "forkgame_toggle_powers", { power: "codeModal", enabled: false })
 
       assert.deepStrictEqual(sent, [
-        AppMessage.ToggledGhosts(),
-        AppMessage.RequestedForesight(),
-        AppMessage.RequestedHint(),
-        AppMessage.RequestedOpenCodeModal(),
-        AppMessage.RequestedCloseCodeModal(),
+        Messages.ToggledGhosts(),
+        Messages.RequestedForesight(),
+        Messages.RequestedHint(),
+        Messages.RequestedOpenCodeModal(),
+        Messages.RequestedCloseCodeModal(),
       ])
     }).pipe(Effect.scoped)
   )
 
-  it.effect("opens the explain guide, a pane's explainer, or the Code dialog for code", () =>
-    Effect.gen(function* opensExplainers() {
+  it.effect("toggles a single Guide and rejects retired panel targets", () =>
+    Effect.gen(function* toggleGuide() {
       const { inspector, sent } = yield* harness((view, message) =>
-        AppMessage.matchOrElse(
-          message,
-          {
-            ToggledExplainGuide: () => ({ ...view, explainGuide: !view.explainGuide }),
-            ToggledExplainTopic: ({ topic }) => ({ ...view, explainTopic: view.explainTopic === topic ? null : topic }),
-            RequestedOpenCodeModal: () => ({ ...view, codeModal: true }),
-          },
-          () => view
-        )
+        Messages.matchOrElse(message, { ToggledGuide: () => ({ ...view, guide: !view.guide }) }, () => view)
       )
 
       yield* call(inspector, "forkgame_toggle_explain", { target: "guide" })
-      yield* call(inspector, "forkgame_toggle_explain", { target: "timeline", open: true })
-      yield* call(inspector, "forkgame_toggle_explain", { target: "timeline", open: true })
-      yield* call(inspector, "forkgame_toggle_explain", { target: "board", open: false })
-      yield* call(inspector, "forkgame_toggle_explain", { target: "code" })
-
-      assert.deepStrictEqual(sent, [
-        AppMessage.ToggledExplainGuide(),
-        AppMessage.ToggledExplainTopic({ topic: "timeline" }),
-        AppMessage.RequestedOpenCodeModal(),
-      ])
+      yield* call(inspector, "forkgame_toggle_explain", { target: "guide", open: true })
+      const retired = yield* call(inspector, "forkgame_toggle_explain", { target: "timeline", open: true })
+      assert.isTrue(retired.isError)
+      yield* call(inspector, "forkgame_toggle_explain", { target: "guide", open: false })
+      assert.deepStrictEqual(sent, [Messages.ToggledGuide(), Messages.ToggledGuide()])
     }).pipe(Effect.scoped)
   )
 
   it.effect("jumps to a timeline node it knows, and names the range for one it does not", () =>
     Effect.gen(function* jumpsTimeline() {
       const { inspector, sent } = yield* harness((view, message) =>
-        AppMessage.matchOrElse(
+        Messages.matchOrElse(
           message,
           {
             PickedTimelineNode: ({ id }) => ({ ...view, activeId: id }),
@@ -296,7 +292,7 @@ describe("Forkgame WebMCP tools", () => {
   it.effect("selects a built-in level by id and answers once that level is live", () =>
     Effect.gen(function* selectsLevel() {
       const { deliveries, inspector, sent, views } = yield* harness((view, message) =>
-        AppMessage.matchOrElse(
+        Messages.matchOrElse(
           message,
           {
             RequestedLevel: () => ({ ...view, live: false, activity: "opening" as const }),
@@ -316,7 +312,7 @@ describe("Forkgame WebMCP tools", () => {
 
       assert.strictEqual(result.state.level.id, "bridge-burn")
       assert.deepStrictEqual(sent, [
-        AppMessage.RequestedLevel({ index: BuiltinLevels.findIndex((level) => level.id === "bridge-burn") }),
+        Messages.RequestedLevel({ index: BuiltinLevels.findIndex((level) => level.id === "bridge-burn") }),
       ])
     }).pipe(Effect.scoped)
   )
@@ -368,7 +364,7 @@ describe("Forkgame WebMCP tools", () => {
 
         assert.strictEqual(moved.state.status.turn, 2)
         assert.isTrue(moved.changed)
-        assert.deepStrictEqual(relayed, [AppMessage.RequestedMove({ move: "N" })])
+        assert.deepStrictEqual(relayed, [Messages.RequestedMove({ move: "N" })])
 
         yield* Fiber.interrupt(running)
 

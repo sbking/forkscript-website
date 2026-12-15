@@ -1,0 +1,150 @@
+:root {
+  color-scheme: dark;
+  --ink: #f3ebdc;
+  --ivory: #fff8e5;
+  --muted: #c0c3c8;
+  --dim: #acb0ba;
+  --gold: #eabc75;
+  --brass-hi: #ffdb95;
+  --brass: #dfb374;
+  --copper: #a57544;
+  --emerald: #79e5b7;
+  --ruby: #ff8891;
+  --bg: #101217;
+  --panel: #171a20;
+  --raised: #22262d;
+  --well: #0d1015;
+  --line: #34363b;
+  --rule: #b8915c42;
+  --sans: -apple-system, BlinkMacSystemFont, "Helvetica Neue", "Segoe UI", system-ui, sans-serif;
+  --mono: ui-monospace, "SF Mono", Menlo, Consolas, monospace;
+  --display: "Iowan Old Style", "Palatino Linotype", Palatino, Georgia, serif;
+  --edge: clamp(20px, 2.5vw, 50px);
+}
+*,
+*::before,
+*::after {
+  box-sizing: border-box;
+}
+html,
+body {
+  margin: 0;
+  min-height: 100%;
+  background: var(--bg);
+}
+body {
+  color: var(--ink);
+  font: 14px/1.45 var(--sans);
+  font-variant-numeric: tabular-nums;
+  -webkit-font-smoothing: antialiased;
+  -webkit-tap-highlight-color: transparent;
+  overscroll-behavior: none;
+}
+h1,
+h2,
+h3,
+p,
+pre {
+  margin: 0;
+}
+button,
+a {
+  touch-action: manipulation;
+}
+button {
+  background: none;
+  color: inherit;
+  border: 0;
+  padding: 0;
+  font: inherit;
+  cursor: pointer;
+  min-width: 24px;
+  min-height: 24px;
+  transition:
+    color 110ms,
+    background-color 110ms,
+    box-shadow 110ms,
+    transform 110ms;
+}
+button:disabled {
+  color: #a8aeb7;
+  cursor: default;
+}
+button:enabled:active {
+  transform: translateY(1px);
+}
+[hidden] {
+  display: none !important;
+}
+:focus-visible {
+  outline: 2px solid var(--brass-hi);
+  outline-offset: 3px;
+}
+::selection {
+  background: #775326;
+  color: #fff7df;
+}
+* {
+  scrollbar-color: #6b645a #121418;
+  scrollbar-width: thin;
+}
+kbd,
+.label,
+.badge,
+.meta,
+.turn,
+.plate-n,
+.plate-par,
+.plate-check,
+.timeline-stats,
+.tree,
+.stepper b,
+.code,
+.code-foot,
+.seal-link {
+  font-family: var(--mono);
+  font-variant-numeric: tabular-nums;
+}
+kbd {
+  display: inline-grid;
+  align-items: center;
+  justify-content: center;
+  background: #111318;
+  border-radius: 4px;
+  border: 1px solid #484843;
+  box-shadow: 0 1px 0 #090b0e;
+  min-width: 22px;
+  height: 22px;
+  padding: 0 5px;
+  font-size: 11px;
+  font-weight: 600;
+  color: var(--brass-hi);
+  line-height: 1;
+  letter-spacing: 0;
+}
+.label {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  color: var(--brass);
+  font-size: 11px;
+  font-weight: 600;
+  letter-spacing: 0.15em;
+  line-height: 1.35;
+}
+.for-touch,
+.direction-pad,
+.demos-short,
+.timeline-touch-hint {
+  display: none;
+}
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    animation: none !important;
+    transition: none !important;
+    scroll-behavior: auto !important;
+  }
+}

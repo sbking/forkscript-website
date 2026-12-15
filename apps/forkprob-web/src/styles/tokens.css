@@ -1,0 +1,106 @@
+:root {
+  --paper: #f6f2e8;
+  --plate: #fbf9f3;
+  --channel: #ede8db;
+  --rule: #d2cab8;
+  --rule-strong: #b6ac96;
+
+  --control-border: #7d7564;
+  --ink: #171a21;
+  --ink-2: #3b3c3f;
+  --blue: #1e45a8;
+  --blue-wash: rgba(30, 69, 168, 0.1);
+  --red: #b83217;
+  --red-2: var(--red);
+  --gutter: #4c4942;
+  --sage: #156c4c;
+  --ochre: #855709;
+  --graphite: #524f49;
+
+  --code: #f2ede0;
+  --tk-ink: #171a21;
+  --tk-keyword: #1a3e99;
+  --tk-prob: #a3260e;
+  --tk-string: #136647;
+  --tk-number: #7a4c07;
+  --tk-comment: #4f4b44;
+  --tk-type: #155768;
+  --serif: "Iowan Old Style", "Palatino Linotype", "Book Antiqua", Palatino, Georgia, serif;
+  --sans: "Helvetica Neue", Helvetica, Arial, sans-serif;
+  --mono: "SF Mono", "JetBrains Mono", "IBM Plex Mono", Menlo, Consolas, "Liberation Mono", monospace;
+  color-scheme: light;
+}
+
+*,
+*::before,
+*::after {
+  box-sizing: border-box;
+  font-variant-numeric: lining-nums tabular-nums;
+}
+
+html {
+  background: var(--paper);
+  color: var(--ink);
+  -webkit-text-size-adjust: 100%;
+}
+
+body {
+  margin: 0;
+  min-width: 0;
+  background:
+    linear-gradient(118deg, rgba(255, 255, 255, 0.26), transparent 54%, rgba(111, 78, 22, 0.024)), var(--paper);
+  font-family: var(--sans);
+  font-size: 14px;
+  line-height: 1.45;
+}
+
+button,
+input,
+select,
+textarea {
+  font: inherit;
+  font-variant-numeric: lining-nums tabular-nums;
+  color: inherit;
+}
+
+button {
+  cursor: pointer;
+}
+
+:focus-visible {
+  outline: 2px solid var(--blue);
+  outline-offset: 2px;
+}
+
+[hidden] {
+  display: none !important;
+}
+::selection {
+  background: rgba(30, 69, 168, 0.16);
+}
+.page {
+  min-height: 100vh;
+}
+button:disabled {
+  cursor: default;
+}
+button,
+a,
+input,
+select,
+textarea {
+  -webkit-tap-highlight-color: transparent;
+}
+:is(button, a, input, select):focus-visible {
+  outline: 2px solid var(--blue);
+  outline-offset: 3px;
+}
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    transition: none !important;
+    animation: none !important;
+    scroll-behavior: auto !important;
+  }
+}

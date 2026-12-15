@@ -13,7 +13,7 @@ import type {
   Json,
   Marginal,
   PosteriorEntry,
-} from "../../domain/Engine.ts"
+} from "../../domain/engine.ts"
 import type { Prob } from "../forkprob.ts"
 
 export type ProbSpec = {

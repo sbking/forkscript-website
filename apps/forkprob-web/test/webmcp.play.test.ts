@@ -13,13 +13,14 @@ import { Effect, Exit, Ref, Schema, Stream } from "effect"
 import type { Cause } from "effect"
 import { AsyncResult } from "effect/reactivity"
 
-import type { InferenceFailed, InferenceRun } from "#domain/Engine"
-import { hiddenAnswer, openingClues } from "#domain/Wordle"
+import type { InferenceFailed, InferenceRun } from "#domain/engine"
+import { hiddenAnswer, openingClues } from "#domain/wordle"
+import { bundledModelSource, ProbEngine } from "#services/prob-engine"
 
-import { App, requestOf, webMcpSnapshotOf } from "../src/App.ts"
-import type { AppModel } from "../src/App.ts"
+import type { AppModel } from "../src/app-state.ts"
+import { requestOf } from "../src/app-state.ts"
+import { App, webMcpSnapshotOf } from "../src/app.ts"
 import { AppRoute } from "../src/routes.ts"
-import { bundledModelSource, ProbEngine } from "../src/services/ProbEngine.ts"
 import { ForkprobWebMcp } from "../src/webmcp/agent-bridge.ts"
 import { forkprobToolNames, forkprobWebMcpTools } from "../src/webmcp/forkprob-tools.ts"
 import type { ForkprobPort } from "../src/webmcp/forkprob-tools.ts"
@@ -169,7 +170,7 @@ describe("WebMCP registration", () => {
   )
 })
 
-it.layer(appAt("/"), { buildPerTest: true, timeout: 120_000 })("WebMCP tools on the running app", (appIt) => {
+it.layer(appAt("/"), { buildPerTest: true })("WebMCP tools on the running app", (appIt) => {
   appIt.effect("reads the demo, solver, model source, telemetry and Wordle board", () =>
     Effect.gen(function* readsState() {
       const { wordleExact } = yield* BundledRuns
@@ -240,7 +241,7 @@ it.layer(appAt("/"), { buildPerTest: true, timeout: 120_000 })("WebMCP tools on 
     })
   )
 
-  appIt.effect("teaches with the X-ray guide and an inline popover, then closes both", () =>
+  appIt.effect("teaches with the Guide and an anchored popover, then closes both", () =>
     Effect.gen(function* teachesExplainers() {
       const { model, tools } = yield* playTools
       const guide = yield* callOk(tools, "forkprob_toggle_explain", { target: "guide", open: true })
@@ -250,6 +251,13 @@ it.layer(appAt("/"), { buildPerTest: true, timeout: 120_000 })("WebMCP tools on 
       assert.strictEqual(model().explainTopic, "trace")
       assert.isAbove(trace.lesson?.title.length ?? 0, 0)
       assert.strictEqual(trace.state.explain.lesson?.title, trace.lesson?.title)
+
+      for (const target of ["solver", "telemetry", "primary", "evidence", "model"] as const) {
+        const other = yield* callOk(tools, "forkprob_toggle_explain", { target, open: true })
+        assert.strictEqual(model().explainTopic, target)
+        assert.isAbove(other.lesson?.title.length ?? 0, 0)
+      }
+
       yield* callOk(tools, "forkprob_toggle_explain", { target: "close" })
       assert.isFalse(model().explainGuide)
       assert.isNull(model().explainTopic)
@@ -257,27 +265,24 @@ it.layer(appAt("/"), { buildPerTest: true, timeout: 120_000 })("WebMCP tools on 
   )
 })
 
-it.layer(appAt("/?plate=model"), { buildPerTest: true, timeout: 120_000 })(
-  "WebMCP model edits on the running app",
-  (appIt) => {
-    appIt.effect("runs an agent's model edit, shows it in a fresh editor, and resets to the bundled model", () =>
-      Effect.gen(function* runsAgentEdit() {
-        const { model, p, tools } = yield* playTools
-        const source = `${bundledModelSource.wordle}\n// tuned by an agent`
-        const ran = yield* callOk(tools, "forkprob_edit_model_code", { action: "run", source })
-        assert.strictEqual(model().edits.wordle, source)
-        assert.strictEqual(model().editorRevisions.wordle, 1)
-        assert.strictEqual(ran.state.plate, "model")
-        assert.strictEqual(ran.state.model.source, source)
-        assert.isTrue(ran.state.model.edited)
-        yield* p.expect(HtmlLocator.role("textbox", { name: "Model TypeScript source" })).toHaveValue(source)
-        const reset = yield* callOk(tools, "forkprob_edit_model_code", { action: "reset" })
-        assert.isNull(model().edits.wordle)
-        assert.strictEqual(reset.state.model.source, bundledModelSource.wordle)
-        yield* p
-          .expect(HtmlLocator.role("textbox", { name: "Model TypeScript source" }))
-          .toHaveValue(bundledModelSource.wordle)
-      })
-    )
-  }
-)
+it.layer(appAt("/?plate=model"), { buildPerTest: true })("WebMCP model edits on the running app", (appIt) => {
+  appIt.effect("runs an agent's model edit, shows it in a fresh editor, and resets to the bundled model", () =>
+    Effect.gen(function* runsAgentEdit() {
+      const { model, p, tools } = yield* playTools
+      const source = `${bundledModelSource.wordle}\n// tuned by an agent`
+      const ran = yield* callOk(tools, "forkprob_edit_model_code", { action: "run", source })
+      assert.strictEqual(model().edits.wordle, source)
+      assert.strictEqual(model().editorRevisions.wordle, 1)
+      assert.strictEqual(ran.state.plate, "model")
+      assert.strictEqual(ran.state.model.source, source)
+      assert.isTrue(ran.state.model.edited)
+      yield* p.expect(HtmlLocator.role("textbox", { name: "Model TypeScript source" })).toHaveValue(source)
+      const reset = yield* callOk(tools, "forkprob_edit_model_code", { action: "reset" })
+      assert.isNull(model().edits.wordle)
+      assert.strictEqual(reset.state.model.source, bundledModelSource.wordle)
+      yield* p
+        .expect(HtmlLocator.role("textbox", { name: "Model TypeScript source" }))
+        .toHaveValue(bundledModelSource.wordle)
+    })
+  )
+})

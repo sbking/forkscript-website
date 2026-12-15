@@ -2,7 +2,7 @@
  * Importance sampling solver for forkprob's guest engine.
  */
 import type { Continuation, FxGlobal } from "@forkscript-website/forkscript-runtime"
-import type { EngineReport, ImportanceReport, TracePoint } from "../../domain/Engine.ts"
+import type { EngineReport, ImportanceReport, TracePoint } from "../../domain/engine.ts"
 import type { PrimitivesModule } from "./primitives.guest.ts"
 import type { Choice, EngineContext, ProbClauses, ProbEffect, Sample } from "./types.ts"
 

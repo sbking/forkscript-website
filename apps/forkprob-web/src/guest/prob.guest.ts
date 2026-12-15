@@ -11,7 +11,7 @@
  * `scripts/build-guest.ts` strips each module's TypeScript types line for line and assembles them
  * into `prob.guest.bundle.ts`. The host appends the compiled model factory and runs `runInference`.
  */
-import type { EngineReport, EngineRequest } from "../domain/Engine.ts"
+import type { EngineReport, EngineRequest } from "../domain/engine.ts"
 import type { ExactModule } from "./engine/exact.guest.ts"
 import type { ImportanceModule } from "./engine/importance.guest.ts"
 import type { PrimitivesModule } from "./engine/primitives.guest.ts"

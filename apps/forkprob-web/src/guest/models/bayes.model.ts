@@ -1,37 +1,54 @@
-import type { BayesInput, MedicalInput, MontyInput, Prob } from "#forkprob"
+import type {
+  BayesInput, MedicalInput, MontyInput, Prob
+} from "#forkprob"
 
 export function model(prob: Prob, input: BayesInput) {
-  return input.kind === "medical" ? medical(prob, input) : monty(prob, input)
+  return input.kind === "medical"
+    ? medical(prob, input)
+    : monty(prob, input)
 }
 
 function medical(prob: Prob, input: MedicalInput) {
   const isSick = prob.flip(input.prevalence, "sick")
-  for (let trial = 1; trial <= input.positives; trial++) {
-    // A sick patient tests positive at the test's sensitivity;
-    // a healthy patient tests positive at its false-positive rate.
-    const positiveRate = isSick ? input.sensitivity : input.falsePositive
-    const isPositive = prob.flip(positiveRate, `test ${trial}`)
-    prob.observe(isPositive, `test ${trial} positive`)
+  // A positive result is a true positive if sick
+  // and a false positive otherwise.
+  const rate = isSick
+    ? input.sensitivity
+    : input.falsePositive
+
+  const tests = input.positives
+  for (let trial = 1; trial <= tests; trial++) {
+    const label = `test ${trial}`
+    const positive = prob.flip(rate, label)
+    prob.observe(positive, `${label} positive`)
   }
   return isSick ? OUTCOME_SICK : OUTCOME_HEALTHY
 }
 
 function monty(prob: Prob, input: MontyInput) {
-  const doors = Array.from({ length: input.doors }, (_, door) => door)
-  const carDoor = prob.uniformInt(0, input.doors - 1, "car")
+  const { doors, pick, hostBias, opened } = input
+  const car = prob.uniformInt(0, doors - 1, "car")
 
-  // The host opens a goat door you didn't pick, favoring the lowest-numbered
-  // one by `hostBias`. When only one goat door remains, there is no choice.
-  const goatDoors = doors.filter((door) => door !== input.pick && door !== carDoor)
-  const remainingWeight = (1 - input.hostBias) / (goatDoors.length - 1)
-  const weights =
-    goatDoors.length === 1
-      ? [CERTAIN_WEIGHT]
-      : goatDoors.map((_, index) => (index === 0 ? input.hostBias : remainingWeight))
+  // The host can only reveal an unpicked goat.
+  const goats = Array.from(
+    { length: doors }, (_, door) => door
+  ).filter(door => door !== pick && door !== car)
 
-  const openedDoor = prob.categorical(weights, goatDoors, "host opens")
-  prob.observe(openedDoor === input.opened, `host opened ${input.opened + 1}`)
-  return `Door ${carDoor + 1}`
+  // With a choice, the host gives the lowest
+  // door weight hostBias and splits the rest.
+  const weights = goats.map((_, index) => {
+    if (goats.length === 1) return CERTAIN_WEIGHT
+    if (index === 0) return hostBias
+    return (1 - hostBias) / (goats.length - 1)
+  })
+
+  const reveal = prob.categorical(
+    weights, goats, "host opens"
+  )
+  prob.observe(
+    reveal === opened, `host opened ${opened + 1}`
+  )
+  return `Door ${car + 1}`
 }
 
 const CERTAIN_WEIGHT = 1

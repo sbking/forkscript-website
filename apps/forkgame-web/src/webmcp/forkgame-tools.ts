@@ -1,17 +1,13 @@
-import { textResult } from "@forkscript-website/forkscript-runtime/webmcp"
-import type {
-  WebMcpJsonSchema,
-  WebMcpToolDefinition,
-  WebMcpToolInput,
-  WebMcpToolResult,
-} from "@forkscript-website/forkscript-runtime/webmcp"
+import { defineWebMcpTool, textResult } from "@forkscript-website/forkscript-runtime/webmcp"
+import type { WebMcpEffectToolDefinition } from "@forkscript-website/forkscript-runtime/webmcp"
 import { Effect, Schema } from "effect"
 
-import { DeathReason, Move, NodeId, Outcome } from "#domain/GameState"
-import type { BoardState } from "#domain/GameState"
-import { BuiltinLevels } from "#domain/Level"
+import { DeathReasonSchema, MoveSchema, NodeIdSchema, OutcomeSchema } from "#domain/game-state"
+import type { Move, BoardState } from "#domain/game-state"
+import { BuiltinLevels } from "#domain/level"
 
-import { AppMessage, ExplainTopic } from "../AppMessage.ts"
+import { Messages } from "../app-message.ts"
+import type { AppMessage } from "../app-message.ts"
 
 const AgentLevel = Schema.Struct({
   index: Schema.NullOr(Schema.Int),
@@ -26,9 +22,9 @@ const AgentLevel = Schema.Struct({
 const AgentNode = Schema.Struct({
   id: Schema.Int,
   parentId: Schema.NullOr(Schema.Int),
-  move: Schema.NullOr(Move),
+  move: Schema.NullOr(MoveSchema),
   turn: Schema.Int,
-  status: Outcome,
+  status: OutcomeSchema,
 })
 
 export const AgentView = Schema.Struct({
@@ -40,20 +36,19 @@ export const AgentView = Schema.Struct({
   rows: Schema.Array(Schema.String),
   turn: Schema.Int,
   turnsLeft: Schema.Int,
-  outcome: Outcome,
-  reason: Schema.NullOr(DeathReason),
+  outcome: OutcomeSchema,
+  reason: Schema.NullOr(DeathReasonSchema),
   rootId: Schema.Int,
   activeId: Schema.Int,
   canRedo: Schema.Boolean,
   nodes: Schema.Array(AgentNode),
   verdict: Schema.Literals(["unknown", "searching", "winnable", "unwinnable", "inconclusive"]),
   inherited: Schema.Boolean,
-  solution: Schema.NullOr(Schema.Array(Move)),
+  solution: Schema.NullOr(Schema.Array(MoveSchema)),
   statesExplored: Schema.NullOr(Schema.Int),
   ghosts: Schema.Boolean,
   showPath: Schema.Boolean,
-  explainGuide: Schema.Boolean,
-  explainTopic: Schema.NullOr(ExplainTopic),
+  guide: Schema.Boolean,
   codeModal: Schema.Boolean,
   sealModal: Schema.Boolean,
   refusals: Schema.Int,
@@ -71,8 +66,6 @@ const MoveAction = Schema.Literals(["up", "down", "left", "right", "wait", "undo
 
 const Power = Schema.Literals(["ghosts", "foresight", "stepHint", "codeModal"])
 
-const ExplainTarget = Schema.Literals(["guide", "board", "readout", "foresight", "powers", "timeline", "code"])
-
 const levelIds = BuiltinLevels.map((level) => level.id)
 
 const SelectLevelInput = Schema.Struct({ levelId: Schema.Literals(levelIds) })
@@ -81,21 +74,21 @@ const MoveInput = Schema.Struct({ move: MoveAction })
 
 const PowerInput = Schema.Struct({ power: Power, enabled: Schema.optionalKey(Schema.Boolean) })
 
-const ExplainInput = Schema.Struct({ target: ExplainTarget, open: Schema.optionalKey(Schema.Boolean) })
+const ExplainInput = Schema.Struct({ target: Schema.Literal("guide"), open: Schema.optionalKey(Schema.Boolean) })
 
-const JumpInput = Schema.Struct({ nodeId: Schema.Int })
+const JumpInput = Schema.Struct({ nodeId: Schema.Int.check(Schema.isGreaterThanOrEqualTo(0)) })
 
 const directionOf: Readonly<Record<Move, string>> = { N: "up", S: "down", E: "right", W: "left", WAIT: "wait" }
 
 const moveMessages: Readonly<Record<typeof MoveAction.Type, AppMessage>> = {
-  up: AppMessage.RequestedMove({ move: "N" }),
-  down: AppMessage.RequestedMove({ move: "S" }),
-  left: AppMessage.RequestedMove({ move: "W" }),
-  right: AppMessage.RequestedMove({ move: "E" }),
-  wait: AppMessage.RequestedMove({ move: "WAIT" }),
-  undo: AppMessage.RequestedUndo(),
-  redo: AppMessage.RequestedRedo(),
-  restart: AppMessage.RequestedRestart(),
+  up: Messages.RequestedMove({ move: "N" }),
+  down: Messages.RequestedMove({ move: "S" }),
+  left: Messages.RequestedMove({ move: "W" }),
+  right: Messages.RequestedMove({ move: "E" }),
+  wait: Messages.RequestedMove({ move: "WAIT" }),
+  undo: Messages.RequestedUndo(),
+  redo: Messages.RequestedRedo(),
+  restart: Messages.RequestedRestart(),
 }
 
 const legend = {
@@ -119,9 +112,9 @@ const concepts = {
     "Every turn is a paused ForkScript continuation. Undo, redo and jumping resume an earlier turn, so a new move there grows a new branch instead of replaying from the start.",
   foresight:
     "Foresight (Show Path) forks the paused turn and searches the copies breadth-first for the shortest winning line, or proves that no line wins.",
-  ghostSwarm: "Ghost Swarm draws futures sampled by the same search over the board.",
+  ghostSwarm: "Ghost Trails draws futures sampled by the same search over the board.",
   stepHint: "Step Hint plays the first move of Foresight's shortest winning line.",
-  explain: "forkgame_toggle_explain opens the explainer for a pane on the player's screen, so they can read along.",
+  explain: "forkgame_toggle_explain opens the chamber guide with board elements, branching and controls.",
 }
 
 const terrainOf = (tile: string, doorsOpen: boolean): string => {
@@ -227,8 +220,7 @@ export const stateOf = (view: AgentSnapshot) => ({
   },
   powers: { ghostSwarm: view.ghosts, showPath: view.showPath },
   panels: {
-    explainGuide: view.explainGuide,
-    explainTopic: view.explainTopic,
+    guide: view.guide,
     codeModal: view.codeModal,
     sealModal: view.sealModal,
   },
@@ -236,17 +228,6 @@ export const stateOf = (view: AgentSnapshot) => ({
   levels: view.levels.map((level) => ({ ...level, current: level.id === view.level.id })),
   concepts,
 })
-
-const issueOf = (error: Schema.SchemaError): WebMcpToolResult => textResult(`Invalid input: ${error.message}`, true)
-
-const decodeWith =
-  <A>(schema: Schema.Decoder<A>, run: (input: A) => Effect.Effect<WebMcpToolResult>) =>
-  (input: WebMcpToolInput): Promise<WebMcpToolResult> =>
-    Effect.runPromise(
-      Schema.decodeUnknownEffect(schema)(input).pipe(
-        Effect.matchEffect({ onFailure: (error) => Effect.succeed(issueOf(error)), onSuccess: run })
-      )
-    )
 
 const always = (): boolean => true
 
@@ -281,40 +262,23 @@ const setCodeModal = (port: ForkgamePort, action: string, view: AgentSnapshot, w
     return unchanged(port, action)
   }
 
-  return dispatch(port, action, next ? AppMessage.RequestedOpenCodeModal() : AppMessage.RequestedCloseCodeModal())
+  return dispatch(port, action, next ? Messages.RequestedOpenCodeModal() : Messages.RequestedCloseCodeModal())
 }
 
 const powerOf = (port: ForkgamePort, power: typeof Power.Type, view: AgentSnapshot, wanted: boolean | undefined) => {
   if (power === "ghosts") {
-    return toggle(port, power, view.ghosts, wanted, AppMessage.ToggledGhosts())
+    return toggle(port, power, view.ghosts, wanted, Messages.ToggledGhosts())
   }
 
   if (power === "foresight") {
-    return toggle(port, power, view.showPath, wanted, AppMessage.RequestedForesight())
+    return toggle(port, power, view.showPath, wanted, Messages.RequestedForesight())
   }
 
   if (power === "stepHint") {
-    return dispatch(port, power, AppMessage.RequestedHint())
+    return dispatch(port, power, Messages.RequestedHint())
   }
 
   return setCodeModal(port, power, view, wanted)
-}
-
-const explainOf = (
-  port: ForkgamePort,
-  target: typeof ExplainTarget.Type,
-  view: AgentSnapshot,
-  wanted: boolean | undefined
-) => {
-  if (target === "guide") {
-    return toggle(port, target, view.explainGuide, wanted, AppMessage.ToggledExplainGuide())
-  }
-
-  if (target === "code") {
-    return setCodeModal(port, target, view, wanted)
-  }
-
-  return toggle(port, target, view.explainTopic === target, wanted, AppMessage.ToggledExplainTopic({ topic: target }))
 }
 
 const jumpTo = (port: ForkgamePort, view: AgentSnapshot, nodeId: number) => {
@@ -327,7 +291,7 @@ const jumpTo = (port: ForkgamePort, view: AgentSnapshot, nodeId: number) => {
   return dispatch(
     port,
     "jump",
-    AppMessage.PickedTimelineNode({ id: NodeId.make(nodeId) }),
+    Messages.PickedTimelineNode({ id: NodeIdSchema.make(nodeId) }),
     (next) => next.activeId === nodeId
   )
 }
@@ -336,99 +300,63 @@ const selectLevel = (port: ForkgamePort, levelId: (typeof levelIds)[number]) =>
   dispatch(
     port,
     `select ${levelId}`,
-    AppMessage.RequestedLevel({ index: levelIds.indexOf(levelId) }),
+    Messages.RequestedLevel({ index: levelIds.indexOf(levelId) }),
     (view) => view.live && view.level.id === levelId
   )
 
 const withView = <A>(port: ForkgamePort, run: (view: AgentSnapshot) => Effect.Effect<A>) =>
   port.current.pipe(Effect.flatMap(run))
 
-const objectInput = (
-  properties: Readonly<Record<string, WebMcpJsonSchema>>,
-  required: readonly string[]
-): WebMcpJsonSchema => ({ type: "object", properties, required, additionalProperties: false })
-
-const wantedState = {
-  type: "boolean",
-  description: "The state wanted. Leave it out to flip the current state.",
-} as const
-
-export const forkgameTools = (port: ForkgamePort): readonly WebMcpToolDefinition[] => [
-  {
+export const forkgameTools = (port: ForkgamePort): readonly WebMcpEffectToolDefinition[] => [
+  defineWebMcpTool({
     name: "forkgame_get_state",
-    title: "Read the Forkgame board",
+    title: "Read the ForkGame board",
     description:
-      "Reads the puzzle on screen: the level and its objective, the board as text rows with a legend, turn and par, whether the player won or lost, the branching timeline, Foresight's verdict and shortest winning line, which powers and explainers are on, and the built-in levels. Includes short explanations of each concept for teaching the player.",
-    inputSchema: objectInput({}, []),
+      "Reads the puzzle on screen: the level and its objective, the board as text rows with a legend, turn and par, whether the player won or lost, the branching timeline, Foresight's verdict and shortest winning line, which powers and dialogs are open, and the built-in levels. Includes short explanations of each concept for teaching the player.",
+    schema: Schema.Struct({}),
     annotations: { readOnlyHint: true, idempotentHint: true },
-    execute: () => Effect.runPromise(port.current.pipe(Effect.map((view) => textResult(stateOf(view))))),
-  },
-  {
+    execute: () => port.current.pipe(Effect.map((view) => textResult(stateOf(view)))),
+  }),
+  defineWebMcpTool({
     name: "forkgame_select_level",
     title: "Open a built-in level",
     description:
       "Opens one of the built-in levels from its first turn, as clicking its plate does. Returns the state once the level's session is open.",
-    inputSchema: objectInput(
-      {
-        levelId: {
-          type: "string",
-          enum: levelIds,
-          description: "The level's id, as listed in forkgame_get_state's levels.",
-        },
-      },
-      ["levelId"]
-    ),
-    execute: decodeWith(SelectLevelInput, ({ levelId }) => selectLevel(port, levelId)),
-  },
-  {
+    schema: SelectLevelInput,
+    execute: ({ levelId }) => selectLevel(port, levelId),
+  }),
+  defineWebMcpTool({
     name: "forkgame_move",
     title: "Move, undo, redo or restart",
     description:
       "Plays one move (up, down, left, right or wait) on the turn on screen, or steps the timeline: undo goes to the previous turn, redo returns down the branch last left, restart goes back to the first turn. Returns the state after the game answers, with refused true when the game declined the move.",
-    inputSchema: objectInput(
-      {
-        move: {
-          type: "string",
-          enum: MoveAction.literals,
-          description: "The move to play or the timeline step to take.",
-        },
-      },
-      ["move"]
-    ),
+    schema: MoveInput,
     annotations: { destructiveHint: false },
-    execute: decodeWith(MoveInput, ({ move }) => dispatch(port, move, moveMessages[move])),
-  },
-  {
+    execute: ({ move }) => dispatch(port, move, moveMessages[move]),
+  }),
+  defineWebMcpTool({
     name: "forkgame_jump_timeline",
     title: "Jump to a timeline node",
     description:
       "Resumes any earlier turn in the branching timeline, as clicking its node does. Moves played from there start a new branch. Node ids come from forkgame_get_state's timeline.nodes.",
-    inputSchema: objectInput(
-      { nodeId: { type: "integer", minimum: 0, description: "The id of the timeline node to resume." } },
-      ["nodeId"]
-    ),
-    execute: decodeWith(JumpInput, ({ nodeId }) => withView(port, (view) => jumpTo(port, view, nodeId))),
-  },
-  {
+    schema: JumpInput,
+    execute: ({ nodeId }) => withView(port, (view) => jumpTo(port, view, nodeId)),
+  }),
+  defineWebMcpTool({
     name: "forkgame_toggle_powers",
-    title: "Toggle Ghost Swarm, Show Path, Step Hint or the Code dialog",
+    title: "Toggle Ghost Trails, Show Path, Step Hint or the Code dialog",
     description:
-      "ghosts toggles Ghost Swarm, the sampled futures drawn on the board. foresight toggles Show Path, Foresight's shortest winning line. stepHint plays the first move of that line. codeModal opens or closes the dialog showing the ForkScript game loop and search. Pass enabled to set ghosts, foresight or codeModal to a given state instead of flipping it.",
-    inputSchema: objectInput({ power: { type: "string", enum: Power.literals }, enabled: wantedState }, ["power"]),
-    execute: decodeWith(PowerInput, ({ enabled, power }) =>
-      withView(port, (view) => powerOf(port, power, view, enabled))
-    ),
-  },
-  {
+      "ghosts toggles Ghost Trails, the sampled futures drawn on the board. foresight toggles Show Path, Foresight's shortest winning line. stepHint plays the first move of that line. codeModal opens or closes the dialog showing the ForkScript game loop and search. Pass enabled to set ghosts, foresight or codeModal to a given state instead of flipping it.",
+    schema: PowerInput,
+    execute: ({ enabled, power }) => withView(port, (view) => powerOf(port, power, view, enabled)),
+  }),
+  defineWebMcpTool({
     name: "forkgame_toggle_explain",
-    title: "Show an explainer to the player",
+    title: "Show the chamber guide",
     description:
-      "guide toggles the ? Explain overlay that labels every pane. board, readout, foresight, powers and timeline open or close that pane's ? explainer. code opens or closes the Code dialog. Use it to point the player at what you are teaching. Pass open to set the state instead of flipping it.",
-    inputSchema: objectInput({ target: { type: "string", enum: ExplainTarget.literals }, open: wantedState }, [
-      "target",
-    ]),
-    execute: decodeWith(ExplainInput, ({ open, target }) =>
-      withView(port, (view) => explainOf(port, target, view, open))
-    ),
-  },
+      "Open or close the Guide covering board elements, branching, Foresight and controls. Omit open to toggle it.",
+    schema: ExplainInput,
+    execute: ({ open, target }) =>
+      withView(port, (view) => toggle(port, target, view.guide, open, Messages.ToggledGuide())),
+  }),
 ]

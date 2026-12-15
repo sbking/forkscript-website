@@ -1,0 +1,249 @@
+.app {
+  display: grid;
+  grid-template-rows: clamp(66px, 8.5dvh, 80px) minmax(0, 1fr) auto;
+  grid-template-columns: minmax(0, 1fr);
+  height: 100dvh;
+  min-height: 680px;
+  --rail: clamp(382px, 32vw, 500px);
+  background: var(--bg);
+}
+.top {
+  --nav-label: #d0d3da;
+  display: flex;
+  align-items: center;
+  gap: clamp(13px, 1.5vw, 30px);
+  padding: 0 var(--edge);
+  white-space: nowrap;
+  background: linear-gradient(#1c1f25, #16191f);
+  border-bottom: 1px solid #765a39;
+  box-shadow:
+    inset 0 -3px #0f1116,
+    0 5px 16px #02030736;
+  z-index: 1;
+}
+.demos-link {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  min-height: 36px;
+  font-size: 12px;
+  color: var(--nav-label);
+  text-decoration: none;
+}
+.demos-link > span:first-child {
+  color: var(--brass);
+  font-size: 16px;
+}
+.brand {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  font: 600 17px/1 var(--display);
+  color: var(--brass-hi);
+  letter-spacing: 0.095em;
+  border-left: 1px solid #515055;
+  padding-left: clamp(12px, 1.5vw, 25px);
+}
+.brand svg {
+  width: 32px;
+  height: 32px;
+  padding: 5px;
+  background: radial-gradient(circle at 42% 20%, #463323, #171618);
+  border: 1px solid var(--brass);
+  border-radius: 50%;
+  box-shadow:
+    inset 0 0 0 2px #211e1a,
+    inset 0 0 0 3px #866338;
+}
+.levels {
+  display: flex;
+  flex: 1 1 auto;
+  align-self: stretch;
+  justify-content: center;
+  min-width: 0;
+}
+.plate {
+  position: relative;
+  flex: 1 1 auto;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 4px;
+  padding: 0 6px;
+  max-width: 149px;
+  min-width: 0;
+  font-size: 13px;
+  color: var(--nav-label);
+}
+.plate::after {
+  content: "";
+  position: absolute;
+  inset: auto 10px 0;
+  height: 3px;
+  background: transparent;
+}
+.plate-n {
+  font-size: 11px;
+  letter-spacing: 0.09em;
+  color: var(--muted);
+}
+.plate-name {
+  max-width: 100%;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.plate-check,
+.plate-par {
+  display: none;
+}
+.plate.solved .plate-n::after {
+  content: " ✓";
+  color: var(--emerald);
+}
+.plate.on {
+  background: linear-gradient(transparent, #b4824422);
+  color: var(--brass-hi);
+  font-weight: 600;
+}
+.plate.on::after {
+  background: var(--gold);
+  box-shadow: 0 -2px 14px #efb25154;
+}
+.plate.on .plate-n {
+  color: var(--gold);
+}
+.plate:focus-visible {
+  outline-offset: -4px;
+}
+.tools,
+.tool {
+  display: flex;
+  align-items: center;
+}
+.tools {
+  gap: clamp(5px, 0.7vw, 12px);
+}
+.tool {
+  gap: 6px;
+  min-height: 36px;
+  padding: 0 3px;
+  font-size: 13px;
+  font-weight: 500;
+}
+.tool.off span {
+  color: var(--dim);
+  text-decoration: line-through;
+}
+.tool.on {
+  border-radius: 6px;
+  background: #382c1f;
+  box-shadow: inset 0 0 0 1px var(--brass);
+}
+.tool.on,
+.guide-tool {
+  color: var(--brass-hi);
+}
+.tool.on kbd,
+.guide-tool kbd {
+  color: var(--brass-hi);
+  border-color: #937145;
+  background: #2f261e;
+}
+.tool.on kbd {
+  color: var(--gold);
+  border-color: var(--gold);
+}
+.tool kbd {
+  color: #d3d5da;
+  border-color: #51535b;
+}
+@media (hover: hover) {
+  .demos-link:hover,
+  .plate:hover,
+  .tool:hover {
+    color: var(--ivory);
+  }
+  .plate:hover {
+    background-color: #f7dd9a0c;
+  }
+  .tool:hover kbd {
+    border-color: var(--brass);
+    color: var(--brass-hi);
+  }
+}
+.stage,
+.stage-editor {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) var(--rail);
+  grid-template-rows: minmax(0, 1fr);
+  min-height: 0;
+}
+.stage-editor {
+  grid-column: 1/-1;
+}
+@media (min-width: 761px) {
+  .stage {
+    container: stage / size;
+  }
+}
+.stage.missing {
+  display: grid;
+  grid-template-columns: 1fr;
+  place-items: center;
+}
+.missing .block {
+  display: grid;
+  gap: 22px;
+}
+@media (max-width: 1340px) {
+  .top {
+    gap: 14px;
+  }
+  .tools {
+    gap: 5px;
+  }
+  .brand {
+    font-size: 16px;
+    gap: 7px;
+  }
+  .plate,
+  .tool {
+    font-size: 12px;
+  }
+}
+@media (max-width: 1220px) {
+  .demos-long {
+    display: none;
+  }
+  .demos-short {
+    display: inline;
+  }
+  .tool kbd {
+    display: none;
+  }
+  .guide-tool kbd {
+    display: grid;
+  }
+  .brand {
+    padding-left: 12px;
+  }
+}
+@media (min-width: 761px) and (max-width: 1060px) {
+  .brand span {
+    display: none;
+  }
+  .plate-name {
+    display: none;
+  }
+  .plate-n {
+    font-size: 14px;
+  }
+  .plate {
+    gap: 0;
+    padding-inline: 2px;
+  }
+  .app {
+    --rail: 365px;
+  }
+}

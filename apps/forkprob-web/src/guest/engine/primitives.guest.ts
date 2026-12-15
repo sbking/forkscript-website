@@ -2,7 +2,7 @@
  * Shared math, choice builders, posterior aggregation, and VM effect context for forkprob's guest engine.
  */
 import type { FxGlobal } from "@forkscript-website/forkscript-runtime"
-import type { CellProb, EngineRequest, Json, Marginal, PosteriorEntry } from "../../domain/Engine.ts"
+import type { CellProb, EngineRequest, Json, Marginal, PosteriorEntry } from "../../domain/engine.ts"
 import type { Prob as ProbOperations } from "../forkprob.ts"
 import type {
   AggregateSummary,
@@ -91,7 +91,7 @@ function labelOf(value: unknown): string {
 }
 
 function opName(name: string, label: string | undefined): string {
-  return label === undefined ? `p.${name}` : `p.${name}("${label}")`
+  return label === undefined ? `prob.${name}` : `prob.${name}("${label}")`
 }
 
 function flipChoice(probability: number, label: string | undefined): Choice {
