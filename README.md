@@ -57,7 +57,7 @@ pnpm install --frozen-lockfile
 
 `pnpm run check:foundation` checks formatting, lint with warnings denied, types, guest bundles and tests for the shared packages, gateway and Gallery. It also checks the root configs, typechecks the lint plugins and runs their tests against the installed CLI tools. Run `lint:foundation`, `typecheck:foundation` or `test:foundation` individually to diagnose a failure.
 
-`pnpm run lint` and `pnpm run check` include all ten standalone apps. Those apps still have outstanding diagnostics. The foundation gate does not change their rules.
+`pnpm run lint` and `pnpm run check` cover the shared foundation and all ten standalone showcase apps with zero warnings or errors.
 
 `pnpm run test:unit` runs all Vitest projects. For native parity, build the locked Rust runners with `pnpm run build:rust` or use `pnpm test` for the native build and full suite. To require ForkCheck parity in the foundation tests, set `FORKCHECK_REQUIRE_RUST=1` and point `FORKCHECK_RUST_RUNNER` at a compatible executable.
 
