@@ -1,21 +1,29 @@
 <!doctype html>
-<html lang="en">
+<html>
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <meta name="color-scheme" content="light">
 <meta name="theme-color" content="#efeae1">
-<meta name="description" content="ForkScript explores every legal async/await interleaving of two concurrent calls so race conditions surface before merge.">
+<title>ForkRace — Async Race Condition Explorer · ForkScript</title>
+<meta name="description" content="Run ordinary async/await code across every competing promise timing to surface double-charges, stale reads, and auth races before merge.">
 <link rel="canonical" href="https://forkscript.com/forkrace/">
 <link rel="icon" type="image/svg+xml" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 40 40'%3E%3Crect width='40' height='40' rx='9' fill='%23faf8f4'/%3E%3Cpath d='M4 12H13L27 28H36' stroke='%23c45a1c' stroke-width='4' fill='none'/%3E%3Cpath d='M4 28H13L18 22M22 18L27 12H36' stroke='%233548b8' stroke-width='4' fill='none'/%3E%3C/svg%3E">
 <meta property="og:type" content="website">
 <meta property="og:site_name" content="ForkScript">
 <meta property="og:url" content="https://forkscript.com/forkrace/">
-<meta property="og:title" content="ForkRace · ForkScript">
-<meta property="og:description" content="Explore four async race conditions and compare their fixes in the ForkScript VM.">
-<meta property="og:image" content="https://forkscript.com/og/forkrace-v1.png">
+<meta property="og:title" content="ForkRace — Async Race Condition Explorer · ForkScript">
+<meta property="og:description" content="Run ordinary async/await code across every competing promise timing to surface double-charges, stale reads, and auth races before merge.">
+<meta property="og:image" content="https://forkscript.com/og/forkrace-v2.png">
+<meta property="og:image:type" content="image/png">
+<meta property="og:image:width" content="1200">
+<meta property="og:image:height" content="630">
+<meta property="og:image:alt" content="ForkRace async race explorer comparing competing promise timelines and contrasting safe vs. faulty outcomes.">
 <meta name="twitter:card" content="summary_large_image">
-<meta name="twitter:image" content="https://forkscript.com/og/forkrace-v1.png">
+<meta name="twitter:title" content="ForkRace — Async Race Condition Explorer · ForkScript">
+<meta name="twitter:description" content="Run ordinary async/await code across every competing promise timing to surface double-charges, stale reads, and auth races before merge.">
+<meta name="twitter:image" content="https://forkscript.com/og/forkrace-v2.png">
+<meta name="twitter:image:alt" content="ForkRace async race explorer comparing competing promise timelines and contrasting safe vs. faulty outcomes.">
 <link rel="preload" as="font" type="font/woff2" crossorigin href="/src/fonts/ibm-plex-sans-latin-wght-normal.woff2">
 <link rel="preload" as="font" type="font/woff2" crossorigin href="/src/fonts/ibm-plex-mono-latin-500-normal.woff2">
 <link rel="stylesheet" href="/src/styles.css">

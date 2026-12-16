@@ -1,5 +1,6 @@
+import type { CrtDirtyRect } from "./crt-texture.ts"
 import type { MeshData } from "./geometry.ts"
-import { VertexStrideBytes } from "./geometry.ts"
+import { MobileGlassIndices, VertexStrideBytes } from "./geometry.ts"
 import {
   MagazineLightField,
   PostitRect,
@@ -13,7 +14,24 @@ import type { AtlasPixelRect } from "./panel-atlas.ts"
 import { CableShadowPoints } from "./verlet3d.ts"
 import { GpuBufferUsage, GpuTextureUsage } from "./webgpu-types.ts"
 
+const RenderCopySource = GpuTextureUsage.renderAttachment + 1
+
+const RenderCopyDestination = GpuTextureUsage.renderAttachment + 2
+
 export const RackUniformFloats = 36 + 2 * CableShadowPoints * 4 + 8
+
+export interface RackPipelineOptions {
+  readonly mobile: boolean
+  readonly paper: boolean
+  readonly samples: 1 | 4
+}
+
+export interface RackFrame {
+  readonly uniformData: Float32Array
+  readonly dynamicOpaque: MeshData
+  readonly dynamicTransparent: MeshData
+  readonly rackDirty: boolean
+}
 
 export interface RackGpuBackend {
   readonly kind: "webgpu" | "webgl2"
@@ -22,17 +40,125 @@ export interface RackGpuBackend {
   readonly uploadPanelAtlas: (canvas: HTMLCanvasElement, regions: readonly AtlasPixelRect[] | null) => void
   readonly uploadStudio: (probe: HTMLImageElement, bench: HTMLImageElement) => void
   readonly uploadPaper: (top: HTMLCanvasElement | null, next: HTMLCanvasElement | null) => void
-  readonly uploadCrtTexture: (canvas: HTMLCanvasElement) => void
+  readonly uploadCrtTexture: (canvas: HTMLCanvasElement | ImageData, dirtyRect: CrtDirtyRect | null) => void
   readonly uploadStaticMesh: (mesh: MeshData) => void
-  readonly renderFrame: (options: {
-    readonly uniformData: Float32Array
-    readonly dynamicOpaque: MeshData
-    readonly dynamicTransparent: MeshData
-  }) => void
+  readonly renderFrame: (options: RackFrame) => void
   readonly dispose: () => void
 }
 
-const wgslSource = `
+const crtHelpers = `fn crtIdleRipple(uv: vec2<f32>, time: f32, patchedLevel: f32) -> f32 {
+  if (patchedLevel > 0.5) {
+    return 0.0;
+  }
+  let band = 1.0 - smoothstep(0.022, 0.04, abs(uv.y - 0.5));
+  let span = smoothstep(0.06, 0.09, uv.x) * (1.0 - smoothstep(0.91, 0.94, uv.x));
+  let phase = (uv.x - 0.08) / 0.84 * 24.0;
+  return (sin(phase) - sin(phase + time * 4.0)) * 0.0041 * band * span;
+}
+
+fn crtScatter(uv: vec2<f32>, level: f32) -> vec3<f32> {
+  let light = max(textureSampleLevel(crtTex, linearSampler, uv, level).rgb - 0.055, vec3<f32>(0.0));
+  return light * light;
+}
+
+`
+
+const crtBody = (mobile: boolean) => `    let motionOn = u.crtCenter.w;
+    let time = u.cameraPos.w;
+    let pulse = u.fillLightDir.w * motionOn;
+    let pulseAge = 1.0 - pow(pulse, 0.625);
+    let centered = glassUv * 2.0 - 1.0;
+    let radius2 = dot(centered, centered) * 0.5;
+    let faceUv = glassUv + centered * (0.007 * radius2);
+    let footprint = abs(duv1) + abs(duv2);
+    let sync = pulse * exp2(-2.0 * pulseAge) * sin(pulseAge * 27.0 + faceUv.y * 4.0);
+    let idle = crtIdleRipple(faceUv, time, u.keyLightDir.w) * motionOn;
+    let uv = faceUv + vec2<f32>(2.8 * footprint.x * sync, idle);
+    let texel = 1.0 / vec2<f32>(textureDimensions(crtTex, 0));
+    let edgeFringe = 0.60 * smoothstep(0.38, 0.94, radius2);
+    let dispersion = centered * inverseSqrt(max(0.01, 2.0 * radius2)) * footprint * edgeFringe;
+
+    var signal = textureSampleGrad(crtTex, linearSampler, uv, sampleDx, sampleDy).rgb;
+    if (edgeFringe > 0.0) {
+      signal.r = textureSampleGrad(crtTex, linearSampler, uv + dispersion, sampleDx, sampleDy).r;
+      signal.b = textureSampleGrad(crtTex, linearSampler, uv - dispersion, sampleDx, sampleDy).b;
+    }
+    var innerHalo: vec3<f32>;
+    var outerHalo: vec3<f32>;
+${
+  mobile
+    ? `      let innerOffset = texel * vec2<f32>(0.58, 1.15);
+      let outerOffset = texel * vec2<f32>(-1.7, 0.85);
+      innerHalo = 2.0 * (crtScatter(uv + innerOffset, 0.0) + crtScatter(uv - innerOffset, 0.0));
+      outerHalo = 2.0 * (crtScatter(uv + outerOffset, 0.0) + crtScatter(uv - outerOffset, 0.0));
+`
+    : `      let nearStep = texel * 2.2;
+      let farStep = texel * 5.8;
+      innerHalo = crtScatter(uv + vec2<f32>(nearStep.x, 0.0), 1.5)
+        + crtScatter(uv - vec2<f32>(nearStep.x, 0.0), 1.5)
+        + crtScatter(uv + vec2<f32>(0.0, nearStep.y), 1.5)
+        + crtScatter(uv - vec2<f32>(0.0, nearStep.y), 1.5);
+      outerHalo = crtScatter(uv + farStep, 3.0) + crtScatter(uv - farStep, 3.0)
+        + crtScatter(uv + vec2<f32>(farStep.x, -farStep.y), 3.0)
+        + crtScatter(uv - vec2<f32>(farStep.x, -farStep.y), 3.0);
+`
+}
+
+    let drive = max(signal.r, max(signal.g, signal.b));
+    let beamCurrent = smoothstep(0.11, 0.88, drive);
+    let beamWidth = mix(0.43, 0.83, beamCurrent);
+    let pitch = vec2<f32>(176.0, 192.0);
+    let phase = faceUv * pitch * (2.0 * PI);
+    let bandwidth = footprint * pitch * (1.0 + 0.042 * radius2);
+    let resolved = 1.0 - smoothstep(vec2<f32>(0.27), vec2<f32>(0.49), bandwidth);
+    let rib = cos(phase.y) * resolved.y;
+    let harmonic = cos(2.0 * phase.y) * (1.0 - smoothstep(0.135, 0.245, bandwidth.y));
+    let raster = 0.637 * sin(PI * beamWidth) * rib + 0.318 * sin(2.0 * PI * beamWidth) * harmonic;
+    let scanGain = mix(0.90, 1.0, beamCurrent) + mix(0.66, 0.28, beamCurrent) * raster;
+    let grille = cos(phase.x) * resolved.x;
+
+    let head = fract(time * 0.235) * 1.24 - 0.04;
+    let lag = head - faceUv.y;
+    let spotWidth = max(0.0024, 1.25 * footprint.y);
+    let leading = exp2(-1.5 * lag * lag / (spotWidth * spotWidth));
+    let trail = smoothstep(-spotWidth, spotWidth, lag) * exp2(-max(lag, 0.0) * 30.0);
+    let refresh = motionOn * (0.72 * leading + 0.68 * trail);
+    let flyback = pulseAge * 1.18 - 0.035 - faceUv.y;
+    let burst = pulse * exp2(-abs(flyback) * mix(120.0, 21.0, step(0.0, flyback)));
+    let toe = mix(0.14, 1.0, smoothstep(0.07, 0.37, drive));
+    let core = toLinear(signal) * (1.42 * toe * scanGain) * (1.0 + mix(0.12, 0.02, beamCurrent) * grille);
+    var phosphor = (core + ${mobile ? "0.145" : "0.19"} * innerHalo + ${mobile ? "0.055" : "0.075"} * outerHalo) * (1.0 + 0.42 * refresh + 0.78 * burst);
+    phosphor += vec3<f32>(0.014, 0.052, 0.038) * refresh * scanGain;
+    phosphor += vec3<f32>(0.055, 0.105, 0.066) * burst + vec3<f32>(0.014, 0.007, 0.002) * pulse;
+
+    let corner = abs(glassUv - 0.5) - vec2<f32>(0.437);
+    let inset = 0.057 - length(max(corner, vec2<f32>(0.0))) - min(max(corner.x, corner.y), 0.0);
+    let pixel = max(footprint.x, footprint.y);
+    let aperture = smoothstep(-pixel, pixel, inset);
+    let contact = smoothstep(0.0, 0.013, inset);
+    let topShade = smoothstep(0.010, 0.062, glassUv.y);
+    let leftShade = smoothstep(0.008, 0.046, glassUv.x);
+    let cavity = aperture * (0.20 + 0.80 * contact) * (0.47 + 0.53 * topShade) * (0.56 + 0.44 * leftShade);
+    let transmission = cavity * (1.0 - 0.28 * radius2);
+
+    let reflection = reflect(-v, n);
+    let topArc = 0.080 + 0.14 * centered.x * centered.x + 0.105 * centered.x + 0.05 * reflection.y;
+    let band = (faceUv.y - topArc) / 0.079;
+    let softbox = exp(-band * band) * (1.0 - smoothstep(0.32, 0.94, 1.0 - faceUv.x))
+      * (0.42 + 0.58 * smoothstep(0.01, 0.15, 1.0 - faceUv.x));
+    let angle = 1.0 - clamp(dot(n, v), 0.0, 1.0);
+    let fresnel = smoothstep(0.65, 0.96, radius2) * (0.0018 + 0.065 * angle * angle);
+    let bevelWidth = max(pixel, 0.0016);
+    let bevel = (1.0 - smoothstep(0.0, bevelWidth * 1.6, abs(inset - 0.0035)))
+      * smoothstep(0.70, 0.98, max(glassUv.x, glassUv.y));
+    let substrate = vec3<f32>(0.00068, 0.0027, 0.0061) * (1.0 + 0.39 * rib + 0.17 * grille);
+    let glass = substrate * cavity + vec3<f32>(0.0011, 0.0023, 0.0038) * bevel + aperture * contact * (vec3<f32>(0.0045, 0.007, 0.01) * softbox
+      + sampleStudioEnv(reflection, 0.12) * fresnel);
+    return vec4<f32>(toSrgb(phosphor * transmission + glass), 1.0);
+`
+
+const wgslSource = ({ mobile, paper }: RackPipelineOptions, glassOnly = false): string => {
+  const common = `
 struct Uniforms {
   viewProj: mat4x4<f32>,
   cameraPos: vec4<f32>,
@@ -50,10 +176,14 @@ struct Uniforms {
 @group(0) @binding(3) var crtTex: texture_2d<f32>;
 @group(0) @binding(4) var stickerTex: texture_2d<f32>;
 
-@group(0) @binding(5) var paperTop: texture_2d<f32>;
 @group(0) @binding(7) var studioProbe: texture_2d<f32>;
 @group(0) @binding(8) var benchLight: texture_2d<f32>;
-@group(0) @binding(6) var paperNext: texture_2d<f32>;
+${
+  paper
+    ? `@group(0) @binding(5) var paperTop: texture_2d<f32>;
+@group(0) @binding(6) var paperNext: texture_2d<f32>;`
+    : ""
+}
 
 struct VsIn {
   @location(0) pos: vec3<f32>,
@@ -95,7 +225,45 @@ fn toSrgb(c: vec3<f32>) -> vec3<f32> {
   return pow(clamp(mapped, vec3<f32>(0.0001), vec3<f32>(1.0)), vec3<f32>(1.0 / 2.2));
 }
 
-fn distGgx(nDotH: f32, roughness: f32) -> f32 {
+fn sampleStudioEnv(r: vec3<f32>, roughness: f32) -> vec3<f32> {
+  let sky = mix(vec3<f32>(0.022, 0.025, 0.031), vec3<f32>(0.105, 0.118, 0.146), clamp(r.y * 0.5 + 0.5, 0.0, 1.0));
+  let softboxA = smoothstep(0.62 - roughness * 0.35, 0.96, dot(r, normalize(vec3<f32>(0.4, 0.7, 0.6))));
+  let softboxB = smoothstep(0.7 - roughness * 0.35, 0.96, dot(r, normalize(vec3<f32>(-0.62, 0.4, 0.66))));
+${
+  mobile
+    ? `  let axes = abs(r.xz);
+  let t = min(axes.x, axes.y) / max(0.00001, max(axes.x, axes.y));
+  let theta = t * (0.97239411 - 0.19194795 * t * t);
+  let a = select(theta, PI * 0.5 - theta, axes.x > axes.y);
+  let heading = select(a, PI - a, r.z > 0.0) * select(-1.0, 1.0, r.x >= 0.0);
+  let y = min(abs(r.y), 1.0);
+  let polar = sqrt(1.0 - y) * (1.5707288 + y * (-0.2121144 + y * (0.0742610 - 0.0187293 * y)));
+  let envUv = vec2<f32>(0.5 + heading / (2.0 * PI), select(polar, PI - polar, r.y < 0.0) / PI);`
+    : `  let envUv = vec2<f32>(0.5+atan2(r.x,-r.z)/(2.0*PI),acos(clamp(r.y,-1.0,1.0))/PI);`
+}
+  return mix(sky + vec3<f32>(1.0, 0.77, 0.5) * softboxA * (0.98 - roughness * 0.55) + vec3<f32>(0.36, 0.46, 0.66) * softboxB * (0.3 - roughness * 0.18), (0.04+2.7*toLinear(textureSampleLevel(studioProbe,linearSampler,envUv,roughness*6.0).rgb)) * vec3<f32>(1.07, 0.98, 0.84), u.material.y);
+}
+
+`
+
+  if (glassOnly) {
+    return `${common}${crtHelpers}
+@fragment
+fn fsMain(in: VsOut) -> @location(0) vec4<f32> {
+  let v = normalize(u.cameraPos.xyz - in.worldPos);
+  let edge = in.uv * 2.0 - 1.0;
+  let surface = 1.0 - edge * edge;
+  let glassUv = in.uv + vec2<f32>(v.x, -v.y) * in.color.xy * surface.x * surface.y / max(v.z, 0.1);
+  let n = normalize(vec3<f32>(4.0 * in.color.xy * vec2<f32>(edge.x, -edge.y) * surface.yx, 1.0));
+  let duv1 = dpdx(glassUv);
+  let duv2 = dpdy(glassUv);
+  let sampleDx = duv1;
+  let sampleDy = duv2;
+${crtBody(true)}
+}`
+  }
+
+  return `${common}fn distGgx(nDotH: f32, roughness: f32) -> f32 {
   let a = roughness * roughness;
   let a2 = a * a;
   let denom = nDotH * nDotH * (a2 - 1.0) + 1.0;
@@ -137,15 +305,22 @@ fn evalLight(
   return (kd * albedo / PI + spec) * radiance * nDotL;
 }
 
-fn sampleStudioEnv(r: vec3<f32>, roughness: f32) -> vec3<f32> {
-  let sky = mix(vec3<f32>(0.022, 0.025, 0.031), vec3<f32>(0.105, 0.118, 0.146), clamp(r.y * 0.5 + 0.5, 0.0, 1.0));
-  let softboxA = smoothstep(0.62 - roughness * 0.35, 0.96, dot(r, normalize(vec3<f32>(0.4, 0.7, 0.6))));
-  let softboxB = smoothstep(0.7 - roughness * 0.35, 0.96, dot(r, normalize(vec3<f32>(-0.62, 0.4, 0.66))));
-  let envUv = vec2<f32>(0.5+atan2(r.x,-r.z)/(2.0*PI),acos(clamp(r.y,-1.0,1.0))/PI);
-  return mix(sky + vec3<f32>(1.0, 0.77, 0.5) * softboxA * (0.98 - roughness * 0.55) + vec3<f32>(0.36, 0.46, 0.66) * softboxB * (0.3 - roughness * 0.18), (0.04+2.7*toLinear(textureSampleLevel(studioProbe,linearSampler,envUv,roughness*6.0).rgb)) * vec3<f32>(1.07, 0.98, 0.84), u.material.y);
-}
-
-fn ledOptics(lens: vec2<f32>, n: vec3<f32>, v: vec3<f32>, tint: vec3<f32>, power: f32, pixel: f32) -> vec3<f32> {
+${
+  mobile
+    ? `fn ledOptics(lens: vec2<f32>, n: vec3<f32>, v: vec3<f32>, tint: vec3<f32>, power: f32, pixel: f32) -> vec3<f32> {
+  let r2 = dot(lens, lens);
+  let dieAxis = vec2<f32>(dot(lens, vec2<f32>(0.71, 0.71)), dot(lens, vec2<f32>(-0.71, 0.71)));
+  let die = exp2(-23.0 * dot(dieAxis + vec2<f32>(0.06, 0.0), dieAxis + vec2<f32>(0.06, 0.0)));
+  let wire = exp2(-75.0 * dieAxis.y * dieAxis.y) * (1.0 - smoothstep(0.18, 0.43, r2));
+  let glass = normalize(n + vec3<f32>(lens * 0.15, 0.04));
+  let glint = pow(max(dot(glass, normalize(v + vec3<f32>(-0.61, 0.87, 0.32))), 0.0), 62.0);
+  let rim = smoothstep(0.35, 0.87, r2);
+  let arc = exp2(-170.0 * (r2 - 0.55) * (r2 - 0.55)) * max(0.0, dieAxis.y);
+  let resin = toLinear(tint) * (0.020 + power * (0.31 + 2.8 * die + 0.34 * wire));
+  let foil = vec3<f32>(0.029, 0.033, 0.038) + vec3<f32>(0.18 * wire + 0.9 * die * power);
+  return (resin + foil) * (1.0 - 0.63 * rim) + vec3<f32>(1.9 * glint + 0.34 * arc);
+}`
+    : `fn ledOptics(lens: vec2<f32>, n: vec3<f32>, v: vec3<f32>, tint: vec3<f32>, power: f32, pixel: f32) -> vec3<f32> {
   let radial = length(lens);
   var depth = 0.37 + sqrt(max(0.0, 0.81 - dot(lens, lens)));
   if (radial > 0.894) { depth = mix(0.37, 0.17, smoothstep(0.894, 1.01, radial)); }
@@ -203,21 +378,9 @@ fn ledOptics(lens: vec2<f32>, n: vec3<f32>, v: vec3<f32>, tint: vec3<f32>, power
   return mix(inside, surface, f);
 }
 
-fn crtIdleRipple(uv: vec2<f32>, time: f32, patchedLevel: f32) -> f32 {
-  if (patchedLevel > 0.5) {
-    return 0.0;
-  }
-  let band = 1.0 - smoothstep(0.022, 0.04, abs(uv.y - 0.5));
-  let span = smoothstep(0.06, 0.09, uv.x) * (1.0 - smoothstep(0.91, 0.94, uv.x));
-  let phase = (uv.x - 0.08) / 0.84 * 24.0;
-  return (sin(phase) - sin(phase + time * 4.0)) * 0.0041 * band * span;
+`
 }
-
-fn crtScatter(uv: vec2<f32>, level: f32) -> vec3<f32> {
-  let light = max(textureSampleLevel(crtTex, linearSampler, uv, level).rgb - 0.055, vec3<f32>(0.0));
-  return light * light;
-}
-
+${mobile ? "" : crtHelpers}
 fn magazineUv(world: vec3<f32>) -> vec2<f32> {
   return vec2<f32>(0.5 + (world.x - ${MagazineLightField.centerX}) / ${MagazineLightField.width},
     (${MagazineLightField.top} - world.y) / ${MagazineLightField.height});
@@ -253,7 +416,9 @@ fn studioFalloff(p: vec3<f32>) -> f32 {
   return smoothstep(-13.0, 15.0, p.x * 0.85 + p.y * 0.75 + p.z * 0.3);
 }
 
-fn paperTooth(p: vec2<f32>, footprint: f32) -> f32 {
+${
+  paper
+    ? `fn paperTooth(p: vec2<f32>, footprint: f32) -> f32 {
   let fibre = vec2<f32>(p.x * 0.94 + p.y * 0.34, p.y * 0.94 - p.x * 0.34);
   let w0 = 1.0 - smoothstep(0.35, 0.8, footprint * 34.0);
   let w1 = 1.0 - smoothstep(0.35, 0.8, footprint * 88.0);
@@ -263,7 +428,12 @@ fn paperTooth(p: vec2<f32>, footprint: f32) -> f32 {
     + w2 * 0.18 * (timberNoise(fibre * vec2<f32>(196.0, 58.0) + vec2<f32>(3.1, 5.7)) - 0.5);
 }
 
-fn braidSample(uv: vec2<f32>) -> vec2<f32> {
+`
+    : ""
+}${
+    mobile
+      ? ""
+      : `fn braidSample(uv: vec2<f32>) -> vec2<f32> {
   let uCoord = uv.x * 5.2;
   let vCoord = uv.y * 9.0;
   let s = uCoord + vCoord;
@@ -284,7 +454,8 @@ fn braidSample(uv: vec2<f32>) -> vec2<f32> {
   return vec2<f32>(h, isA);
 }
 
-fn cableVisibility(p: vec3<f32>) -> f32 {
+`
+  }fn cableVisibility(p: vec3<f32>) -> f32 {
   let slope = -u.keyLightDir.xy / u.keyLightDir.z;
   let projected = p.xy + slope * p.z;
   var occlusion = 0.0;
@@ -323,12 +494,16 @@ fn fsMain(in: VsOut, @builtin(front_facing) frontFacing: bool) -> @location(0) v
   let sampleDx = duv1 * mipScale;
   let sampleDy = duv2 * mipScale;
 
-  if (mid == 22) {
+${
+  paper
+    ? `  if (mid == 22) {
     let boundary = min(in.uv, vec2<f32>(1.0) - in.uv);
     let falloff = smoothstep(0.0, 0.05, min(boundary.x, boundary.y));
     return vec4<f32>(0.0, 0.0, 0.0, in.color.r * falloff);
   }
-  if (mid == 23) {
+`
+    : ""
+}  if (mid == 23) {
     let r2 = dot(in.uv, in.uv);
     let brush = in.uv * vec2<f32>(0.64, 1.24);
     let glare = 0.31 * exp(-0.63 * r2) + 0.105 * exp(-0.14 * dot(brush, brush));
@@ -374,99 +549,15 @@ fn fsMain(in: VsOut, @builtin(front_facing) frontFacing: bool) -> @location(0) v
   let keyL = normalize(u.keyLightDir.xyz);
   let fillL = normalize(u.fillLightDir.xyz);
 
-  if (mid == 13) {
-    let motionOn = u.crtCenter.w;
-    let time = u.cameraPos.w;
-    let pulse = u.fillLightDir.w * motionOn;
-    let pulseAge = 1.0 - pow(pulse, 0.625);
-    let centered = in.uv * 2.0 - 1.0;
-    let radius2 = dot(centered, centered) * 0.5;
-    let faceUv = in.uv + centered * (0.007 * radius2);
-    let footprint = abs(duv1) + abs(duv2);
-    let sync = pulse * exp2(-2.0 * pulseAge) * sin(pulseAge * 27.0 + faceUv.y * 4.0);
-    let idle = crtIdleRipple(faceUv, time, u.keyLightDir.w) * motionOn;
-    let uv = faceUv + vec2<f32>(2.8 * footprint.x * sync, idle);
-    let texel = 1.0 / vec2<f32>(textureDimensions(crtTex, 0));
-    let edgeFringe = 0.60 * smoothstep(0.38, 0.94, radius2);
-    let dispersion = centered * inverseSqrt(max(0.01, 2.0 * radius2)) * footprint * edgeFringe;
+${
+  mobile
+    ? ""
+    : `  if (mid == 13) {
+    let glassUv = in.uv;
+${crtBody(false)}  }
 
-    var signal = textureSampleGrad(crtTex, linearSampler, uv, sampleDx, sampleDy).rgb;
-    if (edgeFringe > 0.0) {
-      signal.r = textureSampleGrad(crtTex, linearSampler, uv + dispersion, sampleDx, sampleDy).r;
-      signal.b = textureSampleGrad(crtTex, linearSampler, uv - dispersion, sampleDx, sampleDy).b;
-    }
-    var innerHalo: vec3<f32>;
-    var outerHalo: vec3<f32>;
-    if (u.material.z > 0.5) {
-      let innerOffset = texel * vec2<f32>(1.22, 0.51);
-      let outerOffset = texel * vec2<f32>(-1.88, 4.55);
-      innerHalo = 2.0 * (crtScatter(uv + innerOffset, 0.76) + crtScatter(uv - innerOffset, 0.76));
-      outerHalo = 2.0 * (crtScatter(uv + outerOffset, 2.26) + crtScatter(uv - outerOffset, 2.26));
-    } else {
-      let nearStep = texel * 2.2;
-      let farStep = texel * 5.8;
-      innerHalo = crtScatter(uv + vec2<f32>(nearStep.x, 0.0), 1.5)
-        + crtScatter(uv - vec2<f32>(nearStep.x, 0.0), 1.5)
-        + crtScatter(uv + vec2<f32>(0.0, nearStep.y), 1.5)
-        + crtScatter(uv - vec2<f32>(0.0, nearStep.y), 1.5);
-      outerHalo = crtScatter(uv + farStep, 3.0) + crtScatter(uv - farStep, 3.0)
-        + crtScatter(uv + vec2<f32>(farStep.x, -farStep.y), 3.0)
-        + crtScatter(uv - vec2<f32>(farStep.x, -farStep.y), 3.0);
-    }
-
-    let drive = max(signal.r, max(signal.g, signal.b));
-    let beamCurrent = smoothstep(0.11, 0.88, drive);
-    let beamWidth = mix(0.43, 0.83, beamCurrent);
-    let pitch = vec2<f32>(176.0, 192.0);
-    let phase = faceUv * pitch * (2.0 * PI);
-    let bandwidth = footprint * pitch * (1.0 + 0.042 * radius2);
-    let resolved = 1.0 - smoothstep(vec2<f32>(0.27), vec2<f32>(0.49), bandwidth);
-    let rib = cos(phase.y) * resolved.y;
-    let harmonic = cos(2.0 * phase.y) * (1.0 - smoothstep(0.135, 0.245, bandwidth.y));
-    let raster = 0.637 * sin(PI * beamWidth) * rib + 0.318 * sin(2.0 * PI * beamWidth) * harmonic;
-    let scanGain = mix(0.90, 1.0, beamCurrent) + mix(0.66, 0.28, beamCurrent) * raster;
-    let grille = cos(phase.x) * resolved.x;
-
-    let head = fract(time * 0.235) * 1.24 - 0.04;
-    let lag = head - faceUv.y;
-    let spotWidth = max(0.0024, 1.25 * footprint.y);
-    let leading = exp2(-1.5 * lag * lag / (spotWidth * spotWidth));
-    let trail = smoothstep(-spotWidth, spotWidth, lag) * exp2(-max(lag, 0.0) * 30.0);
-    let refresh = motionOn * (0.72 * leading + 0.68 * trail);
-    let flyback = pulseAge * 1.18 - 0.035 - faceUv.y;
-    let burst = pulse * exp2(-abs(flyback) * mix(120.0, 21.0, step(0.0, flyback)));
-    let toe = mix(0.14, 1.0, smoothstep(0.07, 0.37, drive));
-    let core = toLinear(signal) * (1.42 * toe * scanGain) * (1.0 + mix(0.12, 0.02, beamCurrent) * grille);
-    var phosphor = (core + 0.19 * innerHalo + 0.075 * outerHalo) * (1.0 + 0.42 * refresh + 0.78 * burst);
-    phosphor += vec3<f32>(0.014, 0.052, 0.038) * refresh * scanGain;
-    phosphor += vec3<f32>(0.055, 0.105, 0.066) * burst + vec3<f32>(0.014, 0.007, 0.002) * pulse;
-
-    let corner = abs(in.uv - 0.5) - vec2<f32>(0.437);
-    let inset = 0.057 - length(max(corner, vec2<f32>(0.0))) - min(max(corner.x, corner.y), 0.0);
-    let pixel = max(footprint.x, footprint.y);
-    let aperture = smoothstep(-pixel, pixel, inset);
-    let contact = smoothstep(0.0, 0.013, inset);
-    let topShade = smoothstep(0.010, 0.062, in.uv.y);
-    let leftShade = smoothstep(0.008, 0.046, in.uv.x);
-    let cavity = aperture * (0.20 + 0.80 * contact) * (0.47 + 0.53 * topShade) * (0.56 + 0.44 * leftShade);
-    let transmission = cavity * (1.0 - 0.28 * radius2);
-
-    let reflection = reflect(-v, n);
-    let topArc = 0.080 + 0.14 * centered.x * centered.x + 0.105 * centered.x + 0.05 * reflection.y;
-    let band = (faceUv.y - topArc) / 0.079;
-    let softbox = exp(-band * band) * (1.0 - smoothstep(0.32, 0.94, 1.0 - faceUv.x))
-      * (0.42 + 0.58 * smoothstep(0.01, 0.15, 1.0 - faceUv.x));
-    let angle = 1.0 - clamp(dot(n, v), 0.0, 1.0);
-    let fresnel = smoothstep(0.65, 0.96, radius2) * (0.0018 + 0.065 * angle * angle);
-    let bevelWidth = max(pixel, 0.0016);
-    let bevel = (1.0 - smoothstep(0.0, bevelWidth * 1.6, abs(inset - 0.0035)))
-      * smoothstep(0.70, 0.98, max(in.uv.x, in.uv.y));
-    let substrate = vec3<f32>(0.00068, 0.0027, 0.0061) * (1.0 + 0.39 * rib + 0.17 * grille);
-    let glass = substrate * cavity + vec3<f32>(0.0011, 0.0023, 0.0038) * bevel + aperture * contact * (vec3<f32>(0.0045, 0.007, 0.01) * softbox
-      + sampleStudioEnv(reflection, 0.12) * fresnel);
-    return vec4<f32>(toSrgb(phosphor * transmission + glass), 1.0);
-  }
-
+`
+}
   if (mid == 25 || mid == 18) {
     let optical = ledOptics(in.uv, n, v, in.color, select(0.0, 1.0, mid == 25), max(length(duv1), length(duv2)));
     return vec4<f32>(toSrgb(optical), 1.0);
@@ -518,7 +609,7 @@ fn fsMain(in: VsOut, @builtin(front_facing) frontFacing: bool) -> @location(0) v
   } else if (mid == 2) {
     let atlasSample = textureSampleGrad(panelAtlasTex, linearSampler, in.uv, sampleDx, sampleDy);
     let footprintY = max(abs(dp1.y), abs(dp2.y));
-    let strokes = sin(in.worldPos.y * 192.0 + sin(in.worldPos.x * 3.1)) * (1.0-smoothstep(1.0, 3.0, footprintY*192.0));
+${mobile ? `    let strokes = (timberNoise(in.worldPos.xy * vec2<f32>(2.5, 112.0)) - 0.5) * 1.65 * (1.0 - smoothstep(0.7, 1.8, footprintY * 112.0));` : `    let strokes = sin(in.worldPos.y * 192.0 + sin(in.worldPos.x * 3.1)) * (1.0-smoothstep(1.0, 3.0, footprintY*192.0));`}
     let grain = 1.0 + 0.064 * strokes + 0.019 * sin(in.worldPos.y*58.0 + in.worldPos.x*0.82);
     let texCol = toLinear(atlasSample.rgb);
     let lum = dot(atlasSample.rgb, vec3<f32>(0.299, 0.587, 0.114));
@@ -577,7 +668,7 @@ fn fsMain(in: VsOut, @builtin(front_facing) frontFacing: bool) -> @location(0) v
     let grainDepth = in.worldPos.z - 0.97 * smoothstep(0.0, 3.05, -3.05-in.worldPos.y);
     let p = vec3<f32>(select(in.worldPos.yx, in.worldPos.xy, alongPost), grainDepth);
     let endCut = abs(select(n.x, n.y, alongPost));
-    let fiber = p.x + p.z * 0.27 + 0.19 * timberNoise(p.xy * vec2<f32>(2.7, 0.43)) + 0.041 * timberNoise(p.xy * vec2<f32>(8.7, 1.32));
+    let fiber = p.x + p.z * 0.27 + 0.19 * timberNoise(p.xy * vec2<f32>(2.7, 0.43)) + ${mobile ? "0.0205" : "0.041 * timberNoise(p.xy * vec2<f32>(8.7, 1.32))"};
     let heart = length(vec2<f32>(1.30 * sin(fiber * 1.86), 0.37 * sin(p.y * 0.53 + fiber))) + endCut * p.z;
     let ring = heart * mix(43.0, 77.0, step(1.5, u.material.x)) + sin(fiber * 12.2);
     let lateWood = smoothstep(0.17, 0.95, sin(ring) + 0.18 * sin(ring * 2.0));
@@ -607,7 +698,9 @@ fn fsMain(in: VsOut, @builtin(front_facing) frontFacing: bool) -> @location(0) v
     reflectedLight = vec3<f32>(0.092, 0.058, 0.03) * pow(max(dot(n, normalize(keyL + v)), 0.0), 140.0)
       + vec3<f32>(0.15, 0.088, 0.034) * goldenLobe * bevelBand * (1.0 - 0.5 * pores) * min(woodShade, 1.0);
     if (cubbyBack) { reflectedLight = vec3<f32>(0.0); }
-  } else if (mid == 19 || mid == 20 || mid == 21) {
+${
+  paper
+    ? `  } else if (mid == 19 || mid == 20 || mid == 21) {
     var stock = in.color;
     if (mid == 19) { stock = textureSampleGrad(paperTop, linearSampler, in.uv, sampleDx, sampleDy).rgb; }
     if (mid == 20) { stock = textureSampleGrad(paperNext, linearSampler, in.uv, sampleDx, sampleDy).rgb; }
@@ -657,9 +750,16 @@ fn fsMain(in: VsOut, @builtin(front_facing) frontFacing: bool) -> @location(0) v
       + vec3<f32>(1.0, 0.93, 0.82) * paperLight * 0.11 * cutCatch;
     if (mid == 19) { emissive = albedo * backTint * (0.2 * transmitted * pow(1.0 - paperNV, 2.0)); }
     if (paperBack) { emissive += albedo * backTint * (0.38 * transmitted); }
-  } else if (mid == 16) {
+`
+    : ""
+}  } else if (mid == 16) {
     let radius = length(in.uv);
-    let radial = in.uv / max(radius, 0.001);
+${
+  mobile
+    ? `    let axis = dp1.xy * dot(in.uv, duv1) + dp2.xy * dot(in.uv, duv2);
+    let radial = axis / max(length(axis), 0.0000001);`
+    : `    let radial = in.uv / max(radius, 0.001);`
+}
     let halfLight = normalize(keyL + v);
     let brushed = dot(radial, normalize(halfLight.xy + vec2<f32>(0.0001)));
     let lobe = pow(abs(brushed), 5.0) * smoothstep(0.0, 0.14, radius);
@@ -680,7 +780,9 @@ fn fsMain(in: VsOut, @builtin(front_facing) frontFacing: bool) -> @location(0) v
     metallic = 0.0;
     specScale = 0.19;
     reflectedLight = vec3<f32>(0.012, 0.013, 0.014) * satin;
-  } else if (mid == 27) {
+${
+  paper
+    ? `  } else if (mid == 27) {
     let tex = textureSampleGrad(stickerTex, linearSampler, in.uv, sampleDx, sampleDy).rgb;
     let footprintY = max(abs(dp1.y), abs(dp2.y));
     let strokes = sin(in.worldPos.y * 220.0 + sin(in.worldPos.x * 4.5)) * (1.0 - smoothstep(1.0, 3.0, footprintY * 220.0));
@@ -700,13 +802,25 @@ fn fsMain(in: VsOut, @builtin(front_facing) frontFacing: bool) -> @location(0) v
     let tilt = dot(halfVector, acrossGrain) + 0.022 * strokes;
     let anisotropy = exp(-12.0 * tilt * tilt - 1.6 * halfVector.x * halfVector.x);
     reflectedLight = texCol * vec3<f32>(0.96, 1.0, 1.05) * isMetal * (0.14 * anisotropy) * plaqueLight;
-  } else if (mid == 9) {
+`
+    : ""
+}  } else if (mid == 9) {
     albedo = toLinear(in.color);
     metallic = 0.9;
     roughness = 0.21;
     reflectedLight = albedo * (0.34 * max(dot(n, fillL), 0.0) + 1.05 * pow(max(dot(reflect(-v, n), keyL), 0.0), 6.0));
   } else if (mid == 10) {
-    let center = braidSample(in.uv);
+${
+  mobile
+    ? `    let threads = in.uv * vec2<f32>(5.2, 9.0);
+    let phase = vec2<f32>(threads.x + threads.y, threads.x - threads.y) * PI;
+    let wave = cos(phase);
+    let over = 0.5 + 0.5 * wave.x * wave.y;
+    let relief = mix(abs(wave.x), abs(wave.y), over);
+    let weave = 0.72 + 0.24 * relief + 0.045 * over;
+    let crest = max(0.0, dot(n,normalize(vec3<f32>(0.45,0.84,0.30))));
+`
+    : `    let center = braidSample(in.uv);
     let h = center.x;
     let isA = center.y;
     let eps = 0.008;
@@ -722,6 +836,8 @@ fn fsMain(in: VsOut, @builtin(front_facing) frontFacing: bool) -> @location(0) v
     let crest=max(0.0,dot(n,normalize(vec3<f32>(0.45,0.84,0.30))));
     n=normalize(n-(tVec*dhdu+bVec*dhdv)*0.052);
     let weave=mix(0.76,1.02,h)*mix(0.92,1.0,isA);
+`
+}
     let diffuse=0.15+0.80*crest+0.10*max(0.0,dot(n,fillL));
     let sheen=0.032*crest*pow(1.0-max(0.0,dot(n,v)),2.6);
     return vec4<f32>(toSrgb(toLinear(in.color)*weave*diffuse+vec3<f32>(sheen)),1.0); 
@@ -797,15 +913,28 @@ fn fsMain(in: VsOut, @builtin(front_facing) frontFacing: bool) -> @location(0) v
     color *= cableVisibility(in.worldPos);
   }
 
+${
+  mobile
+    ? `  if (mid == 16) {
+    let feather = 0.43 * (length(duv1) + length(duv2));
+    let edge = max(abs(in.uv.y) - 0.079 * in.uv.x, 0.29 - in.uv.x);
+    let ink = 1.0 - smoothstep(-feather, feather, edge);
+    color = mix(color, vec3<f32>(1.04, 0.78, 0.52), ink);
+  }
+`
+    : ""
+}
   return vec4<f32>(toSrgb(color), 1.0);
 }
 `
+}
 
 const createPipeline = (
   device: GPUDevice,
   shaderModule: GPUShaderModule,
   format: GPUTextureFormat,
-  transparent: boolean
+  transparent: boolean,
+  pipeline: RackPipelineOptions
 ): GPURenderPipeline =>
   device.createRenderPipeline({
     layout: "auto",
@@ -850,7 +979,7 @@ const createPipeline = (
       format: "depth24plus",
     },
     multisample: {
-      count: 4,
+      count: pipeline.samples,
     },
   })
 
@@ -928,6 +1057,10 @@ const encodeMipChain = (
   chain: MipChainState,
   regions: readonly AtlasPixelRect[] | null
 ): void => {
+  if (chain.targetViews.length === 0) {
+    return
+  }
+
   const encoder = device.createCommandEncoder()
 
   for (let i = 0; i < chain.targetViews.length; i += 1) {
@@ -1027,17 +1160,24 @@ export const createWebGpuBackend = (
   context: GPUCanvasContext,
   format: GPUTextureFormat,
   atlasCanvas: HTMLCanvasElement,
-  crtCanvas: HTMLCanvasElement
+  crtCanvas: HTMLCanvasElement,
+  pipeline: RackPipelineOptions
 ): RackGpuBackend => {
+  const { mobile, paper, samples } = pipeline
   context.configure({
     device,
     format,
     alphaMode: "opaque",
+    usage: mobile ? RenderCopyDestination : GpuTextureUsage.renderAttachment,
   })
 
-  const shaderModule = device.createShaderModule({ code: wgslSource })
-  const opaquePipeline = createPipeline(device, shaderModule, format, false)
-  const transparentPipeline = createPipeline(device, shaderModule, format, true)
+  const shaderModule = device.createShaderModule({ code: wgslSource(pipeline) })
+  const opaquePipeline = createPipeline(device, shaderModule, format, false, pipeline)
+  const transparentPipeline = createPipeline(device, shaderModule, format, true, pipeline)
+
+  const glassPipeline = mobile
+    ? createPipeline(device, device.createShaderModule({ code: wgslSource(pipeline, true) }), format, false, pipeline)
+    : null
 
   const mipModule = device.createShaderModule({ code: mipWgslSource })
 
@@ -1071,7 +1211,7 @@ export const createWebGpuBackend = (
 
   const atlasTexture = device.createTexture({
     size: [atlasCanvas.width, atlasCanvas.height],
-    mipLevelCount: AtlasMipLevels,
+    mipLevelCount: mobile ? 1 : AtlasMipLevels,
     format: "rgba8unorm",
     usage: GpuTextureUsage.sampledRenderCopyDst,
   })
@@ -1101,10 +1241,15 @@ export const createWebGpuBackend = (
       usage: GpuTextureUsage.sampledRenderCopyDst,
     })
 
-  const paperTop = paperTexture()
-  const paperNext = paperTexture()
-  const topMips = createMipChain(device, mipPipeline, mipSampler, paperTop, PostitSize, PostitSize, AtlasMipLevels)
-  const nextMips = createMipChain(device, mipPipeline, mipSampler, paperNext, PostitSize, PostitSize, AtlasMipLevels)
+  const createPaper = () => {
+    const texture = paperTexture()
+    const mips = createMipChain(device, mipPipeline, mipSampler, texture, PostitSize, PostitSize, AtlasMipLevels)
+
+    return { texture, mips }
+  }
+
+  const paperTop = paper ? createPaper() : null
+  const paperNext = paper ? createPaper() : null
 
   const atlasMips = createMipChain(
     device,
@@ -1113,7 +1258,7 @@ export const createWebGpuBackend = (
     atlasTexture,
     atlasCanvas.width,
     atlasCanvas.height,
-    AtlasMipLevels
+    atlasTexture.mipLevelCount
   )
 
   const probeTexture = device.createTexture({
@@ -1142,32 +1287,44 @@ export const createWebGpuBackend = (
     { binding: 1, resource: sampler },
     { binding: 2, resource: atlasTexture.createView() },
     { binding: 4, resource: stickerTexture.createView() },
-    { binding: 5, resource: paperTop.createView() },
-    { binding: 6, resource: paperNext.createView() },
+    ...(paperTop !== null && paperNext !== null
+      ? [
+          { binding: 5, resource: paperTop.texture.createView() },
+          { binding: 6, resource: paperNext.texture.createView() },
+        ]
+      : []),
     { binding: 7, resource: probeTexture.createView() },
     { binding: 8, resource: benchTexture.createView() },
   ]
 
-  const createCrtResources = ({ width, height }: HTMLCanvasElement) => {
-    const texture = device.createTexture({
-      size: [width, height],
-      mipLevelCount: CrtMipLevels,
-      format: "rgba8unorm",
-      usage: GpuTextureUsage.sampledRenderCopyDst,
-    })
+  const crtTexture = device.createTexture({
+    size: [crtCanvas.width, crtCanvas.height],
+    mipLevelCount: mobile ? 1 : CrtMipLevels,
+    format: "rgba8unorm",
+    usage: GpuTextureUsage.sampledRenderCopyDst,
+  })
 
-    const mips = createMipChain(device, mipPipeline, mipSampler, texture, width, height, CrtMipLevels)
-    const entries = [...sharedBindings, { binding: 3, resource: texture.createView() }]
+  const crtMips = mobile
+    ? null
+    : createMipChain(device, mipPipeline, mipSampler, crtTexture, crtCanvas.width, crtCanvas.height, CrtMipLevels)
 
-    return {
-      texture,
-      mips,
-      opaque: device.createBindGroup({ layout: opaquePipeline.getBindGroupLayout(0), entries }),
-      transparent: device.createBindGroup({ layout: transparentPipeline.getBindGroupLayout(0), entries }),
-    }
-  }
+  const glassBinding = { binding: 3, resource: crtTexture.createView() }
+  const entries = mobile ? sharedBindings : [...sharedBindings, glassBinding]
+  const opaqueGroup = device.createBindGroup({ layout: opaquePipeline.getBindGroupLayout(0), entries })
+  const transparentGroup = device.createBindGroup({ layout: transparentPipeline.getBindGroupLayout(0), entries })
 
-  let crt = createCrtResources(crtCanvas)
+  const glassGroup =
+    glassPipeline === null
+      ? null
+      : device.createBindGroup({
+          layout: glassPipeline.getBindGroupLayout(0),
+          entries: [
+            { binding: 0, resource: { buffer: uniformBuffer } },
+            { binding: 1, resource: mipSampler },
+            glassBinding,
+            { binding: 7, resource: probeTexture.createView() },
+          ],
+        })
 
   let staticVbo: GPUBuffer | null = null
   let staticIbo: GPUBuffer | null = null
@@ -1178,29 +1335,38 @@ export const createWebGpuBackend = (
   const dynTransVbo = createDeltaSlot()
   const dynTransIbo = createDeltaSlot()
 
-  const createTarget = (width: number, height: number, targetFormat: GPUTextureFormat) => {
+  const createTarget = (width: number, height: number, targetFormat: GPUTextureFormat, backdrop = false) => {
     const texture = device.createTexture({
       size: [width, height],
       format: targetFormat,
-      sampleCount: 4,
-      usage: GpuTextureUsage.renderAttachment,
+      sampleCount: backdrop ? 1 : samples,
+      usage: backdrop ? RenderCopySource : GpuTextureUsage.renderAttachment,
     })
 
     return { texture, view: texture.createView() }
   }
 
   let targets: {
-    readonly color: ReturnType<typeof createTarget>
+    readonly color: ReturnType<typeof createTarget> | null
     readonly depth: ReturnType<typeof createTarget>
+    readonly backdrop: ReturnType<typeof createTarget> | null
+    initialized: boolean
   } | null = null
 
+  const releaseTargets = () => {
+    targets?.color?.texture.destroy()
+    targets?.depth.texture.destroy()
+    targets?.backdrop?.texture.destroy()
+  }
+
   const ensureTargets = (width: number, height: number) => {
-    if (targets?.color.texture.width !== width || targets.color.texture.height !== height) {
-      targets?.color.texture.destroy()
-      targets?.depth.texture.destroy()
+    if (targets?.depth.texture.width !== width || targets.depth.texture.height !== height) {
+      releaseTargets()
       targets = {
-        color: createTarget(width, height, format),
+        color: samples === 4 ? createTarget(width, height, format) : null,
         depth: createTarget(width, height, "depth24plus"),
+        backdrop: mobile ? createTarget(width, height, format, true) : null,
+        initialized: false,
       }
     }
 
@@ -1295,17 +1461,24 @@ export const createWebGpuBackend = (
     encodeMipChain(device, mipPipeline, mips, regions)
   }
 
-  const uploadCrtTexture = (src: HTMLCanvasElement): void => {
-    if (crt.mips.width !== src.width || crt.mips.height !== src.height) {
-      crt.texture.destroy()
-      crt = createCrtResources(src)
+  const uploadCrtTexture = (src: HTMLCanvasElement | ImageData, dirtyRect: CrtDirtyRect | null): void => {
+    const { x, y, w, h } = dirtyRect ?? { x: 0, y: 0, w: src.width, h: src.height }
+
+    if (src instanceof ImageData) {
+      device.queue.writeTexture({ texture: crtTexture, origin: { x, y } }, src.data, { bytesPerRow: w * 4 }, [w, h])
+
+      return
     }
 
-    device.queue.copyExternalImageToTexture({ source: src }, { texture: crt.texture, premultipliedAlpha: true }, [
-      src.width,
-      src.height,
-    ])
-    encodeMipChain(device, mipPipeline, crt.mips, null)
+    device.queue.copyExternalImageToTexture(
+      { source: src },
+      { texture: crtTexture, origin: { x, y }, premultipliedAlpha: true },
+      [w, h]
+    )
+
+    if (crtMips !== null) {
+      encodeMipChain(device, mipPipeline, crtMips, null)
+    }
   }
 
   const uploadStaticMesh = (mesh: MeshData): void => {
@@ -1349,78 +1522,101 @@ export const createWebGpuBackend = (
   let lastOpaque: MeshData | null = null
   let lastTransparent: MeshData | null = null
 
-  const renderFrame = (options: {
-    readonly uniformData: Float32Array
-    readonly dynamicOpaque: MeshData
-    readonly dynamicTransparent: MeshData
-  }): void => {
-    const { color, depth } = ensureTargets(canvas.width, canvas.height)
+  const drawScene = (pass: GPURenderPassEncoder, options: RackFrame, full: boolean): void => {
+    if (full) {
+      pass.setPipeline(opaquePipeline)
+      pass.setBindGroup(0, opaqueGroup)
 
+      if (staticVbo !== null && staticIbo !== null && staticIndexCount > 0) {
+        pass.setVertexBuffer(0, staticVbo)
+        pass.setIndexBuffer(staticIbo, "uint32")
+        pass.drawIndexed(mobile ? staticIndexCount - MobileGlassIndices : staticIndexCount)
+      }
+
+      if (dynOpaqueVbo.buffer !== null && dynOpaqueIbo.buffer !== null && options.dynamicOpaque.indexCount > 0) {
+        pass.setVertexBuffer(0, dynOpaqueVbo.buffer)
+        pass.setIndexBuffer(dynOpaqueIbo.buffer, "uint32")
+        pass.drawIndexed(options.dynamicOpaque.indexCount)
+      }
+    }
+
+    if (glassPipeline !== null && glassGroup !== null && staticVbo !== null && staticIbo !== null) {
+      pass.setPipeline(glassPipeline)
+      pass.setBindGroup(0, glassGroup)
+      pass.setVertexBuffer(0, staticVbo)
+      pass.setIndexBuffer(staticIbo, "uint32")
+      pass.drawIndexed(MobileGlassIndices, 1, staticIndexCount - MobileGlassIndices)
+    }
+
+    if (
+      full &&
+      dynTransVbo.buffer !== null &&
+      dynTransIbo.buffer !== null &&
+      options.dynamicTransparent.indexCount > 0
+    ) {
+      pass.setPipeline(transparentPipeline)
+      pass.setBindGroup(0, transparentGroup)
+      pass.setVertexBuffer(0, dynTransVbo.buffer)
+      pass.setIndexBuffer(dynTransIbo.buffer, "uint32")
+      pass.drawIndexed(options.dynamicTransparent.indexCount)
+    }
+  }
+
+  const renderFrame = (options: RackFrame): void => {
+    const target = ensureTargets(canvas.width, canvas.height)
+    const { color, depth, backdrop } = target
+    const full = backdrop === null || !target.initialized || options.rackDirty
     device.queue.writeBuffer(uniformBuffer, 0, options.uniformData)
 
-    uploadDynamicMesh(options.dynamicOpaque, lastOpaque, dynOpaqueVbo, dynOpaqueIbo)
-    uploadDynamicMesh(options.dynamicTransparent, lastTransparent, dynTransVbo, dynTransIbo)
-    lastOpaque = options.dynamicOpaque
-    lastTransparent = options.dynamicTransparent
+    if (full) {
+      uploadDynamicMesh(options.dynamicOpaque, lastOpaque, dynOpaqueVbo, dynOpaqueIbo)
+      uploadDynamicMesh(options.dynamicTransparent, lastTransparent, dynTransVbo, dynTransIbo)
+      lastOpaque = options.dynamicOpaque
+      lastTransparent = options.dynamicTransparent
+    }
 
     const encoder = device.createCommandEncoder()
+    const current = context.getCurrentTexture()
+    const output = backdrop?.view ?? current.createView()
 
     const pass = encoder.beginRenderPass({
       colorAttachments: [
         {
-          view: color.view,
-          resolveTarget: context.getCurrentTexture().createView(),
+          ...(color === null ? { view: output } : { view: color.view, resolveTarget: output }),
           clearValue: { r: 0.1176, g: 0.1216, b: 0.1294, a: 1 },
-          loadOp: "clear",
-          storeOp: "discard",
+          loadOp: full ? "clear" : "load",
+          storeOp: mobile ? "store" : "discard",
         },
       ],
       depthStencilAttachment: {
         view: depth.view,
         depthClearValue: 1,
-        depthLoadOp: "clear",
-        depthStoreOp: "discard",
+        depthLoadOp: full ? "clear" : "load",
+        depthStoreOp: mobile ? "store" : "discard",
       },
     })
 
-    pass.setPipeline(opaquePipeline)
-    pass.setBindGroup(0, crt.opaque)
-
-    if (staticVbo !== null && staticIbo !== null && staticIndexCount > 0) {
-      pass.setVertexBuffer(0, staticVbo)
-      pass.setIndexBuffer(staticIbo, "uint32")
-      pass.drawIndexed(staticIndexCount)
-    }
-
-    if (dynOpaqueVbo.buffer !== null && dynOpaqueIbo.buffer !== null && options.dynamicOpaque.indexCount > 0) {
-      pass.setVertexBuffer(0, dynOpaqueVbo.buffer)
-      pass.setIndexBuffer(dynOpaqueIbo.buffer, "uint32")
-      pass.drawIndexed(options.dynamicOpaque.indexCount)
-    }
-
-    if (dynTransVbo.buffer !== null && dynTransIbo.buffer !== null && options.dynamicTransparent.indexCount > 0) {
-      pass.setPipeline(transparentPipeline)
-      pass.setBindGroup(0, crt.transparent)
-      pass.setVertexBuffer(0, dynTransVbo.buffer)
-      pass.setIndexBuffer(dynTransIbo.buffer, "uint32")
-      pass.drawIndexed(options.dynamicTransparent.indexCount)
-    }
-
+    drawScene(pass, options, full)
     pass.end()
+
+    if (backdrop !== null) {
+      encoder.copyTextureToTexture({ texture: backdrop.texture }, { texture: current }, [canvas.width, canvas.height])
+    }
+
     device.queue.submit([encoder.finish()])
+    target.initialized = true
   }
 
   const dispose = (): void => {
     uniformBuffer.destroy()
     atlasTexture.destroy()
     stickerTexture.destroy()
-    paperTop.destroy()
-    paperNext.destroy()
+    paperTop?.texture.destroy()
+    paperNext?.texture.destroy()
     probeTexture.destroy()
     benchTexture.destroy()
-    crt.texture.destroy()
-    targets?.color.texture.destroy()
-    targets?.depth.texture.destroy()
+    crtTexture.destroy()
+    releaseTargets()
 
     if (staticVbo !== null) {
       staticVbo.destroy()
@@ -1433,8 +1629,6 @@ export const createWebGpuBackend = (
     for (const slot of [dynOpaqueVbo, dynOpaqueIbo, dynTransVbo, dynTransIbo]) {
       slot.buffer?.destroy()
     }
-
-    device.destroy()
   }
 
   return {
@@ -1447,12 +1641,12 @@ export const createWebGpuBackend = (
       uploadAtlas(stickerTexture, stickerMips, src, regions)
     },
     uploadPaper: (top, next) => {
-      if (top !== null) {
-        uploadAtlas(paperTop, topMips, top, null)
+      if (top !== null && paperTop !== null) {
+        uploadAtlas(paperTop.texture, paperTop.mips, top, null)
       }
 
-      if (next !== null) {
-        uploadAtlas(paperNext, nextMips, next, null)
+      if (next !== null && paperNext !== null) {
+        uploadAtlas(paperNext.texture, paperNext.mips, next, null)
       }
     },
     uploadStudio,

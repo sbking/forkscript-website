@@ -90,7 +90,7 @@ void test("index lookups drop private search data and retain the method, headers
 })
 
 for (const host of aliases) {
-  for (const path of ["/", `/forkflow/${query}`, `/og/rack-hero-v1.png${query}`, `//other.example/path${query}`]) {
+  for (const path of ["/", `/forkflow/${query}`, `/og/rack-hero-v2.png${query}`, `//other.example/path${query}`]) {
     void test(`${host}${path} permanently redirects to the HTTPS apex`, async () => {
       const response = await send(`http://${host}${path}`)
       assert.equal(response.status, 301)
@@ -206,7 +206,7 @@ for (const [method, path, allow] of [
   ["HEAD", "/forksim/api/run", "POST"],
   ["DELETE", "/forksim/api/run", "POST"],
   ["POST", "/forkflow/", "GET, HEAD"],
-  ["PATCH", "/og/rack-hero-v1.png", "GET, HEAD"],
+  ["PATCH", "/og/rack-hero-v2.png", "GET, HEAD"],
 ] as const) {
   void test(`${method} ${path} is rejected and advertises ${allow}`, async () => {
     const response = await send(path, method)

@@ -19,6 +19,8 @@ import type { Vec3 } from "./math3d.ts"
 import { add3, cross3, norm3, scale3, sub3, vec3 } from "./math3d.ts"
 import type { TubeFrame } from "./verlet3d.ts"
 
+export const MobileGlassIndices = 6
+
 export const VertexStrideFloats = 12
 
 export const VertexStrideBytes = VertexStrideFloats * 4
@@ -68,7 +70,10 @@ export interface MeshData {
   readonly indexCount: number
 }
 
+export type HardwareDetail = "full" | "mobile"
+
 export interface MeshBuilder {
+  detail: HardwareDetail
   readonly pushVertex: (
     x: number,
     y: number,
@@ -84,11 +89,15 @@ export interface MeshBuilder {
   readonly pushTri: (a: number, b: number, c: number) => void
   readonly pushQuad: (a: number, b: number, c: number, d: number) => void
   readonly build: (prefix?: MeshData, head?: MeshData, tailUnchanged?: boolean) => MeshData
-  readonly append: (mesh: MeshData) => void
+  readonly append: (mesh: MeshData, translation?: Vec3) => void
   readonly reset: (prefix?: Pick<MeshData, "vertexCount" | "indexCount">) => void
 }
 
-export const createMeshBuilder = (initialVertices = 4096, initialIndices = 8192): MeshBuilder => {
+export const createMeshBuilder = (
+  initialVertices = 4096,
+  initialIndices = 8192,
+  detail: HardwareDetail = "full"
+): MeshBuilder => {
   let vBuf = new Float32Array(initialVertices * VertexStrideFloats)
   let iBuf = new Uint32Array(initialIndices)
   let vCount = 0
@@ -175,10 +184,19 @@ export const createMeshBuilder = (initialVertices = 4096, initialIndices = 8192)
     iCount = prefix?.indexCount ?? 0
   }
 
-  const append = (mesh: MeshData): void => {
+  const append: MeshBuilder["append"] = (mesh, translation) => {
     ensureVertices(vCount + mesh.vertexCount)
     ensureIndices(iCount + mesh.indexCount)
-    vBuf.set(mesh.vertices, vCount * VertexStrideFloats)
+    const base = vCount * VertexStrideFloats
+    vBuf.set(mesh.vertices, base)
+
+    if (translation !== undefined) {
+      for (let i = base; i < base + mesh.vertices.length; i += VertexStrideFloats) {
+        vBuf[i] = (vBuf[i] ?? 0) + translation.x
+        vBuf[i + 1] = (vBuf[i + 1] ?? 0) + translation.y
+        vBuf[i + 2] = (vBuf[i + 2] ?? 0) + translation.z
+      }
+    }
 
     for (const index of mesh.indices) {
       iBuf[iCount] = index + vCount
@@ -188,12 +206,13 @@ export const createMeshBuilder = (initialVertices = 4096, initialIndices = 8192)
     vCount += mesh.vertexCount
   }
 
-  return { pushVertex, pushTri, pushQuad, build, reset, append }
+  return { detail, pushVertex, pushTri, pushQuad, build, reset, append }
 }
 
-export type MeshWriter = Pick<MeshBuilder, "pushVertex" | "pushQuad" | "pushTri">
+export type MeshWriter = Pick<MeshBuilder, "detail" | "pushVertex" | "pushQuad" | "pushTri">
 
 export const apronBuilder = (mb: MeshWriter): MeshWriter => ({
+  detail: mb.detail,
   pushQuad: mb.pushQuad,
   pushTri: mb.pushTri,
   pushVertex: (x, y, z, nx, ny, nz, u, v, mat, color) =>
@@ -730,14 +749,16 @@ export const addScrew = (mb: MeshWriter, x: number, y: number, z: number): void 
   const steel: RgbColor = [0.76, 0.79, 0.84]
   const darkSlot: RgbColor = [0.1, 0.11, 0.13]
 
-  addRingZ(mb, c, 0.047, 0.061, z + 0.002, 14, MatId.darkAnodized, washer)
+  const mobile = mb.detail === "mobile"
+  const segments = mobile ? 12 : 24
+  addRingZ(mb, c, 0.047, 0.061, z + 0.002, mobile ? 12 : 14, MatId.darkAnodized, washer)
   addCylinderZ(mb, {
     center: c,
     rBottom: 0.05,
     rTop: 0.047,
     z0: z,
     z1: z + 0.015,
-    segments: 24,
+    segments,
     matId: MatId.chrome,
     color: steel,
     capTop: false,
@@ -748,7 +769,7 @@ export const addScrew = (mb: MeshWriter, x: number, y: number, z: number): void 
     rTop: 0.036,
     z0: z + 0.015,
     z1: z + 0.024,
-    segments: 24,
+    segments,
     matId: MatId.chrome,
     color: steel,
     capTop: false,
@@ -761,17 +782,21 @@ export const addScrew = (mb: MeshWriter, x: number, y: number, z: number): void 
 
   const floorCenter = mb.pushVertex(x, y, z + 0.009, 0, 0, 1, 0, 0, MatId.darkAnodized, darkSlot)
 
-  for (let i = 0; i < 24; i += 1) {
-    const a = (i * Math.PI) / 12
-    const b = ((i + 1) * Math.PI) / 12
+  for (let i = 0; i < segments; i += 1) {
+    const a = (i * Math.PI) / (segments / 2)
+    const b = ((i + 1) * Math.PI) / (segments / 2)
     const ra = crossRecessRadius(a)
     const rb = crossRecessRadius(b)
     const lipA = point(a + phase, ra, 0.024)
     const lipB = point(b + phase, rb, 0.024)
-    const floorA = point(a + phase, ra * 0.66, 0.009)
-    const floorB = point(b + phase, rb * 0.66, 0.009)
+    const floorA = mobile ? lipA : point(a + phase, ra * 0.66, 0.009)
+    const floorB = mobile ? lipB : point(b + phase, rb * 0.66, 0.009)
     addFlatQuad(mb, point(a + phase, 0.036, 0.024), point(b + phase, 0.036, 0.024), lipB, lipA, MatId.chrome, steel)
-    addFlatQuad(mb, lipA, lipB, floorB, floorA, MatId.chrome, [0.35, 0.37, 0.4])
+
+    if (!mobile) {
+      addFlatQuad(mb, lipA, lipB, floorB, floorA, MatId.chrome, [0.35, 0.37, 0.4])
+    }
+
     const va = mb.pushVertex(floorA.x, floorA.y, floorA.z, 0, 0, 1, 0, 0, MatId.darkAnodized, darkSlot)
     const vb = mb.pushVertex(floorB.x, floorB.y, floorB.z, 0, 0, 1, 0, 0, MatId.darkAnodized, darkSlot)
     mb.pushTri(floorCenter, va, vb)
@@ -1076,6 +1101,8 @@ export const addPushButton = (mb: MeshWriter, options: PushButtonOptions, transp
 }
 
 export const addJackSocket = (mb: MeshWriter, center: Vec3, radius: number): void => {
+  const mobile = mb.detail === "mobile"
+  const segments = mobile ? 16 : 28
   const chrome: RgbColor = [0.85, 0.88, 0.92]
   const bushing: RgbColor = [0.64, 0.68, 0.73]
   const bore: RgbColor = [0.03, 0.035, 0.045]
@@ -1083,7 +1110,16 @@ export const addJackSocket = (mb: MeshWriter, center: Vec3, radius: number): voi
   const point = (angle: number, r: number, height: number) =>
     vec3(center.x + radius * r * Math.cos(angle), center.y + radius * r * Math.sin(angle), center.z + height)
 
-  addRingZ(mb, center, radius * 0.87, radius * 1.11, center.z + 0.002, 24, MatId.darkAnodized, [0.12, 0.13, 0.14])
+  addRingZ(
+    mb,
+    center,
+    radius * 0.87,
+    radius * 1.11,
+    center.z + 0.002,
+    mobile ? 16 : 24,
+    MatId.darkAnodized,
+    [0.12, 0.13, 0.14]
+  )
 
   for (let i = 0; i < 6; i += 1) {
     const a = Math.PI / 6 + (i * Math.PI) / 3
@@ -1117,7 +1153,7 @@ export const addJackSocket = (mb: MeshWriter, center: Vec3, radius: number): voi
       rTop: radius * top,
       z0: center.z + z0,
       z1: center.z + z1,
-      segments: 28,
+      segments,
       matId: MatId.chrome,
       color,
     })
@@ -1125,17 +1161,17 @@ export const addJackSocket = (mb: MeshWriter, center: Vec3, radius: number): voi
 
   collar(0.73, 0.73, 0.07, 0.126, bushing)
 
-  for (const z0 of [0.074, 0.092, 0.11]) {
+  for (const z0 of mobile ? [] : [0.074, 0.092, 0.11]) {
     collar(0.737, 0.79, z0, z0 + 0.005, bushing)
     collar(0.79, 0.737, z0 + 0.005, z0 + 0.013, chrome)
   }
 
   collar(0.73, 0.68, 0.126, 0.144, chrome)
-  addRingZ(mb, center, radius * 0.525, radius * 0.68, center.z + 0.144, 28, MatId.chrome, chrome)
+  addRingZ(mb, center, radius * 0.525, radius * 0.68, center.z + 0.144, segments, MatId.chrome, chrome)
 
-  for (let i = 0; i < 28; i += 1) {
-    const a = (i / 28) * Math.PI * 2
-    const b = ((i + 1) / 28) * Math.PI * 2
+  for (let i = 0; i < segments; i += 1) {
+    const a = (i / segments) * Math.PI * 2
+    const b = ((i + 1) / segments) * Math.PI * 2
     addFlatQuad(
       mb,
       point(a, 0.525, 0.144),
@@ -1162,7 +1198,7 @@ export const addJackSocket = (mb: MeshWriter, center: Vec3, radius: number): voi
     rTop: radius * 0.445,
     z0: center.z,
     z1: center.z + 0.009,
-    segments: 28,
+    segments,
     matId: MatId.darkAnodized,
     color: bore,
     capTop: true,
@@ -1197,6 +1233,39 @@ const pushSmoothFluteQuad = (
   mb.pushQuad(i0, i1, i2, i3)
 }
 
+const addMobileCrown = (
+  mb: MeshWriter,
+  center: Vec3,
+  color: RgbColor,
+  radius: number,
+  z: number,
+  pointer: number,
+  steps: number
+) => {
+  const origin = mb.pushVertex(center.x, center.y, z - 0.006, 0, 0, 1, 0, 0, MatId.turnedCrown, color)
+
+  for (let i = 0; i <= steps; i += 1) {
+    const angle = (i * 2 * Math.PI) / steps
+
+    const vertex = mb.pushVertex(
+      center.x + radius * Math.cos(angle + pointer),
+      center.y + radius * Math.sin(angle + pointer),
+      z,
+      0,
+      0,
+      1,
+      Math.cos(angle),
+      Math.sin(angle),
+      MatId.turnedCrown,
+      color
+    )
+
+    if (i !== 0) {
+      mb.pushTri(origin, vertex - 1, vertex)
+    }
+  }
+}
+
 export const addKnurledKnob = (
   mb: MeshWriter,
   options: {
@@ -1225,12 +1294,21 @@ export const addKnurledKnob = (
     rTop: radius * 1.02,
     z0: center.z,
     z1: center.z + 0.06,
-    segments: 36,
+    segments: mb.detail === "mobile" ? 32 : 36,
     matId: MatId.darkAnodized,
     color: skirtColor,
   })
 
-  addRingZ(mb, center, radius * 0.93, radius * 1.02, center.z + 0.06, 48, MatId.chrome, [0.36, 0.38, 0.41])
+  addRingZ(
+    mb,
+    center,
+    radius * 0.93,
+    radius * 1.02,
+    center.z + 0.06,
+    mb.detail === "mobile" ? 32 : 48,
+    MatId.chrome,
+    [0.36, 0.38, 0.41]
+  )
 
   const flutes = 40
   const steps = flutes * 2
@@ -1270,6 +1348,13 @@ export const addKnurledKnob = (
   }
 
   const pointer = Math.PI / 2 - angleRad
+
+  if (mb.detail === "mobile") {
+    addMobileCrown(mb, center, baseColor, rCap, zCap, pointer, steps)
+
+    return
+  }
+
   const count = steps
   const crown = (a: number, r: number, z: number) => vec3(center.x + r * Math.cos(a), center.y + r * Math.sin(a), z)
   const innerR = rCap * 0.29
@@ -1364,7 +1449,7 @@ export const addToggleSwitch = (mb: MeshWriter, center: Vec3, tiltRad: number): 
   const up = norm3(cross3(dir, right))
   const base = vec3(center.x, center.y, center.z + 0.09)
   const tip = add3(base, scale3(dir, leverLen))
-  const segs = 12
+  const segs = mb.detail === "mobile" ? 10 : 12
   const r0 = 0.036
   const r1 = 0.056
 
@@ -1386,7 +1471,7 @@ export const addToggleSwitch = (mb: MeshWriter, center: Vec3, tiltRad: number): 
     mb.pushQuad(v0, v1, v2, v3)
   }
 
-  const capBands = 5
+  const capBands = mb.detail === "mobile" ? 3 : 5
   let previousRing = 0
 
   for (let ring = 0; ring <= capBands; ring += 1) {
@@ -1413,13 +1498,14 @@ export const addToggleSwitch = (mb: MeshWriter, center: Vec3, tiltRad: number): 
   }
 }
 
-const LedSegments = 48
+const ledCircle = (segments: number) =>
+  Array.from({ length: segments }, (_, i) => {
+    const a = (2 * Math.PI * i) / segments
 
-const ledCircle = Array.from({ length: LedSegments }, (_, i) => {
-  const a = (2 * Math.PI * i) / LedSegments
+    return { x: Math.cos(a), y: Math.sin(a) }
+  })
 
-  return { x: Math.cos(a), y: Math.sin(a) }
-})
+const LedCircles = { full: ledCircle(48), mobile: ledCircle(16) }
 
 export const addLedDome = (
   mb: MeshWriter,
@@ -1430,12 +1516,15 @@ export const addLedDome = (
   transparent?: MeshWriter,
   receiver?: Rect2D
 ): void => {
+  const circle = LedCircles[mb.detail]
+  const segments = circle.length
+  const mobile = mb.detail === "mobile"
   const resin = lit ? MatId.ledEpoxyLit : MatId.epoxyDark
 
   const ring = (r: number, z: number, nr: number, nz: number, mat: MatIdValue, tint: RgbColor): number => {
     let first = 0
 
-    for (const [i, axis] of ledCircle.entries()) {
+    for (const [i, axis] of circle.entries()) {
       const x = r * axis.x
       const y = r * axis.y
 
@@ -1461,8 +1550,8 @@ export const addLedDome = (
   }
 
   const join = (lower: number, upper: number): void => {
-    for (let i = 0; i < LedSegments; i += 1) {
-      const j = (i + 1) % LedSegments
+    for (let i = 0; i < segments; i += 1) {
+      const j = (i + 1) % segments
       mb.pushQuad(lower + i, lower + j, upper + j, upper + i)
     }
   }
@@ -1474,21 +1563,30 @@ export const addLedDome = (
     join(ring(r0, z0, nr, nz, mat, tint), ring(r1, z1, nr, nz, mat, tint))
   }
 
-  bevel(1.34, -0.05, 1.34, 0.16, MatId.darkAnodized, [0.22, 0.24, 0.27])
-  bevel(1.34, 0.16, 1.23, 0.32, MatId.ledBezel, [0.65, 0.68, 0.71])
-  bevel(1.23, 0.32, 1.16, 0.32, MatId.ledBezel, [0.77, 0.78, 0.8])
-  bevel(1.16, 0.32, 1.09, 0.16, MatId.darkAnodized, [0.12, 0.14, 0.17])
-  const lip: RgbColor = lit ? [0.36 + 0.5 * color[0], 0.38 + 0.5 * color[1], 0.4 + 0.5 * color[2]] : [0.57, 0.59, 0.62]
-  bevel(1.09, 0.16, 1.01, 0.21, MatId.ledBezel, lip)
-  bevel(1.01, 0.18, 1.01, 0.31, resin, color)
-  bevel(1.01, 0.31, 0.96, 0.36, resin, color)
-  bevel(0.96, 0.36, 0.9, 0.36, resin, color)
-  bevel(0.9, 0.36, 0.9, 0.52, resin, color)
+  if (mobile) {
+    bevel(1.34, -0.05, 1.2, 0.32, MatId.ledBezel, [0.65, 0.68, 0.71])
+    bevel(1.2, 0.32, 0.95, 0.35, MatId.darkAnodized, [0.14, 0.16, 0.19])
+  } else {
+    bevel(1.34, -0.05, 1.34, 0.16, MatId.darkAnodized, [0.22, 0.24, 0.27])
+    bevel(1.34, 0.16, 1.23, 0.32, MatId.ledBezel, [0.65, 0.68, 0.71])
+    bevel(1.23, 0.32, 1.16, 0.32, MatId.ledBezel, [0.77, 0.78, 0.8])
+    bevel(1.16, 0.32, 1.09, 0.16, MatId.darkAnodized, [0.12, 0.14, 0.17])
 
-  let previous = ring(0.9, 0.52, 1, 0, resin, color)
+    const lip: RgbColor = lit
+      ? [0.36 + 0.5 * color[0], 0.38 + 0.5 * color[1], 0.4 + 0.5 * color[2]]
+      : [0.57, 0.59, 0.62]
 
-  for (let i = 1; i < 8; i += 1) {
-    const a = (Math.PI * i) / 16
+    bevel(1.09, 0.16, 1.01, 0.21, MatId.ledBezel, lip)
+    bevel(1.01, 0.18, 1.01, 0.31, resin, color)
+    bevel(1.01, 0.31, 0.96, 0.36, resin, color)
+    bevel(0.96, 0.36, 0.9, 0.36, resin, color)
+    bevel(0.9, 0.36, 0.9, 0.52, resin, color)
+  }
+
+  let previous = mobile ? ring(0.95, 0.35, 1, 0, resin, color) : ring(0.9, 0.52, 1, 0, resin, color)
+
+  for (let i = 1; i < (mobile ? 2 : 8); i += 1) {
+    const a = (Math.PI * i) / (mobile ? 4 : 16)
     const next = ring(0.9 * Math.cos(a), 0.52 + 0.9 * Math.sin(a), Math.cos(a), Math.sin(a), resin, color)
     join(previous, next)
     previous = next
@@ -1496,8 +1594,8 @@ export const addLedDome = (
 
   const apex = mb.pushVertex(center.x, center.y, center.z + radius * 1.42, 0, 0, 1, 0, 0, resin, color)
 
-  for (let i = 0; i < LedSegments; i += 1) {
-    mb.pushTri(previous + i, previous + ((i + 1) % LedSegments), apex)
+  for (let i = 0; i < segments; i += 1) {
+    mb.pushTri(previous + i, previous + ((i + 1) % segments), apex)
   }
 
   if (lit && transparent !== undefined) {
@@ -1526,6 +1624,20 @@ export const addLedDome = (
 }
 
 export const addCurvedCrtDome = (mb: MeshWriter, rect: Rect2D, zEdge: number, bulge: number): void => {
+  if (mb.detail === "mobile") {
+    addFlatQuad(
+      mb,
+      vec3(rect.x0, rect.y0, zEdge),
+      vec3(rect.x1, rect.y0, zEdge),
+      vec3(rect.x1, rect.y1, zEdge),
+      vec3(rect.x0, rect.y1, zEdge),
+      MatId.crtGlass,
+      [bulge / (rect.x1 - rect.x0), bulge / (rect.y1 - rect.y0), bulge]
+    )
+
+    return
+  }
+
   const cols = 24
   const rows = 20
   const w = rect.x1 - rect.x0
@@ -1570,6 +1682,8 @@ export const addCurvedCrtDome = (mb: MeshWriter, rect: Rect2D, zEdge: number, bu
 }
 
 export const addJackPlug = (mb: MeshWriter, base: Vec3, bodyColor: RgbColor, pullOutZ: number): void => {
+  const mobile = mb.detail === "mobile"
+  const segments = mobile ? 12 : 20
   const chrome: RgbColor = [0.88, 0.9, 0.94]
   const darkRubber: RgbColor = [0.1, 0.11, 0.13]
   const darkGroove: RgbColor = [0.055, 0.062, 0.075]
@@ -1583,7 +1697,7 @@ export const addJackPlug = (mb: MeshWriter, base: Vec3, bodyColor: RgbColor, pul
       rTop: 0.06,
       z0: zBase - 0.25,
       z1: zBase - 0.16,
-      segments: 14,
+      segments: mobile ? 10 : 14,
       matId: MatId.chrome,
       color: chrome,
     })
@@ -1593,7 +1707,7 @@ export const addJackPlug = (mb: MeshWriter, base: Vec3, bodyColor: RgbColor, pul
       rTop: 0.058,
       z0: zBase - 0.16,
       z1: zBase - 0.135,
-      segments: 14,
+      segments: mobile ? 10 : 14,
       matId: MatId.darkAnodized,
       color: darkGroove,
     })
@@ -1603,7 +1717,7 @@ export const addJackPlug = (mb: MeshWriter, base: Vec3, bodyColor: RgbColor, pul
       rTop: 0.062,
       z0: zBase - 0.135,
       z1: zBase,
-      segments: 14,
+      segments: mobile ? 10 : 14,
       matId: MatId.chrome,
       color: chrome,
     })
@@ -1615,7 +1729,7 @@ export const addJackPlug = (mb: MeshWriter, base: Vec3, bodyColor: RgbColor, pul
     rTop: 0.113,
     z0: zBase,
     z1: zBase + 0.052,
-    segments: 20,
+    segments,
     matId: MatId.chrome,
     color: chrome,
   })
@@ -1625,12 +1739,12 @@ export const addJackPlug = (mb: MeshWriter, base: Vec3, bodyColor: RgbColor, pul
     rTop: 0.12,
     z0: zBase + 0.052,
     z1: zBase + 0.105,
-    segments: 20,
+    segments,
     matId: MatId.plugBody,
     color: bodyColor,
   })
 
-  const knurlFlutes = 20
+  const knurlFlutes = mobile ? 10 : 20
   const knurlSteps = knurlFlutes * 2
   const knurlZ0 = zBase + 0.105
   const knurlZ1 = zBase + 0.265
@@ -1660,7 +1774,7 @@ export const addJackPlug = (mb: MeshWriter, base: Vec3, bodyColor: RgbColor, pul
     rTop: 0.118,
     z0: zBase + 0.265,
     z1: zBase + 0.285,
-    segments: 20,
+    segments,
     matId: MatId.chrome,
     color: trimRing,
   })
@@ -1670,29 +1784,41 @@ export const addJackPlug = (mb: MeshWriter, base: Vec3, bodyColor: RgbColor, pul
     rTop: 0.093,
     z0: zBase + 0.285,
     z1: zBase + 0.345,
-    segments: 20,
+    segments,
     matId: MatId.plugBody,
     color: bodyColor,
     capTop: true,
   })
 
-  const bootRings = [
-    [0, 0.125],
-    [0.12, 0.127],
-    [0.18, 0.104],
-    [0.23, 0.104],
-    [0.26, 0.12],
-    [0.35, 0.117],
-    [0.39, 0.095],
-    [0.44, 0.095],
-    [0.47, 0.109],
-    [0.57, 0.105],
-    [0.6, 0.089],
-    [0.66, 0.089],
-    [0.7, 0.099],
-    [0.82, 0.096],
-    [1, 0.086],
-  ] as const
+  const bootRings = mobile
+    ? ([
+        [0, 0.125],
+        [0.12, 0.127],
+        [0.22, 0.104],
+        [0.3, 0.12],
+        [0.44, 0.095],
+        [0.52, 0.109],
+        [0.66, 0.089],
+        [0.75, 0.099],
+        [1, 0.086],
+      ] as const)
+    : ([
+        [0, 0.125],
+        [0.12, 0.127],
+        [0.18, 0.104],
+        [0.23, 0.104],
+        [0.26, 0.12],
+        [0.35, 0.117],
+        [0.39, 0.095],
+        [0.44, 0.095],
+        [0.47, 0.109],
+        [0.57, 0.105],
+        [0.6, 0.089],
+        [0.66, 0.089],
+        [0.7, 0.099],
+        [0.82, 0.096],
+        [1, 0.086],
+      ] as const)
 
   let previous = 0
 
@@ -1702,8 +1828,8 @@ export const addJackPlug = (mb: MeshWriter, base: Vec3, bodyColor: RgbColor, pul
     const cz = zBase + 0.32 + 0.32 * t
     let first = 0
 
-    for (let i = 0; i <= 20; i += 1) {
-      const phi = (i / 20) * Math.PI * 2
+    for (let i = 0; i <= segments; i += 1) {
+      const phi = (i / segments) * Math.PI * 2
       const nx = Math.cos(phi)
       const ny = Math.sin(phi) * Math.cos(angle)
       const nz = Math.sin(phi) * Math.sin(angle)
@@ -1715,7 +1841,7 @@ export const addJackPlug = (mb: MeshWriter, base: Vec3, bodyColor: RgbColor, pul
         nx,
         ny,
         nz,
-        i / 20,
+        i / segments,
         t,
         MatId.cartridgeShell,
         darkRubber
@@ -1747,6 +1873,13 @@ export const addCableTube = (
 
   const ringStarts: number[] = []
 
+  const circle = Array.from({ length: radialSegs }, (_, i) => {
+    const v = (i + 1) / radialSegs
+    const angle = v * Math.PI * 2
+
+    return { v, ca: Math.cos(angle), sa: Math.sin(angle) }
+  })
+
   for (const frame of frames) {
     const startIdx = mb.pushVertex(
       frame.center.x + frame.normal.x * radius,
@@ -1763,10 +1896,7 @@ export const addCableTube = (
 
     ringStarts.push(startIdx)
 
-    for (let s = 1; s <= radialSegs; s += 1) {
-      const ang = (s / radialSegs) * Math.PI * 2
-      const ca = Math.cos(ang)
-      const sa = Math.sin(ang)
+    for (const { v, ca, sa } of circle) {
       const nx = frame.normal.x * ca + frame.binormal.x * sa
       const ny = frame.normal.y * ca + frame.binormal.y * sa
       const nz = frame.normal.z * ca + frame.binormal.z * sa
@@ -1779,7 +1909,7 @@ export const addCableTube = (
         ny,
         nz,
         frame.arcLength * 5.2,
-        s / radialSegs,
+        v,
         MatId.cableBraid,
         color
       )
@@ -2282,16 +2412,38 @@ export const addCartridge = (
   }
 
   join(back, backEdge, shellBack)
-  join(backEdge, seamBottom, shellBack)
-  join(seamBottom, seam, railColor)
-  join(seam, seamTop, railColor)
-  join(seamTop, frontEdge, shell)
+
+  if (mb.detail === "mobile") {
+    join(backEdge, frontEdge, shell)
+  } else {
+    join(backEdge, seamBottom, shellBack)
+    join(seamBottom, seam, railColor)
+    join(seam, seamTop, railColor)
+    join(seamTop, frontEdge, shell)
+  }
+
   join(frontEdge, front, railColor)
   const backLeft = xform(-hw + b, notchY - b, -hd)
   addFlatQuad(mb, back[1], back[0], backLeft, back[2], MatId.cartridgeShell, shellBack)
   addFlatQuad(mb, back[3], backLeft, back[5], back[4], MatId.cartridgeShell, shellBack)
   addCartridgeStickerWell(mb, xform, index, hw, hh, hd, bodyY0, notchW, notchH, b)
-  addCartridgeTopSpineDetail(mb, xform, { hw, hh, hd, notchX, zf, accentRgb })
+
+  if (mb.detail === "full") {
+    addCartridgeTopSpineDetail(mb, xform, { hw, hh, hd, notchX, zf, accentRgb })
+  } else {
+    addLocalBox(
+      mb,
+      xform,
+      -hw + 0.105,
+      hh,
+      notchX - 0.065,
+      hh + 0.012,
+      -hd * 0.25,
+      hd * 0.25,
+      MatId.cartridgeShell,
+      accentRgb
+    )
+  }
 
   const ribX0 = -hw + 0.095
   const ribX1 = notchX - 0.045
@@ -2330,10 +2482,15 @@ export const addCartridge = (
       MatId.cartridgeShell,
       ribColor
     )
-    addLocalBox(mb, xform, ribX0, ry0, ribX1, ry1, -hd - 0.02, -hd, MatId.cartridgeShell, ribColor)
+
+    if (mb.detail === "full") {
+      addLocalBox(mb, xform, ribX0, ry0, ribX1, ry1, -hd - 0.02, -hd, MatId.cartridgeShell, ribColor)
+    }
   }
 
-  addCartridgePcbConnector(mb, xform, hw, hh, hd, throatH)
+  if (mb.detail === "full" || lift > 0 || options.overrideCenter !== undefined) {
+    addCartridgePcbConnector(mb, xform, hw, hh, hd, throatH)
+  }
 }
 
 export const StudioKeyLightDir = norm3(vec3(0.36, 0.55, 0.9))

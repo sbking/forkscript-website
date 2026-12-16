@@ -5,10 +5,18 @@ import { resolvePatch } from "#domain/patchbay"
 
 import benchUrl from "./assets/bench-irradiance.png?url"
 import probeUrl from "./assets/studio-probe.png?url"
-import type { CrtLaunchOverlay, CrtTextureState } from "./crt-texture.ts"
+import type {
+  CrtAnimationFrame,
+  CrtAnimationRequest,
+  CrtDirtyRect,
+  CrtLaunchOverlay,
+  CrtStaticLayerCache,
+  CrtTextureState,
+} from "./crt-texture.ts"
 import {
   createCrtStaticLayerCache,
-  crtTextureKey,
+  createCrtUploadTracker,
+  crtAnimationBase,
   crtTextureSize,
   paintCrtTexture,
   pickCrtTraceAtUv,
@@ -20,7 +28,6 @@ import {
   PostitSize,
   resolveChassisFontPreset,
   woodFinishIndex,
-  RackWorld,
   StickerAtlasHeight,
   StickerAtlasWidth,
 } from "./layout.ts"
@@ -36,7 +43,13 @@ import {
   panelAtlasDirtyRects,
 } from "./panel-atlas.ts"
 import { paintSharpiePostit, renderPostitPaperPixels } from "./postit-art.ts"
-import type { PickResult3D, ProjectedUiAnchors, RackCameraMatrices, RackSceneState } from "./scene.ts"
+import type {
+  DynamicHardwareMeshes,
+  PickResult3D,
+  ProjectedUiAnchors,
+  RackCameraMatrices,
+  RackSceneState,
+} from "./scene.ts"
 import {
   buildDynamicHardwareMeshes,
   buildStaticHardwareMesh,
@@ -53,15 +66,22 @@ import {
   StudioKeyLightDir,
 } from "./scene.ts"
 import { createWebGl2Backend } from "./webgl2-backend.ts"
-import type { RackGpuBackend } from "./webgpu-backend.ts"
+import type { RackGpuBackend, RackPipelineOptions } from "./webgpu-backend.ts"
 import { createWebGpuBackend, RackUniformFloats } from "./webgpu-backend.ts"
+
+export interface RackProfile {
+  crtMs: number
+  dpr: number
+  mode: "fast" | "full"
+  triangles: number
+}
 
 export interface Rack3dRenderer {
   readonly kind: "webgpu" | "webgl2" | "none"
   readonly fontPreset: ChassisFontPreset
   readonly getLayout: () => RackLayoutSpec
   readonly isTouchNarrow: boolean
-  readonly moving: boolean
+  readonly profile: RackProfile | null
   readonly resize: () => void
   readonly invalidateFonts: () => void
   readonly setPointerParallax: (normX: number, normY: number) => void
@@ -74,10 +94,18 @@ export interface Rack3dRenderer {
   readonly dispose: () => void
 }
 
-export const rackDisplaySettings = (mode: RackLayoutMode, width: number, coarsePointer: boolean, dpr: number) => {
+export const rackDisplaySettings = (
+  mode: RackLayoutMode,
+  width: number,
+  coarsePointer: boolean,
+  dpr: number,
+  height = width * 2
+) => {
   const isTouchNarrow = mode === "portrait" || (coarsePointer && width <= LiveCrtMobileBreakpointPx)
 
-  return { isTouchNarrow, dpr: Math.min(isTouchNarrow ? 1.5 : 2, dpr), crtSize: crtTextureSize(isTouchNarrow) }
+  const limit = isTouchNarrow ? Math.min(3, Math.sqrt(3_650_000 / (width * height))) : 2
+
+  return { isTouchNarrow, dpr: Math.min(limit, dpr), crtSize: crtTextureSize(isTouchNarrow) }
 }
 
 const createCrtCanvas = (size: number): HTMLCanvasElement => {
@@ -88,31 +116,163 @@ const createCrtCanvas = (size: number): HTMLCanvasElement => {
   return canvas
 }
 
-const IdleFrameMs = 1000 / 30
+const createCrtAnimator = () => {
+  let worker: Worker | null = null
+  let generation = 0
+  let ready: CrtAnimationFrame | null = null
+  let busy = false
+  let queuedTime: number | null = null
+  let initialized = false
+  let disabled = !("OffscreenCanvas" in globalThis && "Worker" in globalThis)
 
-const IdleFrameToleranceMs = 4
+  const reset = () => {
+    generation += 1
+    ready = null
+    busy = false
+    initialized = false
+    queuedTime = null
+  }
 
-const InteractionSettleMs = 450
+  const dispose = () => {
+    reset()
+    worker?.terminate()
+    worker = null
+  }
 
-export const createRackFramePacer = () => {
-  let nextIdleFrame = 0
+  const disable = () => {
+    disabled = true
+    dispose()
+  }
 
-  return (time: number, isTouchNarrow: boolean, moving: boolean, sinceInteractionMs: number): boolean => {
-    const idle = isTouchNarrow && !moving && sinceInteractionMs >= InteractionSettleMs
+  const start = () => {
+    const instance = new Worker(new URL("crt-texture.ts", import.meta.url), {
+      type: "module",
+      name: "forkscript-crt",
+    })
 
-    if (!idle || time >= nextIdleFrame + IdleFrameMs) {
-      nextIdleFrame = time + IdleFrameMs
+    instance.addEventListener("error", disable)
+    instance.addEventListener("messageerror", disable)
+    instance.addEventListener("message", ({ data }: MessageEvent<CrtAnimationFrame | undefined>) => {
+      if (data === undefined) {
+        disable()
+      } else if (data.generation === generation) {
+        ready = data
+        busy = queuedTime !== null
+
+        if (queuedTime !== null) {
+          const request: CrtAnimationRequest = { time: queuedTime, generation, base: null }
+          queuedTime = null
+          instance.postMessage(request, [])
+        }
+      }
+    })
+
+    return instance
+  }
+
+  const schedule = (state: CrtTextureState, cache: CrtStaticLayerCache, rect: CrtDirtyRect): boolean => {
+    if (disabled || cache.frame?.overlay === undefined) {
+      return false
+    }
+
+    if (busy) {
+      queuedTime = state.animTimeMs ?? 0
 
       return true
     }
 
-    if (time + IdleFrameToleranceMs < nextIdleFrame) {
+    try {
+      worker ??= start()
+      const base = initialized ? null : crtAnimationBase(cache.frame.canvas, state, rect)
+
+      if (!initialized && base === null) {
+        return false
+      }
+
+      const request: CrtAnimationRequest = { time: state.animTimeMs ?? 0, generation, base }
+      worker.postMessage(request, base === null ? [] : [base.pixels.data.buffer])
+      busy = true
+      initialized = true
+
+      return true
+    } catch {
+      disable()
+
+      return false
+    }
+  }
+
+  return {
+    schedule,
+    reset,
+    dispose,
+    take: () => {
+      const frame = ready
+      ready = null
+
+      return frame
+    },
+  }
+}
+
+export const createRackFramePacer = () => {
+  let previous = -Infinity
+  let lastDisplay = -Infinity
+  let lastTouchDraw = -Infinity
+  let submitted = false
+
+  return (time: number, mobile: boolean, touchMove = false): boolean => {
+    if (mobile && touchMove) {
+      if (submitted || time - lastTouchDraw < 12) {
+        return false
+      }
+
+      lastTouchDraw = time
+      submitted = true
+
+      return true
+    }
+
+    const interval = time - previous
+    previous = time
+
+    if (mobile && interval < 11 && time - lastDisplay < 12) {
       return false
     }
 
-    nextIdleFrame += IdleFrameMs
+    const due = !mobile || !submitted
+    submitted = false
+    lastDisplay = time
 
-    return true
+    return due
+  }
+}
+
+export const createRackBackdrop = () => {
+  let previous: DynamicHardwareMeshes | null = null
+  let previousCamera: RackCameraMatrices | null = null
+  let previousMix = 0
+  let previousPulse = 0
+
+  return {
+    invalidate: () => {
+      previous = null
+    },
+    needsRender: (meshes: DynamicHardwareMeshes, camera: RackCameraMatrices, mix: number, pulse: number) => {
+      const dirty =
+        previous?.opaque !== meshes.opaque ||
+        previous.transparent !== meshes.transparent ||
+        previousCamera !== camera ||
+        previousMix !== mix ||
+        previousPulse !== pulse
+
+      previous = meshes
+      previousCamera = camera
+      previousMix = mix
+      previousPulse = pulse
+
+      return dirty
+    },
   }
 }
 
@@ -202,11 +362,16 @@ const loadStudioImage = (url: string) =>
     return image
   })
 
-const initBackendEffect = (
-  canvas: HTMLCanvasElement,
-  atlasCanvas: HTMLCanvasElement,
-  crtCanvas: HTMLCanvasElement
-): Effect.Effect<RackGpuBackend | null> =>
+interface BackendFactory {
+  readonly create: (
+    atlas: HTMLCanvasElement,
+    crt: HTMLCanvasElement,
+    pipeline: RackPipelineOptions
+  ) => RackGpuBackend | null
+  readonly dispose?: () => void
+}
+
+const initBackendEffect = (canvas: HTMLCanvasElement): Effect.Effect<BackendFactory> =>
   Effect.gen(function* selectBackend() {
     const gpu = globalThis.navigator?.gpu
 
@@ -228,7 +393,12 @@ const initBackendEffect = (
           if (ctx !== null && "configure" in ctx) {
             const format = gpu.getPreferredCanvasFormat()
 
-            return createWebGpuBackend(canvas, device, ctx, format, atlasCanvas, crtCanvas)
+            return {
+              create: (atlas, crt, pipeline) => createWebGpuBackend(canvas, device, ctx, format, atlas, crt, pipeline),
+              dispose: () => {
+                device.destroy()
+              },
+            } satisfies BackendFactory
           }
 
           device.destroy()
@@ -236,7 +406,7 @@ const initBackendEffect = (
       }
     }
 
-    return createWebGl2Backend(canvas)
+    return { create: (_atlas, _crt, pipeline) => createWebGl2Backend(canvas, pipeline) } satisfies BackendFactory
   })
 
 const crtAspectOf = (layout: RackLayoutSpec): number =>
@@ -290,9 +460,10 @@ export const createRack3dRenderer = (
   Effect.gen(function* initRackRenderer() {
     const searchParams = new URLSearchParams(globalThis.location?.search ?? "")
     const fontPreset = resolveChassisFontPreset(searchParams.get("font"))
+    let currentLayout: RackLayoutSpec = getRackLayout(initialMode)
     const atlasCanvas = document.createElement("canvas")
-    atlasCanvas.width = RackWorld.atlasWidth
-    atlasCanvas.height = RackWorld.atlasHeight
+    atlasCanvas.width = currentLayout.atlasWidth
+    atlasCanvas.height = currentLayout.atlasHeight
     const atlasCtx = atlasCanvas.getContext("2d")
 
     let cssWidth = Math.max(320, Math.round(canvas.clientWidth || 1384))
@@ -300,18 +471,30 @@ export const createRack3dRenderer = (
     const coarsePointer = globalThis.matchMedia("(pointer: coarse)")
 
     const displayFor = (mode: RackLayoutMode) =>
-      rackDisplaySettings(mode, cssWidth, coarsePointer.matches, globalThis.devicePixelRatio || 1)
+      rackDisplaySettings(mode, cssWidth, coarsePointer.matches, globalThis.devicePixelRatio || 1, cssHeight)
 
     let display = displayFor(initialMode)
     let crtCanvas = createCrtCanvas(display.crtSize)
 
-    const backend = yield* initBackendEffect(canvas, atlasCanvas, crtCanvas)
+    const factory = yield* initBackendEffect(canvas)
+
+    const createBackend = () =>
+      factory.create(atlasCanvas, crtCanvas, {
+        mobile: display.isTouchNarrow,
+        paper: currentLayout.mode === "landscape",
+        samples: display.isTouchNarrow ? 1 : 4,
+      })
+
+    let backend = createBackend()
+    const backdrop = createRackBackdrop()
+
+    const profile: RackProfile | null =
+      searchParams.get("perf") === "1" ? { crtMs: 0, dpr: display.dpr, mode: "full", triangles: 0 } : null
+
+    let staticTriangles = 0
     const kind: "webgpu" | "webgl2" | "none" = backend === null ? "none" : backend.kind
 
-    const getCrtContext = () =>
-      crtCanvas.getContext("2d", kind === "webgl2" && display.isTouchNarrow ? { willReadFrequently: true } : undefined)
-
-    let crtCtx = getCrtContext()
+    let crtCtx = crtCanvas.getContext("2d")
     canvas.dataset.renderer = kind
     canvas.dataset.fontPreset = fontPreset.id
 
@@ -419,6 +602,7 @@ export const createRack3dRenderer = (
 
       if (topSheet !== null || nextSheet !== null) {
         backend?.uploadPaper(topSheet, nextSheet)
+        backdrop.invalidate()
         uploadedTopKey = topSheet === null ? uploadedTopKey : topKey
         uploadedNextKey = nextSheet === null ? uploadedNextKey : nextKey
 
@@ -437,21 +621,20 @@ export const createRack3dRenderer = (
       )
     }
 
-    let currentLayout: RackLayoutSpec = getRackLayout(initialMode)
     const rig = createCameraRig(currentLayout)
     const dyn = createDynamicHardwareState()
     const projectAnchors = createUiAnchorProjector()
+    const animator = createCrtAnimator()
     let crtCache = createCrtStaticLayerCache()
     const uniformData = new Float32Array(RackUniformFloats)
     uniformData[32] = woodFinishIndex(searchParams.get("wood"))
 
     let lastAtlasState: PanelAtlasState | null = null
-    let lastCrtKey = ""
-    let lastCrtRun: CrtTextureState["run"] = null
+    let trackCrt = createCrtUploadTracker()
     let lastRetriggerKey = ""
     let retriggerRemainingSec = 0
     let disposed = false
-    let studioReady = false
+    let studio: readonly [HTMLImageElement, HTMLImageElement] | null = null
 
     if (backend !== null) {
       yield* Effect.forkDetach(
@@ -461,8 +644,9 @@ export const createRack3dRenderer = (
           })
 
           if (!disposed) {
-            backend.uploadStudio(probe, bench)
-            studioReady = true
+            studio = [probe, bench]
+            backend?.uploadStudio(probe, bench)
+            backdrop.invalidate()
             onFontsReady?.()
           }
         }).pipe(Effect.ignore)
@@ -477,7 +661,9 @@ export const createRack3dRenderer = (
       uploadedTopKey = ""
       uploadedNextKey = ""
       lastAtlasState = null
-      lastCrtKey = ""
+      trackCrt = createCrtUploadTracker()
+      backdrop.invalidate()
+      animator.reset()
       crtCache = createCrtStaticLayerCache()
       uploadStickerAtlas(backend, fontPreset)
     }
@@ -518,21 +704,38 @@ export const createRack3dRenderer = (
 
     const uploadStaticForLayout = (layout: RackLayoutSpec): void => {
       if (backend !== null) {
-        const staticMesh = buildStaticHardwareMesh(layout)
+        const staticMesh = buildStaticHardwareMesh(layout, display.isTouchNarrow ? "mobile" : "full")
+        staticTriangles = staticMesh.indexCount / 3
         backend.uploadStaticMesh(staticMesh)
+        backdrop.invalidate()
       }
     }
 
     uploadStaticForLayout(currentLayout)
 
     const resizeTargets = (): void => {
-      display = displayFor(currentLayout.mode)
+      const next = displayFor(currentLayout.mode)
+      const rebuild = display.isTouchNarrow !== next.isTouchNarrow || atlasCanvas.width !== currentLayout.atlasWidth
+      display = next
+      backdrop.invalidate()
 
-      if (crtCanvas.width !== display.crtSize || crtCanvas.height !== display.crtSize) {
+      if (rebuild) {
+        if (!display.isTouchNarrow) {
+          animator.dispose()
+        }
+
+        backend?.dispose()
+        atlasCanvas.width = currentLayout.atlasWidth
+        atlasCanvas.height = currentLayout.atlasHeight
         crtCanvas = createCrtCanvas(display.crtSize)
-        crtCtx = getCrtContext()
-        crtCache = createCrtStaticLayerCache()
-        lastCrtKey = ""
+        crtCtx = crtCanvas.getContext("2d")
+        backend = createBackend()
+        invalidateFonts()
+        uploadStaticForLayout(currentLayout)
+
+        if (studio !== null) {
+          backend?.uploadStudio(...studio)
+        }
       }
 
       uniformData[34] = display.isTouchNarrow ? 1 : 0
@@ -549,10 +752,7 @@ export const createRack3dRenderer = (
       rig.targetPitch = currentLayout.basePitch
       rig.yaw = 0
       rig.targetYaw = 0
-      lastAtlasState = null
-      lastCrtKey = ""
       resizeTargets()
-      uploadStaticForLayout(currentLayout)
       lastZoom = 0
       lastMatrices = computeCameraMatrices(rig, cssWidth, cssHeight, currentLayout)
     }
@@ -609,9 +809,11 @@ export const createRack3dRenderer = (
       lastAtlasState = atlasState
 
       if (dirty === null) {
+        backdrop.invalidate()
         paintPanelAtlas(atlasCtx, atlasState)
         backend?.uploadPanelAtlas(atlasCanvas, null)
       } else if (dirty.length > 0) {
+        backdrop.invalidate()
         paintPanelAtlasRegions(atlasCtx, atlasState, dirty)
         backend?.uploadPanelAtlas(atlasCanvas, dirty)
       }
@@ -637,6 +839,7 @@ export const createRack3dRenderer = (
 
       const crtState: CrtTextureState = {
         resolved,
+        wiring: state.wiring,
         run: state.run,
         budgetLimit: state.budgetLimit,
         hoveredTraceId: state.hoveredTraceId,
@@ -651,13 +854,26 @@ export const createRack3dRenderer = (
         reducedMotion: state.reducedMotion,
       }
 
-      const nextCrtKey = crtTextureKey(crtState)
+      const dragging = state.drag !== null || state.knobDragging === true
+      const update = trackCrt(crtState, dragging)
 
-      if (nextCrtKey !== lastCrtKey || crtState.run !== lastCrtRun) {
-        lastCrtKey = nextCrtKey
-        lastCrtRun = crtState.run
-        paintCrtTexture(crtCtx, crtState, crtCache)
-        backend?.uploadCrtTexture(crtCanvas)
+      if (update?.dirtyRect === null) {
+        animator.reset()
+      } else if (display.isTouchNarrow) {
+        const frame = animator.take()
+
+        if (!dragging && frame !== null) {
+          backend?.uploadCrtTexture(frame.pixels, frame.rect)
+        }
+
+        if (update !== null && animator.schedule(crtState, crtCache, update.dirtyRect)) {
+          return
+        }
+      }
+
+      if (update !== null) {
+        const src = paintCrtTexture(crtCtx, crtState, crtCache, update.dirtyRect, kind === "webgl2")
+        backend?.uploadCrtTexture(src, src === crtCanvas ? null : update.dirtyRect)
       }
     }
 
@@ -688,6 +904,14 @@ export const createRack3dRenderer = (
       }
     }
 
+    const updateStudio = (dtSec: number, reducedMotion: boolean): number => {
+      if (studio === null) {
+        return 0
+      }
+
+      return Math.min(1, (uniformData[33] ?? 0) + (reducedMotion ? 1 : dtSec * 5))
+    }
+
     const render = (state: RackSceneState, dtSec: number): ProjectedUiAnchors => {
       const requestedMode = state.layoutMode ?? (cssWidth <= LiveCrtMobileBreakpointPx ? "portrait" : "landscape")
       ensureLayoutMode(requestedMode)
@@ -705,13 +929,25 @@ export const createRack3dRenderer = (
       updateAtlas(state)
       const resolved = resolvePatch(state.wiring)
       const retriggerPulse = stepRetrigger(state, dtSec)
+      const crtStart = profile === null ? 0 : performance.now()
       updateCrt(state, resolved)
 
+      if (profile !== null) {
+        profile.crtMs = performance.now() - crtStart
+      }
+
       if (backend !== null) {
-        const meshes = buildDynamicHardwareMeshes(dyn, state, dtSec, currentLayout)
+        const meshes = buildDynamicHardwareMeshes(
+          dyn,
+          state,
+          dtSec,
+          currentLayout,
+          display.isTouchNarrow ? "mobile" : "full"
+        )
+
         const vp = backend.kind === "webgpu" ? lastMatrices.viewProjGpu : lastMatrices.viewProjGl
         uniformData.set(vp, 0)
-        uniformData[33] = studioReady ? Math.min(1, (uniformData[33] ?? 0) + (state.reducedMotion ? 1 : dtSec * 5)) : 0
+        uniformData[33] = updateStudio(dtSec, state.reducedMotion)
         uniformData[16] = lastMatrices.eye.x
         uniformData[17] = lastMatrices.eye.y
         uniformData[18] = lastMatrices.eye.z
@@ -731,7 +967,20 @@ export const createRack3dRenderer = (
 
         uniformData.set(dyn.cableShadow, 36)
         uniformData.set(dyn.cableShadowBounds, 36 + dyn.cableShadow.length)
+
+        const rackDirty =
+          !display.isTouchNarrow || backdrop.needsRender(meshes, lastMatrices, uniformData[33], retriggerPulse)
+
+        if (profile !== null) {
+          profile.dpr = display.dpr
+          profile.mode = rackDirty ? "full" : "fast"
+          profile.triangles = rackDirty
+            ? staticTriangles + (meshes.opaque.indexCount + meshes.transparent.indexCount) / 3
+            : 2
+        }
+
         backend.renderFrame({
+          rackDirty,
           uniformData,
           dynamicOpaque: meshes.opaque,
           dynamicTransparent: meshes.transparent,
@@ -762,10 +1011,10 @@ export const createRack3dRenderer = (
 
     const dispose = (): void => {
       disposed = true
+      animator.dispose()
 
-      if (backend !== null) {
-        backend.dispose()
-      }
+      backend?.dispose()
+      factory.dispose?.()
     }
 
     return {
@@ -775,14 +1024,7 @@ export const createRack3dRenderer = (
       get isTouchNarrow() {
         return display.isTouchNarrow
       },
-      get moving() {
-        return (
-          (backend !== null && dyn.moving) ||
-          cameraMoving() ||
-          retriggerRemainingSec > 0 ||
-          (studioReady && (uniformData[33] ?? 0) < 1)
-        )
-      },
+      profile,
       resize,
       invalidateFonts,
       setPointerParallax,

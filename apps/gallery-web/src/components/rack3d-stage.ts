@@ -64,6 +64,7 @@ import {
   createLiveCrtSession,
   isGalleryRootHref,
   LiveCrtInsertMs,
+  LiveCrtMobileBreakpointPx,
   liveCrtFoleyCueOf,
   liveCrtScenePose,
   markLiveCrtHistoryPushed,
@@ -77,6 +78,7 @@ import { computeCssMatrix3d } from "../render/rack3d/math3d.ts"
 import type { ScreenBox } from "../render/rack3d/math3d.ts"
 import { getPostitHitZones, PostitNoteCount } from "../render/rack3d/postit-art.ts"
 import type { PostitHitZone } from "../render/rack3d/postit-art.ts"
+import type { RackProfile } from "../render/rack3d/renderer.ts"
 import { createRack3dRenderer, createRackFramePacer } from "../render/rack3d/renderer.ts"
 import type { CableDrag3D, LaunchingCartridge3D, ProjectedUiAnchors, RackSceneState } from "../render/rack3d/scene.ts"
 import { cartridgeSlotEntryProgress, nearestCompatibleJack3D, selectNotePage } from "../render/rack3d/scene.ts"
@@ -1134,6 +1136,21 @@ const syncLaunchPortalLabels = (portal: HTMLElement, session: LiveCrtSession): v
   }
 }
 
+const syncLaunchPhase = (stage: HTMLElement, portal: HTMLElement, session: LiveCrtSession): boolean => {
+  if (portal.dataset.phase === session.phase && portal.dataset.workId === session.workId) {
+    return session.phase !== "inserting" && session.phase !== "booting" && session.phase !== "ejecting"
+  }
+
+  delete portal.dataset.portalIdle
+  stage.dataset.launching = session.phase
+  portal.dataset.phase = session.phase
+  portal.dataset.workId = session.workId
+  portal.style.setProperty("--portal-accent", session.bandTop)
+  syncLaunchPortalLabels(portal, session)
+
+  return true
+}
+
 const syncLaunchPortal = (
   stage: HTMLElement,
   cache: DomAnchorCache,
@@ -1153,12 +1170,19 @@ const syncLaunchPortal = (
     return
   }
 
-  delete portal.dataset.portalIdle
-  stage.dataset.launching = session.phase
-  portal.dataset.phase = session.phase
-  portal.dataset.workId = session.workId
-  portal.style.setProperty("--portal-accent", session.bandTop)
+  if (syncLaunchPhase(stage, portal, session)) {
+    syncLaunchVisuals(stage, cache, portal, anchors, session, clock)
+  }
+}
 
+const syncLaunchVisuals = (
+  stage: HTMLElement,
+  cache: DomAnchorCache,
+  portal: HTMLElement,
+  anchors: ProjectedUiAnchors,
+  session: LiveCrtSession,
+  clock: number
+): void => {
   const stageW = Math.max(1, globalThis.innerWidth || cache.stageWidth)
   const stageH = Math.max(1, globalThis.innerHeight || cache.stageHeight)
   const crtRect = viewportCrtRectOf(stage, anchors)
@@ -1190,7 +1214,7 @@ const syncLaunchPortal = (
 
   if (viewport !== null) {
     viewport.style.transform = visuals.viewportTransform
-    viewport.style.filter = visuals.viewportFilter
+    viewport.style.filter = stage.dataset.layout === "portrait" ? "none" : visuals.viewportFilter
     viewport.style.pointerEvents = visuals.interactive ? "auto" : "none"
   }
 
@@ -1210,8 +1234,43 @@ const syncLaunchPortal = (
     ejectBtn.style.pointerEvents = visuals.showEjectPill ? "auto" : "none"
     ejectBtn.tabIndex = visuals.showEjectPill ? 0 : -1
   }
+}
 
-  syncLaunchPortalLabels(portal, session)
+export const shouldApplyRackParallax = (pointerType: string): boolean => pointerType !== "touch"
+
+const createRackReadout = (kind: string, profile: RackProfile) => {
+  const pill = document.createElement("div")
+  pill.id = "rack3d-perf"
+  pill.setAttribute("aria-hidden", "true")
+  pill.style.cssText =
+    "position:fixed;inset:max(4px,env(safe-area-inset-top)) auto auto 50%;transform:translateX(-50%);z-index:2147483647;pointer-events:none;white-space:nowrap;background:#071215ed;color:#a0fde9;border:1px solid #42615c;border-radius:12px;padding:4px 7px;font:clamp(8px,2.4vw,11px)/1.25 monospace"
+  document.body.append(pill)
+  let since = performance.now()
+  let frames = 0
+  let work = 0
+  let crt = 0
+
+  return {
+    dispose: () => {
+      pill.remove()
+    },
+    sample: (start: number) => {
+      const end = performance.now()
+      const elapsed = end - since
+      frames += 1
+      work += end - start
+      crt += profile.crtMs
+
+      if (elapsed >= 500) {
+        const fps = Math.round((frames * 1000) / elapsed)
+        pill.textContent = `${kind} | ${fps}fps | ${(work / frames).toFixed(2)}ms | crt ${(crt / frames).toFixed(2)}ms | ${profile.mode} | ${Number(profile.dpr.toFixed(2))}× | ${profile.triangles} tris`
+        since = end
+        frames = 0
+        work = 0
+        crt = 0
+      }
+    },
+  }
 }
 
 const MountRack3dCanvas = Mount.makeStream(
@@ -1230,8 +1289,15 @@ const MountRack3dCanvas = Mount.makeStream(
           pendingCodeScale = true
         }
 
+        const portraitQuery = globalThis.matchMedia(`(max-width: ${LiveCrtMobileBreakpointPx}px)`)
+
+        const currentLayoutArgs = (update: typeof initial): typeof initial =>
+          portraitQuery.matches && update.layoutMode === "landscape" ? { ...update, layoutMode: "portrait" } : update
+
+        let args = currentLayoutArgs(initial)
+
         const renderer = yield* Effect.acquireRelease(
-          createRack3dRenderer(canvas, initial.layoutMode, () => {
+          createRack3dRenderer(canvas, args.layoutMode, () => {
             triggerFontRepaint()
           }),
           (instance) =>
@@ -1242,7 +1308,6 @@ const MountRack3dCanvas = Mount.makeStream(
 
         const runCopy = Effect.runForkWith(yield* Effect.context())
 
-        let args = initial
         let noteIndex = 0
         let notePeel = 0
         let peeling = false
@@ -1256,7 +1321,7 @@ const MountRack3dCanvas = Mount.makeStream(
         let pendingCodeScale = false
         let frameHandle: number | null = null
         let lastFrameTs: number | null = null
-        let lastInteractionTs = 0
+        const readout = renderer.profile === null ? null : createRackReadout(renderer.kind, renderer.profile)
         let knobPreview: { readonly id: KnobId; readonly value: number } | null = null
         let knobPreviewReleasedAt: number | null = null
         let knobPending: { readonly id: KnobId; readonly value: number } | null = null
@@ -1513,7 +1578,11 @@ const MountRack3dCanvas = Mount.makeStream(
           }
 
           liveSession = created
-          mountLiveIframe(created)
+
+          if (!renderer.isTouchNarrow || created.phase !== "inserting") {
+            mountLiveIframe(created)
+          }
+
           Queue.offerUnsafe(queue, Rack3dGesture.StartedCartridgeLaunch({ workId: work.id }))
           const layout = getRackLayout(args.layoutMode)
           const cart = layout.cartridges.find((candidate) => candidate.id === work.id)
@@ -1594,6 +1663,7 @@ const MountRack3dCanvas = Mount.makeStream(
           failure: args.failure,
           run: args.run,
           drag,
+          knobDragging: activeKnob !== null,
           clock,
           reducedMotion: args.reducedMotion,
         })
@@ -1619,6 +1689,11 @@ const MountRack3dCanvas = Mount.makeStream(
 
           const stepped = advanceLiveCrtSession(liveSession, clock)
           liveSession = stepped.session
+
+          if (stepped.enteredPhase === "booting" && liveSession !== null && liveIframe === null) {
+            mountLiveIframe(liveSession)
+          }
+
           const cue = liveCrtFoleyCueOf(previousPhase, stepped.enteredPhase)
 
           if (cue !== null) {
@@ -1681,6 +1756,7 @@ const MountRack3dCanvas = Mount.makeStream(
         }
 
         const renderNow = (clock: number, updateCodeScale = false) => {
+          const frameStart = readout === null ? 0 : performance.now()
           const syncCodeScale = updateCodeScale || pendingCodeScale
           pendingCodeScale = false
           const dtSec = Math.min(0.05, Math.max(0, (clock - lastClock) * 0.001))
@@ -1725,36 +1801,36 @@ const MountRack3dCanvas = Mount.makeStream(
 
           const stepHidden = args.guideOpen || liveSession !== null || args.hoveredCartridge !== null
 
-          syncDomAnchors(
-            stage,
-            domCache,
-            anchors,
-            syncCodeScale,
-            args.layoutMode === "portrait",
-            args.guideOpen,
-            args.guideStep,
-            stepHidden
-          )
+          if (liveSession !== null && args.layoutMode === "portrait") {
+            syncCrtStepOverlay(stage, domCache, anchors, true, true)
+          } else {
+            syncDomAnchors(
+              stage,
+              domCache,
+              anchors,
+              syncCodeScale,
+              args.layoutMode === "portrait",
+              args.guideOpen,
+              args.guideStep,
+              stepHidden
+            )
+          }
+
           syncLaunchPortal(stage, domCache, anchors, liveSession, clock)
+          readout?.sample(frameStart)
         }
 
         const frameDue = createRackFramePacer()
 
-        const wake = (): void => {
-          lastInteractionTs = performance.now()
-        }
+        const drawFrame = (ts: number, touchMove = false) => {
+          if (!frameDue(ts, renderer.isTouchNarrow, touchMove)) {
+            return
+          }
 
-        const isMoving = (): boolean =>
-          activePointerId !== null ||
-          heldButtonId !== null ||
-          pulseUntilMs > lastClock ||
-          args.selectedOutput !== null ||
-          args.hoveredCartridge !== null ||
-          hoverState.current !== null ||
-          liveSession !== null ||
-          peeling ||
-          noteLiftVelocity !== 0 ||
-          renderer.moving
+          const delta = lastFrameTs === null ? 16 : ts - lastFrameTs
+          lastFrameTs = ts
+          renderNow(lastClock + Math.min(Math.max(delta, 0), 40))
+        }
 
         const onFrame = (ts: number) => {
           frameHandle = null
@@ -1767,18 +1843,10 @@ const MountRack3dCanvas = Mount.makeStream(
 
           frameHandle = requestAnimationFrame(onFrame)
 
-          if (!frameDue(ts, renderer.isTouchNarrow, isMoving(), ts - lastInteractionTs)) {
-            return
-          }
-
-          const delta = lastFrameTs === null ? 16 : ts - lastFrameTs
-          lastFrameTs = ts
-          renderNow(lastClock + Math.min(Math.max(delta, 0), 40))
+          drawFrame(ts)
         }
 
         const ensureFrameLoop = () => {
-          wake()
-
           if (frameHandle === null && !args.reducedMotion && !isFullscreenIdle()) {
             frameHandle = requestAnimationFrame(onFrame)
           }
@@ -2003,6 +2071,7 @@ const MountRack3dCanvas = Mount.makeStream(
 
         yield* Effect.addFinalizer(() =>
           Effect.sync(() => {
+            readout?.dispose()
             clearHistoryVerifyRaf()
             unmountLiveIframe()
             setLiveCrtDocumentLock(false)
@@ -2029,7 +2098,6 @@ const MountRack3dCanvas = Mount.makeStream(
                 domCache.stageHeight = entry.contentRect.height || domCache.stageHeight
               }
 
-              wake()
               renderer.resize()
               renderNow(lastClock, true)
             })
@@ -2350,8 +2418,6 @@ const MountRack3dCanvas = Mount.makeStream(
         }
 
         const onPointerDown = (event: PointerEvent) => {
-          wake()
-
           if (liveSession !== null) {
             return
           }
@@ -2437,10 +2503,20 @@ const MountRack3dCanvas = Mount.makeStream(
           }
         }
 
+        const drawCableMove = (event: PointerEvent) => {
+          if (event.pointerType === "touch" && renderer.isTouchNarrow && !args.reducedMotion) {
+            drawFrame(performance.now(), true)
+          } else {
+            requestRender()
+          }
+        }
+
         const onPointerMove = (event: PointerEvent) => {
-          wake()
           const local = toLocal(event)
-          renderer.setPointerParallax((local.x / local.w) * 2 - 1, (local.y / local.h) * 2 - 1)
+
+          if (shouldApplyRackParallax(event.pointerType)) {
+            renderer.setPointerParallax((local.x / local.w) * 2 - 1, (local.y / local.h) * 2 - 1)
+          }
 
           const hoveringPeel =
             !peeling &&
@@ -2489,7 +2565,7 @@ const MountRack3dCanvas = Mount.makeStream(
                 worldPos,
                 hoveredTarget: nearestCompatibleJack3D(drag.from, worldPos, renderer.getLayout()),
               }
-              requestRender()
+              drawCableMove(event)
             }
 
             return
@@ -2499,8 +2575,6 @@ const MountRack3dCanvas = Mount.makeStream(
         }
 
         const finishPointer = (event: PointerEvent, cancelled: boolean) => {
-          wake()
-
           if (heldButtonId !== null) {
             heldButtonId = null
             requestRender()
@@ -2535,6 +2609,10 @@ const MountRack3dCanvas = Mount.makeStream(
           downJack = null
           movedEnough = false
           delete stage.dataset.draggingCable
+
+          if (finishedDrag !== null && args.reducedMotion) {
+            requestRender()
+          }
 
           if (cancelled) {
             return
@@ -2575,15 +2653,18 @@ const MountRack3dCanvas = Mount.makeStream(
           finishPointer(event, true)
         }
 
-        const onPointerLeave = () => {
-          wake()
-
+        const onPointerLeave = (event: PointerEvent) => {
           if (notePeelHover) {
             notePeelHover = false
             requestRender()
           }
 
-          if (drag === null && activeKnob === null && orbitDrag === null) {
+          if (
+            shouldApplyRackParallax(event.pointerType) &&
+            drag === null &&
+            activeKnob === null &&
+            orbitDrag === null
+          ) {
             renderer.setPointerParallax(0, 0)
           }
 
@@ -2755,8 +2836,9 @@ const MountRack3dCanvas = Mount.makeStream(
           })
         }
 
-        yield* Stream.runForEach(changes, (nextArgs) =>
+        yield* Stream.runForEach(changes, (update) =>
           Effect.sync(() => {
+            const nextArgs = currentLayoutArgs(update)
             const layoutChanged = args.layoutMode !== nextArgs.layoutMode
             const guideChanged = args.guideOpen !== nextArgs.guideOpen || args.guideStep !== nextArgs.guideStep
             const copyChanged = args.copiedTarget !== nextArgs.copiedTarget

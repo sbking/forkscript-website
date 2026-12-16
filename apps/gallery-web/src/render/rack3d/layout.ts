@@ -576,6 +576,10 @@ const PortraitCartridges: readonly CartridgeLayout[] = works.map((work, index) =
   }
 })
 
+const PortraitAtlasGap = 4.9
+
+const PortraitPanelSpan = 7.28 + 4.26
+
 export const PortraitLayout: RackLayoutSpec = {
   mode: "portrait",
   width: 7.4,
@@ -585,14 +589,14 @@ export const PortraitLayout: RackLayoutSpec = {
   panelZ: 0,
   chassisFrontZ: 0.12,
   chassisBackZ: -0.52,
-  atlasWidth: 3072,
-  atlasHeight: 1920,
+  atlasWidth: 1536,
+  atlasHeight: 960,
   atlasWorldX0: -3.62,
   atlasWorldX1: 3.62,
   atlasWorldY0: -4.26,
-  atlasWorldY1: 7.28,
-  atlasUMax: 0.324,
-  atlasVMax: 0.828,
+  atlasWorldY1: 7.28 - PortraitAtlasGap,
+  atlasUMax: 0.648,
+  atlasVMax: (1.656 * (PortraitPanelSpan - PortraitAtlasGap)) / PortraitPanelSpan,
   cameraTarget: vec3(0, 0.02, 0.08),
   basePitch: -0.06,
   fitHalfW: 3.74,
@@ -720,7 +724,8 @@ export const jackById = (id: JackId, layout: RackLayoutSpec = LandscapeLayout): 
 
 export const worldToAtlasUvFor = (x: number, y: number, layout: RackLayoutSpec): readonly [number, number] => {
   const uNorm = (x - layout.atlasWorldX0) / (layout.atlasWorldX1 - layout.atlasWorldX0)
-  const vNorm = (layout.atlasWorldY1 - y) / (layout.atlasWorldY1 - layout.atlasWorldY0)
+  const atlasY = layout.mode === "portrait" ? y - Math.min(PortraitAtlasGap, Math.max(0, y - 1.08)) : y
+  const vNorm = (layout.atlasWorldY1 - atlasY) / (layout.atlasWorldY1 - layout.atlasWorldY0)
 
   return [uNorm * layout.atlasUMax, vNorm * layout.atlasVMax] as const
 }

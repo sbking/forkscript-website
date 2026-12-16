@@ -22,7 +22,7 @@ import {
 
 import { smootherStep, stepToggleThrow } from "./controls.ts"
 import type { ToggleThrow, CartridgeLaunchPhase } from "./controls.ts"
-import type { MeshWriter, MeshBuilder, MeshData, RgbColor } from "./geometry.ts"
+import type { MeshWriter, MeshBuilder, MeshData, RgbColor, HardwareDetail } from "./geometry.ts"
 import {
   addBeveledBox,
   addFlatQuad,
@@ -162,6 +162,7 @@ export interface RackSceneState {
   readonly selectedTraceId: number | null
   readonly failure: string | null
   readonly run: PatchRun | null
+  readonly knobDragging?: boolean
   readonly drag: CableDrag3D | null
   readonly clock: number
   readonly reducedMotion: boolean
@@ -762,7 +763,7 @@ const addMagazine = (mb: MeshBuilder, layout: RackLayoutSpec) => {
   const chassisMat = landscape ? MatId.darkAnodized : MatId.oiledWood
   const chassisColor: RgbColor = landscape ? [0.03, 0.025, 0.022] : trayWood
   const cubbyBackZ = landscape ? MagazineCubbyBackZ : 0.16
-  const trayBuilder = createMeshBuilder()
+  const trayBuilder = createMeshBuilder(4096, 8192, mb.detail)
 
   if (landscape) {
     const inner = layout.trayInnerRect
@@ -830,8 +831,13 @@ const addMagazine = (mb: MeshBuilder, layout: RackLayoutSpec) => {
   }
 }
 
-export const buildStaticHardwareMesh = (layout: RackLayoutSpec = LandscapeLayout): MeshData => {
-  const mb = createMeshBuilder(16_384, 32_768)
+const layoutDetail = (layout: RackLayoutSpec): HardwareDetail => (layout.mode === "portrait" ? "mobile" : "full")
+
+export const buildStaticHardwareMesh = (
+  layout: RackLayoutSpec = LandscapeLayout,
+  detail = layoutDetail(layout)
+): MeshData => {
+  const mb = createMeshBuilder(16_384, 32_768, detail)
   const darkMetal: RgbColor = [0.13, 0.15, 0.18]
   const darkCavity: RgbColor = [0.05, 0.06, 0.075]
   const white: RgbColor = [1, 1, 1]
@@ -1054,7 +1060,15 @@ export const buildStaticHardwareMesh = (layout: RackLayoutSpec = LandscapeLayout
   addCornerScrews(mb, layout.crtPlateRect, 0.11, 0.03)
 
   addCrtHood(mb, layout.crtBezelRect, layout.crtGlassRect)
-  addCurvedCrtDome(mb, layout.crtGlassRect, -0.24, layout.mode === "portrait" ? 0.27 : 0.34)
+
+  const addGlass = () => {
+    addCurvedCrtDome(mb, layout.crtGlassRect, -0.24, layout.mode === "portrait" ? 0.27 : 0.34)
+  }
+
+  if (detail === "full") {
+    addGlass()
+  }
+
   addCartridgeSlotHardware(mb, layout)
 
   for (const jack of layout.jacks) {
@@ -1078,6 +1092,10 @@ export const buildStaticHardwareMesh = (layout: RackLayoutSpec = LandscapeLayout
 
   addMagazine(mb, layout)
 
+  if (detail === "mobile") {
+    addGlass()
+  }
+
   return mb.build()
 }
 
@@ -1085,6 +1103,7 @@ export interface DynamicHardwareState {
   readonly cableShadowBounds: Float32Array
   readonly cableShadow: Float32Array
   readonly ropes: ReadonlyMap<CableId, VerletRope3D>
+  readonly plugMeshes: Map<string, MeshData>
   readonly restingCartridges: Map<RackLayoutSpec["cartridges"][number], MeshData>
   readonly cartridgeLifts: number[]
   readonly plugPullZ: Record<CableId, number>
@@ -1094,6 +1113,13 @@ export interface DynamicHardwareState {
   readonly transparentBuilder: MeshBuilder
   readonly lastWiredTo: Record<CableId, string>
   moving: boolean
+  mobileFrame: {
+    readonly layout: RackLayoutSpec
+    readonly state: RackSceneState
+    readonly dials: DynamicHardwareMeshes
+    readonly prefix: DynamicHardwareMeshes
+    readonly meshes: DynamicHardwareMeshes
+  } | null
   restingFrame: {
     dial: DialHardwareExtents
     under: DynamicHardwareMeshes
@@ -1113,6 +1139,7 @@ export const createDynamicHardwareState = (): DynamicHardwareState => ({
     ["orange", createRope3D("orange")],
     ["cyan", createRope3D("cyan")],
   ]),
+  plugMeshes: new Map(),
   restingCartridges: new Map(),
   cartridgeLifts: LandscapeLayout.cartridges.map(() => 0),
   plugPullZ: { orange: 0, cyan: 0 },
@@ -1122,6 +1149,7 @@ export const createDynamicHardwareState = (): DynamicHardwareState => ({
   transparentBuilder: createMeshBuilder(4096, 8192),
   lastWiredTo: { orange: "", cyan: "" },
   moving: true,
+  mobileFrame: null,
   restingFrame: null,
   lastLayoutMode: "landscape",
 })
@@ -1672,7 +1700,7 @@ const addTrayCartridge = (dyn: DynamicHardwareState, ob: MeshBuilder, cart: Cart
     let mesh = dyn.restingCartridges.get(cart)
 
     if (mesh === undefined) {
-      const builder = createMeshBuilder(512, 1024)
+      const builder = createMeshBuilder(512, 1024, ob.detail)
       addCartridge(builder, { ...cart, lift: 0, accentRgb: workById(cart.id)?.accentRgb })
       mesh = builder.build()
       dyn.restingCartridges.set(cart, mesh)
@@ -1684,12 +1712,34 @@ const addTrayCartridge = (dyn: DynamicHardwareState, ob: MeshBuilder, cart: Cart
   }
 }
 
+const addFlyingCartridge = (
+  dyn: DynamicHardwareState,
+  cart: CartridgeLayout,
+  i: number,
+  launching: LaunchingCartridge3D,
+  layout: RackLayoutSpec
+): void => {
+  if (launching.ejecting === true) {
+    dyn.cartridgeLifts[i] = 0
+  }
+
+  const startLift = launching.ejecting === true ? 0 : (dyn.cartridgeLifts[i] ?? 0)
+
+  addCartridge(dyn.opaqueBuilder, {
+    ...cart,
+    lift: 0,
+    accentRgb: workById(cart.id)?.accentRgb,
+    ...cartridgeFlightPose(cart, startLift, launching.insertProgress, launching.settleMs ?? 0, layout),
+  })
+}
+
 const addDynamicCartridges = (
   dyn: DynamicHardwareState,
   ob: MeshBuilder,
   state: RackSceneState,
   dtSec: number,
-  layout: RackLayoutSpec
+  layout: RackLayoutSpec,
+  deferFlight = false
 ): void => {
   const liftSpeed = state.reducedMotion ? 1 : 1 - Math.exp(-Math.min(0.05, Math.max(0.004, dtSec)) * 14)
   const launching = state.launchingCartridge ?? null
@@ -1702,18 +1752,10 @@ const addDynamicCartridges = (
     }
 
     if (launching !== null && launching.workId === cart.id) {
-      if (launching.ejecting === true) {
-        dyn.cartridgeLifts[i] = 0
+      if (!deferFlight) {
+        addFlyingCartridge(dyn, cart, i, launching, layout)
       }
 
-      const startLift = launching.ejecting === true ? 0 : (dyn.cartridgeLifts[i] ?? 0)
-
-      addCartridge(ob, {
-        ...cart,
-        lift: 0,
-        accentRgb: workById(cart.id)?.accentRgb,
-        ...cartridgeFlightPose(cart, startLift, launching.insertProgress, launching.settleMs ?? 0, layout),
-      })
       continue
     }
 
@@ -1754,7 +1796,7 @@ const addSelectionRings = (ob: MeshBuilder, state: RackSceneState, layout: RackL
       rInner,
       rOuter,
       0.155,
-      24,
+      ob.detail === "mobile" ? 20 : 24,
       MatId.emissiveLed,
       ringColor
     )
@@ -1804,7 +1846,8 @@ const addCablePaths = (
     dyn.moving = resolveRopeContact(inner.rope, outer.rope, spacing, reducedMotion) || dyn.moving
   }
 
-  const curves = paths.map((path) => sampleRopeSpline(path.rope, 52))
+  const mobile = ob.detail === "mobile"
+  const curves = paths.map((path) => sampleRopeSpline(path.rope, mobile ? 34 : 52))
   const [first, second] = curves
 
   if (first && second) {
@@ -1813,7 +1856,7 @@ const addCablePaths = (
 
   for (const [i, path] of paths.entries()) {
     const spline = curves[i] ?? []
-    addCableTube(ob, computeTubeFrames(spline), radius, path.color, 18)
+    addCableTube(ob, computeTubeFrames(spline), radius, path.color, mobile ? 10 : 18)
     writeCableShadow(dyn.cableShadow, path.id === "orange" ? 0 : CableShadowPoints * 4, spline, radius)
     updateCableShadowBounds(dyn, path.id)
   }
@@ -1843,10 +1886,59 @@ const plugClearance = (state: RackSceneState, id: CableId, layout: RackLayoutSpe
   return 0.99 * smootherStep(1 - Math.min(distance(otherStart), distance(otherEnd)) / 0.55)
 }
 
+const placeJackPlug = (
+  dyn: DynamicHardwareState,
+  layout: RackLayoutSpec,
+  cable: CableId,
+  base: Vec3,
+  pull: number
+): void => {
+  const ob = dyn.opaqueBuilder
+  const color = cable === "orange" ? OrangePlugColor : CyanPlugColor
+
+  if (ob.detail === "full" || layout.mode === "landscape") {
+    addJackPlug(mountedBuilder(ob, layout, base.y), base, color, pull)
+
+    return
+  }
+
+  const extended = pull > 0.04
+  const key = `${cable}:${extended}`
+  let plug = dyn.plugMeshes.get(key)
+
+  if (plug === undefined) {
+    const builder = createMeshBuilder(640, 1536, "mobile")
+    const offset = extended ? 1 : 0
+    addJackPlug(builder, vec3(0, 0, -offset), color, offset)
+    plug = builder.build()
+    dyn.plugMeshes.set(key, plug)
+  }
+
+  ob.append(plug, vec3(base.x, base.y, base.z + pull))
+}
+
+const addPlugWithShadow = (
+  dyn: DynamicHardwareState,
+  layout: RackLayoutSpec,
+  id: CableId,
+  center: Vec3,
+  pull: number
+): void => {
+  placeJackPlug(dyn, layout, id, center, pull)
+  addHardwareShadow(
+    shadowReceiver(dyn.transparentBuilder, layout, center.y),
+    center.x,
+    center.y,
+    center.z,
+    0.129,
+    0.129,
+    0.64 + pull
+  )
+}
+
 const addDynamicCablesAndPlugs = (
   dyn: DynamicHardwareState,
   ob: MeshBuilder,
-  tb: MeshBuilder,
   state: RackSceneState,
   dtSec: number,
   layout: RackLayoutSpec
@@ -1865,7 +1957,6 @@ const addDynamicCablesAndPlugs = (
 
     const fromJack = jackById(cable.from, layout)
     const isDraggingThis = state.drag !== null && state.drag.cableId === cable.id
-    const plugColor = cable.id === "orange" ? OrangePlugColor : CyanPlugColor
     const cableColor = cable.id === "orange" ? OrangeCableColor : CyanCableColor
     const targetPull = isDraggingThis ? 0.52 : 0
     dyn.plugPullZ[cable.id] += (targetPull - dyn.plugPullZ[cable.id]) * pullLerp
@@ -1885,8 +1976,11 @@ const addDynamicCablesAndPlugs = (
       continue
     }
 
-    addJackPlug(mountedBuilder(ob, layout, fromJack.center.y), fromJack.center, plugColor, 0)
-    addJackPlug(mountedBuilder(ob, layout, endBase.y), endBase, plugColor, pullZ)
+    if (ob.detail === "full" || layout.mode === "landscape" || cable.to === null) {
+      addPlugWithShadow(dyn, layout, cable.id, fromJack.center, 0)
+    }
+
+    addPlugWithShadow(dyn, layout, cable.id, endBase, pullZ)
 
     const exitPoint = (base: Vec3, pull: number) => {
       const place = onApron(layout, base.y) ? apronPoint : vec3
@@ -1913,24 +2007,6 @@ const addDynamicCablesAndPlugs = (
 
     dyn.moving ||= !rope.settled || Math.abs(pullZ - targetPull) > 1e-5
     paths.push({ id: cable.id, rope, color: cableColor })
-    addHardwareShadow(
-      shadowReceiver(tb, layout, fromJack.center.y),
-      fromJack.center.x,
-      fromJack.center.y,
-      fromJack.center.z,
-      0.129,
-      0.129,
-      0.64
-    )
-    addHardwareShadow(
-      shadowReceiver(tb, layout, endBase.y),
-      endBase.x,
-      endBase.y,
-      endBase.z,
-      0.129,
-      0.129,
-      0.64 + pullZ
-    )
   }
 
   addCablePaths(ob, dyn, paths, layout.cableRadius, state.reducedMotion)
@@ -2150,8 +2226,7 @@ const meshStateFields = [
 const hasIdleControls = (state: RackSceneState) =>
   state.drag === null && (state.launchingCartridge ?? null) === null && state.selectedOutput === null
 
-const sameStationaryHardware = (a: RackSceneState, b: RackSceneState) =>
-  hasIdleControls(b) &&
+const samePanelHardware = (a: RackSceneState, b: RackSceneState) =>
   a.wiring.cyan === b.wiring.cyan &&
   a.wiring.orange === b.wiring.orange &&
   meshStateFields.every((key) => a[key] === b[key])
@@ -2269,7 +2344,7 @@ const reuseRestingFrame = (
 ): DynamicHardwareMeshes | null => {
   const cached = dyn.restingFrame
 
-  if (cached?.layout !== layout || !sameStationaryHardware(cached.state, state)) {
+  if (cached?.layout !== layout || !hasIdleControls(state) || !samePanelHardware(cached.state, state)) {
     return null
   }
 
@@ -2305,18 +2380,135 @@ const reuseRestingFrame = (
   return meshes
 }
 
+const addFixedPlugs = (dyn: DynamicHardwareState, layout: RackLayoutSpec, wiring: PatchWiring) => {
+  for (const cable of cablesOf(wiring)) {
+    if (cable.to !== null) {
+      addPlugWithShadow(dyn, layout, cable.id, jackById(cable.from, layout).center, 0)
+    }
+  }
+}
+
+const canReuseMobileControls = (
+  cached: DynamicHardwareState["mobileFrame"],
+  state: RackSceneState,
+  layout: RackLayoutSpec
+): cached is NonNullable<DynamicHardwareState["mobileFrame"]> =>
+  cached?.layout === layout &&
+  cached.state.launchingCartridge?.workId === state.launchingCartridge?.workId &&
+  samePanelHardware(cached.state, state)
+
+const addMobileControls = (
+  dyn: DynamicHardwareState,
+  state: RackSceneState,
+  dtSec: number,
+  layout: RackLayoutSpec
+): void => {
+  const { opaqueBuilder: ob, transparentBuilder: tb } = dyn
+  addSwitchesAndLeds(dyn, tb, dtSec, ob, state, layout)
+  addDynamicPushButtons(dyn, ob, tb, state, dtSec, layout)
+  addDynamicCartridges(dyn, ob, state, dtSec, layout, true)
+  addFixedPlugs(dyn, layout, state.wiring)
+
+  if (state.launchingCartridge) {
+    addDynamicCablesAndPlugs(dyn, ob, state, dtSec, layout)
+  }
+}
+
+const addMobileMotion = (
+  dyn: DynamicHardwareState,
+  state: RackSceneState,
+  dtSec: number,
+  layout: RackLayoutSpec
+): void => {
+  const { launchingCartridge } = state
+  addSelectionRings(dyn.opaqueBuilder, state, layout)
+
+  if (launchingCartridge) {
+    const i = layout.cartridges.findIndex((cart) => cart.id === launchingCartridge.workId)
+    const cart = layout.cartridges[i]
+
+    if (cart !== undefined) {
+      addFlyingCartridge(dyn, cart, i, launchingCartridge, layout)
+    }
+  } else {
+    addDynamicCablesAndPlugs(dyn, dyn.opaqueBuilder, state, dtSec, layout)
+  }
+}
+
+const buildMobileHardware = (
+  dyn: DynamicHardwareState,
+  state: RackSceneState,
+  dtSec: number,
+  layout: RackLayoutSpec,
+  settled: boolean
+): DynamicHardwareMeshes => {
+  const { opaqueBuilder: ob, transparentBuilder: tb } = dyn
+  const cached = dyn.mobileFrame
+
+  const matching = canReuseMobileControls(cached, state, layout)
+
+  const keepDials = matching && sameDialHardware(cached.state, state)
+  const keepCables = matching && settled && hasIdleControls(cached.state) && hasIdleControls(state)
+
+  if (keepDials && keepCables) {
+    return cached.meshes
+  }
+
+  if (!keepDials) {
+    addDialHardware(dyn, state, layout)
+  }
+
+  const dials = keepDials ? cached.dials : buildMeshes(dyn)
+  const keepControls = matching && sameMeshesExtent(cached.dials, dials)
+
+  if (keepControls) {
+    resetMeshes(dyn, cached.prefix)
+  } else {
+    addMobileControls(dyn, state, dtSec, layout)
+  }
+
+  const prefix = keepControls ? cached.prefix : buildMeshes(dyn)
+  const controlsSettled = !dyn.moving
+  const keepTail = keepControls && keepCables
+
+  if (keepTail) {
+    resetMeshes(dyn, cached.meshes)
+  } else {
+    addMobileMotion(dyn, state, dtSec, layout)
+  }
+
+  const meshes = {
+    opaque: ob.build(prefix.opaque, keepDials ? undefined : dials.opaque, keepTail),
+    transparent: tb.build(prefix.transparent, keepDials ? undefined : dials.transparent, keepTail),
+  }
+
+  dyn.mobileFrame = controlsSettled ? { layout, state, dials, prefix, meshes } : null
+
+  return meshes
+}
+
 export const buildDynamicHardwareMeshes = (
   dyn: DynamicHardwareState,
   state: RackSceneState,
   dtSec: number,
-  layout: RackLayoutSpec = getRackLayout(state.layoutMode ?? "landscape")
+  layout: RackLayoutSpec = getRackLayout(state.layoutMode ?? "landscape"),
+  detail = layoutDetail(layout)
 ): DynamicHardwareMeshes => {
+  if (dyn.opaqueBuilder.detail !== detail) {
+    dyn.opaqueBuilder.detail = detail
+    dyn.transparentBuilder.detail = detail
+    dyn.restingCartridges.clear()
+    dyn.restingFrame = null
+    dyn.mobileFrame = null
+  }
+
   const reused = reuseRestingFrame(dyn, state, layout)
 
   if (reused !== null) {
     return reused
   }
 
+  const settled = !dyn.moving
   dyn.restingFrame = null
   dyn.moving = false
   const ob = dyn.opaqueBuilder
@@ -2344,6 +2536,11 @@ export const buildDynamicHardwareMeshes = (
     dyn.lastWiredTo[cableId] = wiredTo
   }
 
+  if (detail === "mobile" && layout.mode === "portrait") {
+    return buildMobileHardware(dyn, state, dtSec, layout, settled)
+  }
+
+  dyn.mobileFrame = null
   addUnderPaper(ob, state, layout)
   const under = buildMeshes(dyn)
   addTopPaper(ob, tb, state, layout)
@@ -2352,7 +2549,7 @@ export const buildDynamicHardwareMeshes = (
   addDynamicPushButtons(dyn, ob, tb, state, dtSec, layout)
   addDynamicCartridges(dyn, ob, state, dtSec, layout)
   addSelectionRings(ob, state, layout)
-  addDynamicCablesAndPlugs(dyn, ob, tb, state, dtSec, layout)
+  addDynamicCablesAndPlugs(dyn, ob, state, dtSec, layout)
 
   const prefix = { opaque: ob.build(), transparent: tb.build() }
   const dial = addDialHardware(dyn, state, layout)

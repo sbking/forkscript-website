@@ -5,6 +5,7 @@ import { works } from "#domain/catalog"
 import type { PatchRun } from "#domain/patchbay"
 import { defaultWiring, formatHandlerSnippet, resolvePatch } from "#domain/patchbay"
 
+import { shouldApplyRackParallax } from "../src/components/rack3d-stage.ts"
 import { handlerSources } from "../src/guest/patchbay.guest.bundle.ts"
 import {
   CartridgeSeatLeadSec,
@@ -30,6 +31,8 @@ import type { CrtTextureState } from "../src/render/rack3d/crt-texture.ts"
 import {
   colorSingleRepatchPrompt,
   createCrtFrameMatcher,
+  createCrtUploadTracker,
+  crtGhostRect,
   crtTextureKey,
   mazeSingleRepatchPrompt,
   pickCrtTraceAtUv,
@@ -121,7 +124,12 @@ import {
 import type { AtlasPixelRect, PanelAtlasState } from "../src/render/rack3d/panel-atlas.ts"
 import { panelAtlasDirtyRects, plainPatchSummary } from "../src/render/rack3d/panel-atlas.ts"
 import { getPostitHitZones, PostitNoteCount } from "../src/render/rack3d/postit-art.ts"
-import { createRackFramePacer, createUiAnchorProjector, rackDisplaySettings } from "../src/render/rack3d/renderer.ts"
+import {
+  createRackBackdrop,
+  createRackFramePacer,
+  createUiAnchorProjector,
+  rackDisplaySettings,
+} from "../src/render/rack3d/renderer.ts"
 import {
   buildDynamicHardwareMeshes,
   buildStaticHardwareMesh,
@@ -1237,9 +1245,8 @@ describe("Rack3D texture invalidation and recessed code glass", () => {
 
     assert.notStrictEqual(crtTextureKey(ghostState), crtTextureKey({ ...ghostState, animTimeMs: 10 }))
     const mobile = { ...ghostState, isTouchNarrow: true }
-    assert.strictEqual(crtTextureKey(mobile), crtTextureKey({ ...mobile, animTimeMs: 32 }))
-    assert.notStrictEqual(crtTextureKey(mobile), crtTextureKey({ ...mobile, animTimeMs: 33 }))
-    assert.strictEqual(crtTextureKey({ ...mobile, animTimeMs: 33 }), crtTextureKey({ ...mobile, animTimeMs: 65 }))
+    assert.notStrictEqual(crtTextureKey(mobile), crtTextureKey({ ...mobile, animTimeMs: 16 }))
+    assert.notStrictEqual(crtTextureKey({ ...mobile, animTimeMs: 16 }), crtTextureKey({ ...mobile, animTimeMs: 32 }))
     assert.notStrictEqual(crtTextureKey(mobile), crtTextureKey(ghostState))
     assert.strictEqual(
       crtTextureKey({ ...ghostState, reducedMotion: true, animTimeMs: 0 }),
@@ -1251,11 +1258,13 @@ describe("Rack3D texture invalidation and recessed code glass", () => {
     for (const width of [390, 430]) {
       assert.deepStrictEqual(rackDisplaySettings("portrait", width, true, 3), {
         isTouchNarrow: true,
-        dpr: 1.5,
+        dpr: 3,
         crtSize: 768,
       })
     }
 
+    const large = rackDisplaySettings("portrait", 920, true, 3, 1220)
+    assert.isAtMost(920 * 1220 * large.dpr ** 2, 3_650_001)
     assert.strictEqual(rackDisplaySettings("portrait", 390, false, 1).dpr, 1)
     assert.strictEqual(rackDisplaySettings("landscape", 844, true, 3).crtSize, 768)
     assert.strictEqual(rackDisplaySettings("landscape", 844, false, 3).crtSize, 1280)
@@ -1266,34 +1275,175 @@ describe("Rack3D texture invalidation and recessed code glass", () => {
     })
   })
 
-  it("paces only idle portrait frames across 60 and 120 Hz, including millisecond timestamp jitter", () => {
+  it("draws every 60 Hz frame on mobile and alternates 120 Hz callbacks without throttling the desktop", () => {
     for (const hz of [60, 120]) {
       const due = createRackFramePacer()
+      const desktop = createRackFramePacer()
       const times: number[] = []
 
       for (let i = 0; i < hz * 3; i += 1) {
         const ts = Math.round((i * 1000) / hz) + (i % 3) - 1
 
-        if (due(ts, true, false, 1000)) {
+        if (due(ts, true)) {
           times.push(i)
         }
+
+        assert.isTrue(desktop(ts, false))
       }
 
       assert.deepStrictEqual(
         times,
-        Array.from({ length: 90 }, (_, i) => (i * hz) / 30)
+        Array.from({ length: 180 }, (_, i) => (i * hz) / 60)
       )
+      assert.isTrue(due(5300, true))
     }
 
-    const due = createRackFramePacer()
-    assert.isTrue(due(1000, true, false, 1000))
-    assert.isFalse(due(1008, true, false, 1008))
-    assert.isTrue(due(1016, true, false, 0))
-    assert.isTrue(due(1024, true, false, 8))
-    assert.isTrue(due(1465, true, false, 449))
-    assert.isFalse(due(1473, true, false, 457))
-    assert.isTrue(due(1481, true, true, 465))
-    assert.isTrue(due(1489, false, false, 473))
+    const dragDue = createRackFramePacer()
+
+    for (let i = 0; i < 60; i += 1) {
+      const eventTime = 100 + (i * 1000) / 60
+      assert.isTrue(dragDue(eventTime, true, true))
+      assert.isFalse(dragDue(eventTime + 4, true))
+      assert.isFalse(dragDue(eventTime + 8, true, true))
+      assert.isFalse(dragDue(eventTime + 12, true))
+    }
+
+    assert.isTrue(dragDue(1102, true))
+
+    for (const hz of [60, 120]) {
+      const paced = createRackFramePacer()
+      let rendered = 0
+
+      for (let i = 0; i < hz; i += 1) {
+        const t = (i * 1000) / hz
+
+        if (i % 6 !== 3 && paced(t - 1, true, true)) {
+          rendered += 1
+        }
+
+        if (paced(t, true)) {
+          rendered += 1
+        }
+      }
+
+      assert.strictEqual(rendered, 60)
+    }
+
+    assert.isFalse(shouldApplyRackParallax("touch"))
+    assert.isTrue(shouldApplyRackParallax("mouse"))
+    assert.isTrue(shouldApplyRackParallax("pen"))
+  })
+
+  it("keeps mobile glass at the end of the static buffer and reuses settled controls during a drag", () => {
+    const layout = PortraitLayout
+    assert.strictEqual(layout.atlasWidth, 1536)
+    assert.strictEqual(layout.atlasHeight, 960)
+    const mesh = buildStaticHardwareMesh(layout)
+    const glass = mesh.indices.filter((i) => mesh.vertices[i * VertexStrideFloats + 8] === MatId.crtGlass)
+    assert.strictEqual(glass.length, 6)
+    assert.deepStrictEqual(mesh.indices.slice(-6), glass)
+    const dyn = createDynamicHardwareState()
+
+    const scene = {
+      layoutMode: "portrait",
+      programId: "maze",
+      wiring: defaultWiring,
+      budgetLimit: 40,
+      samples: 24,
+      singleBias: "high",
+      audioEnabled: true,
+      selectedOutput: null,
+      hoveredCartridge: null,
+      hoveredTraceId: null,
+      selectedTraceId: null,
+      failure: null,
+      run: null,
+      drag: null,
+      clock: 0,
+      reducedMotion: true,
+    } as const
+
+    const resting = buildDynamicHardwareMeshes(dyn, scene, 1 / 60, layout)
+    const idle = buildDynamicHardwareMeshes(dyn, { ...scene, clock: 17 }, 1 / 60, layout)
+    assert.strictEqual(resting, idle)
+    const draw = createRackBackdrop()
+    const camera = computeCameraMatrices(createCameraRig(layout), 390, 844, layout)
+    assert.isTrue(draw.needsRender(resting, camera, 0, 0))
+    assert.isFalse(draw.needsRender(idle, camera, 0, 0))
+    assert.isTrue(draw.needsRender(idle, camera, 1, 0))
+    assert.isTrue(draw.needsRender(idle, camera, 1, 0.8))
+    assert.isTrue(draw.needsRender(idle, camera, 1, 0))
+    assert.isFalse(draw.needsRender(idle, camera, 1, 0))
+    draw.invalidate()
+    assert.isTrue(draw.needsRender(idle, camera, 1, 0))
+    const shifted = computeCameraMatrices(createCameraRig(layout), 430, 844, layout)
+    assert.isTrue(draw.needsRender(idle, shifted, 1, 0))
+    assert.isTrue(draw.needsRender({ ...idle, transparent: { ...idle.transparent } }, shifted, 1, 0))
+    assert.isTrue(draw.needsRender({ ...idle, opaque: { ...idle.opaque } }, shifted, 1, 0))
+
+    for (const x of [0.25, 1, -2, 3]) {
+      const drag = { cableId: "orange", from: "code-out", worldPos: vec3(x, 0.5, 0), hoveredTarget: null } as const
+      const frame = buildDynamicHardwareMeshes(dyn, { ...scene, drag }, 1 / 60, layout)
+      assert.strictEqual(frame.opaque.prefix, resting.opaque.prefix)
+      assert.strictEqual(frame.transparent.prefix, resting.transparent.prefix)
+      const total = frame.opaque.indexCount + frame.transparent.indexCount
+      const cached = (frame.opaque.prefix?.indexCount ?? 0) + (frame.transparent.prefix?.indexCount ?? 0)
+      assert.isAtMost((total + mesh.indexCount) / 3, 18_000)
+      assert.isAtMost((total - cached) / 3, 6000)
+      assert.isTrue(draw.needsRender(frame, camera, 1, 0))
+    }
+
+    const released = buildDynamicHardwareMeshes(dyn, scene, 1 / 60, layout)
+    const clean = buildDynamicHardwareMeshes(createDynamicHardwareState(), scene, 1 / 60, layout)
+    assert.deepStrictEqual(released.opaque.indices, clean.opaque.indices)
+    const cableStart = released.opaque.prefix?.vertices.length
+    assert.isDefined(cableStart)
+    assert.deepStrictEqual(released.opaque.vertices.slice(0, cableStart), clean.opaque.vertices.slice(0, cableStart))
+    assert.deepStrictEqual(released.transparent.vertices, clean.transparent.vertices)
+    assert.strictEqual(dyn.plugPullZ.orange, 0)
+    assert.isTrue(draw.needsRender(released, camera, 1, 0))
+    assert.isFalse(draw.needsRender(buildDynamicHardwareMeshes(dyn, scene, 1 / 60, layout), camera, 1, 0))
+    const turned = buildDynamicHardwareMeshes(dyn, { ...scene, budgetLimit: 48 }, 1 / 60, layout)
+    assert.strictEqual(turned.opaque.prefix, released.opaque.prefix)
+    assert.isTrue(turned.opaque.tailUnchanged)
+    assert.isDefined(turned.opaque.head)
+    assert.isTrue(draw.needsRender(turned, camera, 1, 0))
+
+    const plugIndices = (surface: typeof turned.opaque) =>
+      surface.indices.filter((i) => surface.vertices[i * VertexStrideFloats + 8] === MatId.plugBody).length
+
+    const connected = plugIndices(turned.opaque)
+    assert.isAbove(connected, 0)
+    const disconnected = { ...scene, wiring: { orange: null, cyan: null } }
+    const empty = buildDynamicHardwareMeshes(dyn, disconnected, 1 / 60, layout)
+    assert.notStrictEqual(empty.opaque.prefix, turned.opaque.prefix)
+    assert.strictEqual(plugIndices(empty.opaque), 0)
+    const drag = { cableId: "cyan", from: "cap-thru", worldPos: vec3(1, 0.5, 0), hoveredTarget: null } as const
+    const loose = buildDynamicHardwareMeshes(dyn, { ...disconnected, drag }, 1 / 60, layout)
+    assert.strictEqual(loose.opaque.prefix, empty.opaque.prefix)
+    assert.strictEqual(plugIndices(loose.opaque), connected / 2)
+    assert.strictEqual(plugIndices(buildDynamicHardwareMeshes(dyn, scene, 1 / 60, layout).opaque), connected)
+
+    const flight = (insertProgress: number) =>
+      ({
+        ...scene,
+        launchingCartridge: {
+          workId: "forkcheck",
+          phase: "inserting",
+          insertProgress,
+          lockInProgress: 0,
+          expandProgress: 0,
+        },
+      }) as const
+
+    const first = buildDynamicHardwareMeshes(dyn, flight(0.1), 1 / 60, layout)
+    const second = buildDynamicHardwareMeshes(dyn, flight(0.3), 1 / 60, layout)
+    assert.strictEqual(first.opaque.prefix, second.opaque.prefix)
+    assert.notStrictEqual(first.opaque, second.opaque)
+    assert.isBelow((second.opaque.indexCount - (second.opaque.prefix?.indexCount ?? 0)) / 3, 1000)
+    const afterFlight = buildDynamicHardwareMeshes(dyn, scene, 1 / 60, layout)
+    assert.notStrictEqual(afterFlight.opaque.prefix, second.opaque.prefix)
+    assert.strictEqual(afterFlight.opaque.indexCount, clean.opaque.indexCount)
   })
 
   it("reuses projections by matrix value and invalidates on camera, viewport, layout and paper motion", () => {
@@ -1480,6 +1630,30 @@ it.layer(PatchVm.layerInline)("CRT layers and trace picking across all four scop
         }
 
         const matches = createCrtFrameMatcher(state, target)
+        const dirty = crtGhostRect(state, target.width)
+        assert.isNotNull(dirty)
+
+        if (dirty !== null) {
+          assert.isAtLeast(dirty.x, 0)
+          assert.isAtLeast(dirty.y, 0)
+          assert.isAtMost(dirty.x + dirty.w, target.width)
+          assert.isAtMost(dirty.y + dirty.h, target.height)
+          assert.isBelow(dirty.w * dirty.h, target.width * target.height)
+
+          if (programId === "maze") {
+            assert.isBelow(dirty.x + dirty.w, target.width / 2)
+            assert.isBelow(dirty.w * dirty.h, (target.width * target.height) / 4)
+          }
+        }
+
+        assert.isNull(crtGhostRect({ ...state, isTouchNarrow: false }, target.width))
+        assert.isNull(crtGhostRect({ ...state, hoveredTraceId: 0 }, target.width))
+        const upload = createCrtUploadTracker()
+        assert.deepStrictEqual(upload(state, false), { dirtyRect: null })
+        const tick = { ...state, animTimeMs: 17 }
+        assert.isNull(upload(tick, true))
+        assert.deepStrictEqual(upload(tick, false), { dirtyRect: dirty })
+        assert.isNull(upload(tick, false))
         const later = { ...state, animTimeMs: 2390 }
         assert.isTrue(matches(later, { ...target }), programId)
         assert.notStrictEqual(crtTextureKey(state), crtTextureKey(later))
@@ -1505,6 +1679,7 @@ it.layer(PatchVm.layerInline)("CRT layers and trace picking across all four scop
         for (const change of [
           { run: { ...run } },
           { budgetLimit: budgetLimit + 1 },
+          { wiring: { orange: "branch-in", cyan: null } as const },
           { resolved: resolvePatch({ orange: "branch-in", cyan: null }) },
           { resolved: resolvePatch({ orange: null, cyan: null }) },
           { selectedTraceId: 2 },
@@ -1516,6 +1691,8 @@ it.layer(PatchVm.layerInline)("CRT layers and trace picking across all four scop
           { aspectRatio: 1.65 },
         ]) {
           assert.isFalse(matches({ ...state, ...change }, target), programId)
+          assert.deepStrictEqual(upload({ ...state, ...change }, true), { dirtyRect: null })
+          assert.deepStrictEqual(upload(state, true), { dirtyRect: null })
         }
 
         const paused = yield* vm.runPatch({

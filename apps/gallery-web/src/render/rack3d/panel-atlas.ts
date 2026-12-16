@@ -40,9 +40,7 @@ export interface PanelAtlasState {
   readonly run: PatchRun | null
 }
 
-const AtlasLogicalWidth = 2048
-
-const AtlasLogicalHeight = 1280
+const AtlasPixelScale = 1.5
 
 interface AtlasProjector {
   readonly x: (worldX: number) => number
@@ -56,12 +54,12 @@ interface AtlasProjector {
 const makeProjector = (layout: RackLayoutSpec): AtlasProjector => {
   const spanX = layout.atlasWorldX1 - layout.atlasWorldX0
   const spanY = layout.atlasWorldY1 - layout.atlasWorldY0
-  const pxPerUnitX = (layout.atlasUMax * AtlasLogicalWidth) / spanX
-  const pxPerUnitY = (layout.atlasVMax * AtlasLogicalHeight) / spanY
+  const pxPerUnitX = (layout.atlasUMax * (layout.atlasWidth / AtlasPixelScale)) / spanX
+  const pxPerUnitY = (layout.atlasVMax * (layout.atlasHeight / AtlasPixelScale)) / spanY
 
   return {
-    x: (worldX: number) => worldToAtlasUvFor(worldX, 0, layout)[0] * AtlasLogicalWidth,
-    y: (worldY: number) => worldToAtlasUvFor(0, worldY, layout)[1] * AtlasLogicalHeight,
+    x: (worldX: number) => worldToAtlasUvFor(worldX, 0, layout)[0] * (layout.atlasWidth / AtlasPixelScale),
+    y: (worldY: number) => worldToAtlasUvFor(0, worldY, layout)[1] * (layout.atlasHeight / AtlasPixelScale),
     w: (worldW: number) => worldW * pxPerUnitX,
     h: (worldH: number) => worldH * pxPerUnitY,
     scale: Math.min(pxPerUnitX, pxPerUnitY) / 148,
@@ -1850,24 +1848,20 @@ const toggleLegendsWorldRect = (layout: RackLayoutSpec): Rect2D => {
 
 const toAtlasPixels = (rect: Rect2D, layout: RackLayoutSpec): AtlasPixelRect => {
   const proj = makeProjector(layout)
-  const sx = layout.atlasWidth / AtlasLogicalWidth
-  const sy = layout.atlasHeight / AtlasLogicalHeight
-  const left = Math.max(0, Math.floor(proj.x(rect.x0 - RegionPadWorld) * sx))
-  const right = Math.min(layout.atlasWidth, Math.ceil(proj.x(rect.x1 + RegionPadWorld) * sx))
-  const top = Math.max(0, Math.floor(proj.y(rect.y1 + RegionPadWorld) * sy))
-  const bottom = Math.min(layout.atlasHeight, Math.ceil(proj.y(rect.y0 - RegionPadWorld) * sy))
+  const left = Math.max(0, Math.floor(proj.x(rect.x0 - RegionPadWorld) * AtlasPixelScale))
+  const right = Math.min(layout.atlasWidth, Math.ceil(proj.x(rect.x1 + RegionPadWorld) * AtlasPixelScale))
+  const top = Math.max(0, Math.floor(proj.y(rect.y1 + RegionPadWorld) * AtlasPixelScale))
+  const bottom = Math.min(layout.atlasHeight, Math.ceil(proj.y(rect.y0 - RegionPadWorld) * AtlasPixelScale))
 
   return { x: left, y: top, w: Math.max(0, right - left), h: Math.max(0, bottom - top) }
 }
 
 const toWidgetPixels = (rect: Rect2D, layout: RackLayoutSpec): AtlasPixelRect => {
   const proj = makeProjector(layout)
-  const sx = layout.atlasWidth / AtlasLogicalWidth
-  const sy = layout.atlasHeight / AtlasLogicalHeight
-  const left = Math.max(0, Math.floor(proj.x(rect.x0) * sx) - 2)
-  const right = Math.min(layout.atlasWidth, Math.ceil(proj.x(rect.x1) * sx) + 2)
-  const top = Math.max(0, Math.floor(proj.y(rect.y1) * sy) - 2)
-  const bottom = Math.min(layout.atlasHeight, Math.ceil(proj.y(rect.y0) * sy) + 2)
+  const left = Math.max(0, Math.floor(proj.x(rect.x0) * AtlasPixelScale) - 2)
+  const right = Math.min(layout.atlasWidth, Math.ceil(proj.x(rect.x1) * AtlasPixelScale) + 2)
+  const top = Math.max(0, Math.floor(proj.y(rect.y1) * AtlasPixelScale) - 2)
+  const bottom = Math.min(layout.atlasHeight, Math.ceil(proj.y(rect.y0) * AtlasPixelScale) + 2)
 
   return { x: left, y: top, w: Math.max(0, right - left), h: Math.max(0, bottom - top) }
 }
@@ -1982,20 +1976,23 @@ const paintAtlasWidgets = (
   dirtyRects: readonly AtlasPixelRect[] | null
 ): void => {
   const layout = state.layout ?? LandscapeLayout
-  const scaleX = layout.atlasWidth / AtlasLogicalWidth
-  const scaleY = layout.atlasHeight / AtlasLogicalHeight
   const proj = makeProjector(layout)
   const shouldPaint = (id: AtlasWidgetId): boolean => widgets === null || widgets.has(id)
 
   ctx.save()
-  ctx.scale(scaleX, scaleY)
+  ctx.scale(AtlasPixelScale, AtlasPixelScale)
   ctx.fillStyle = "#12151a"
 
   if (dirtyRects === null) {
-    ctx.fillRect(0, 0, AtlasLogicalWidth, AtlasLogicalHeight)
+    ctx.fillRect(0, 0, layout.atlasWidth / AtlasPixelScale, layout.atlasHeight / AtlasPixelScale)
   } else {
     for (const r of dirtyRects) {
-      ctx.fillRect(r.x / scaleX - 1, r.y / scaleY - 1, r.w / scaleX + 2, r.h / scaleY + 2)
+      ctx.fillRect(
+        r.x / AtlasPixelScale - 1,
+        r.y / AtlasPixelScale - 1,
+        r.w / AtlasPixelScale + 2,
+        r.h / AtlasPixelScale + 2
+      )
     }
   }
 

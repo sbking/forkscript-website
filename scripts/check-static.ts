@@ -63,7 +63,7 @@ const readHead = (nodes: readonly DefaultTreeAdapterTypes.Element[], base: strin
     if (element.tagName === "meta") {
       const key = attrs.get("property") ?? attrs.get("name") ?? ""
 
-      if (["og:url", "og:image", "twitter:image"].includes(key)) {
+      if (key.startsWith("og:") || key.startsWith("twitter:")) {
         assert.ok(!metadata.has(key), `${base} duplicate ${key}`)
         metadata.set(key, attrs.get("content") ?? "")
       }
@@ -74,6 +74,35 @@ const readHead = (nodes: readonly DefaultTreeAdapterTypes.Element[], base: strin
   assert.ok(titles.length === 1 && title !== "", `${base} expected one nonempty title`)
 
   return { title, metadata }
+}
+
+const checkSocial = (metadata: ReadonlyMap<string, string>, base: string) => {
+  const image = metadata.get("og:image") ?? ""
+  assert.ok(image.startsWith(`${defaultOrigin}/og/`), `${base} incorrect og:image`)
+
+  for (const [key, expected] of Object.entries({
+    "og:type": "website",
+    "og:site_name": "ForkScript",
+    "og:image:type": "image/png",
+    "og:image:width": "1200",
+    "og:image:height": "630",
+    "twitter:card": "summary_large_image",
+    "twitter:image": image,
+  })) {
+    assert.equal(metadata.get(key), expected, `${base} incorrect ${key}`)
+  }
+
+  for (const platform of ["og", "twitter"]) {
+    for (const field of ["title", "description", "image:alt"]) {
+      const key = `${platform}:${field}`
+      assert.match(metadata.get(key) ?? "", /\S/u, `${base} missing or empty ${key}`)
+    }
+  }
+
+  const file = decodeURIComponent(new URL(image).pathname)
+  assert.match(file, /^\/og\/[^/]+\.png$/u, `${base} incorrect og:image path`)
+
+  return file
 }
 
 const inspectPage = (html: string, { base, readyMarker }: Route) => {
@@ -109,11 +138,8 @@ const inspectPage = (html: string, { base, readyMarker }: Route) => {
   assert.equal(metadata.get("canonical"), page, `${base} incorrect canonical`)
   assert.equal(metadata.get("og:url"), page, `${base} incorrect og:url`)
 
-  for (const key of ["og:image", "twitter:image"]) {
-    const image = metadata.get(key) ?? ""
-    assert.ok(image.startsWith(`${defaultOrigin}/og/`), `${base} incorrect ${key}`)
-    reference(image)
-  }
+  const image = checkSocial(metadata, base)
+  paths.add(image)
 
   for (const extension of [".js", ".css"]) {
     assert.ok(
@@ -122,7 +148,7 @@ const inspectPage = (html: string, { base, readyMarker }: Route) => {
     )
   }
 
-  return { title, paths }
+  return { title, paths, image }
 }
 
 export const checkStatic = Effect.fn("Static.check")(function* checkStatic(directory?: string) {
@@ -130,13 +156,16 @@ export const checkStatic = Effect.fn("Static.check")(function* checkStatic(direc
   const path = yield* Path.Path
   const output = directory ?? path.resolve(import.meta.dirname, "../dist/cloudflare")
   const titles = new Set<string>()
+  const images = new Set<string>()
   const files = new Set<string>()
 
   for (const route of routes) {
     const html = yield* fs.readFileString(path.join(output, route.base, "index.html"))
-    const { title, paths } = inspectPage(html, route)
+    const { title, paths, image } = inspectPage(html, route)
     assert.ok(!titles.has(title), `${route.base} duplicate title: ${title}`)
     titles.add(title)
+    assert.ok(!images.has(image), `${route.base} duplicate og:image: ${image}`)
+    images.add(image)
 
     for (const file of paths) {
       const location = path.join(output, file)
