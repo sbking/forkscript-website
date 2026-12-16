@@ -319,6 +319,9 @@ fn fsMain(in: VsOut, @builtin(front_facing) frontFacing: bool) -> @location(0) v
   let dp2 = dpdy(in.worldPos);
   let duv1 = dpdx(in.uv);
   let duv2 = dpdy(in.uv);
+  let mipScale = select(1.0, 0.8, u.material.z > 0.5);
+  let sampleDx = duv1 * mipScale;
+  let sampleDy = duv2 * mipScale;
 
   if (mid == 22) {
     let boundary = min(in.uv, vec2<f32>(1.0) - in.uv);
@@ -387,20 +390,29 @@ fn fsMain(in: VsOut, @builtin(front_facing) frontFacing: bool) -> @location(0) v
     let edgeFringe = 0.60 * smoothstep(0.38, 0.94, radius2);
     let dispersion = centered * inverseSqrt(max(0.01, 2.0 * radius2)) * footprint * edgeFringe;
 
-    var signal = textureSampleGrad(crtTex, linearSampler, uv, duv1, duv2).rgb;
+    var signal = textureSampleGrad(crtTex, linearSampler, uv, sampleDx, sampleDy).rgb;
     if (edgeFringe > 0.0) {
-      signal.r = textureSampleGrad(crtTex, linearSampler, uv + dispersion, duv1, duv2).r;
-      signal.b = textureSampleGrad(crtTex, linearSampler, uv - dispersion, duv1, duv2).b;
+      signal.r = textureSampleGrad(crtTex, linearSampler, uv + dispersion, sampleDx, sampleDy).r;
+      signal.b = textureSampleGrad(crtTex, linearSampler, uv - dispersion, sampleDx, sampleDy).b;
     }
-    let nearStep = texel * 2.2;
-    let farStep = texel * 5.8;
-    let innerHalo = crtScatter(uv + vec2<f32>(nearStep.x, 0.0), 1.5)
-      + crtScatter(uv - vec2<f32>(nearStep.x, 0.0), 1.5)
-      + crtScatter(uv + vec2<f32>(0.0, nearStep.y), 1.5)
-      + crtScatter(uv - vec2<f32>(0.0, nearStep.y), 1.5);
-    let outerHalo = crtScatter(uv + farStep, 3.0) + crtScatter(uv - farStep, 3.0)
-      + crtScatter(uv + vec2<f32>(farStep.x, -farStep.y), 3.0)
-      + crtScatter(uv - vec2<f32>(farStep.x, -farStep.y), 3.0);
+    var innerHalo: vec3<f32>;
+    var outerHalo: vec3<f32>;
+    if (u.material.z > 0.5) {
+      let innerOffset = texel * vec2<f32>(1.22, 0.51);
+      let outerOffset = texel * vec2<f32>(-1.88, 4.55);
+      innerHalo = 2.0 * (crtScatter(uv + innerOffset, 0.76) + crtScatter(uv - innerOffset, 0.76));
+      outerHalo = 2.0 * (crtScatter(uv + outerOffset, 2.26) + crtScatter(uv - outerOffset, 2.26));
+    } else {
+      let nearStep = texel * 2.2;
+      let farStep = texel * 5.8;
+      innerHalo = crtScatter(uv + vec2<f32>(nearStep.x, 0.0), 1.5)
+        + crtScatter(uv - vec2<f32>(nearStep.x, 0.0), 1.5)
+        + crtScatter(uv + vec2<f32>(0.0, nearStep.y), 1.5)
+        + crtScatter(uv - vec2<f32>(0.0, nearStep.y), 1.5);
+      outerHalo = crtScatter(uv + farStep, 3.0) + crtScatter(uv - farStep, 3.0)
+        + crtScatter(uv + vec2<f32>(farStep.x, -farStep.y), 3.0)
+        + crtScatter(uv - vec2<f32>(farStep.x, -farStep.y), 3.0);
+    }
 
     let drive = max(signal.r, max(signal.g, signal.b));
     let beamCurrent = smoothstep(0.11, 0.88, drive);
@@ -494,7 +506,7 @@ fn fsMain(in: VsOut, @builtin(front_facing) frontFacing: bool) -> @location(0) v
     metallic = 0.58;
     roughness = 0.36;
   } else if (mid == 1) {
-    let atlasSample = textureSampleGrad(panelAtlasTex, linearSampler, in.uv, duv1, duv2);
+    let atlasSample = textureSampleGrad(panelAtlasTex, linearSampler, in.uv, sampleDx, sampleDy);
     let grain = 0.96 + 0.04 * sin(in.worldPos.x * 110.0);
     let texCol = toLinear(atlasSample.rgb);
     let lum = dot(atlasSample.rgb, vec3<f32>(0.299, 0.587, 0.114));
@@ -504,7 +516,7 @@ fn fsMain(in: VsOut, @builtin(front_facing) frontFacing: bool) -> @location(0) v
     roughness = mix(0.36, 0.42, isInk);
     emissive = texCol * isInk * 0.38;
   } else if (mid == 2) {
-    let atlasSample = textureSampleGrad(panelAtlasTex, linearSampler, in.uv, duv1, duv2);
+    let atlasSample = textureSampleGrad(panelAtlasTex, linearSampler, in.uv, sampleDx, sampleDy);
     let footprintY = max(abs(dp1.y), abs(dp2.y));
     let strokes = sin(in.worldPos.y * 192.0 + sin(in.worldPos.x * 3.1)) * (1.0-smoothstep(1.0, 3.0, footprintY*192.0));
     let grain = 1.0 + 0.064 * strokes + 0.019 * sin(in.worldPos.y*58.0 + in.worldPos.x*0.82);
@@ -553,7 +565,7 @@ fn fsMain(in: VsOut, @builtin(front_facing) frontFacing: bool) -> @location(0) v
     let shoulder = smoothstep(0.2, 0.62, max(n.y, 0.9 * n.x));
     reflectedLight = vec3<f32>(0.098, 0.07, 0.042) * pow(rimLobe, 14.0) * shoulder;
   } else if (mid == 8) {
-    let atlasSample = textureSampleGrad(panelAtlasTex, linearSampler, in.uv, duv1, duv2);
+    let atlasSample = textureSampleGrad(panelAtlasTex, linearSampler, in.uv, sampleDx, sampleDy);
     let texCol = toLinear(atlasSample.rgb);
     albedo = texCol;
     metallic = 0.06;
@@ -597,8 +609,8 @@ fn fsMain(in: VsOut, @builtin(front_facing) frontFacing: bool) -> @location(0) v
     if (cubbyBack) { reflectedLight = vec3<f32>(0.0); }
   } else if (mid == 19 || mid == 20 || mid == 21) {
     var stock = in.color;
-    if (mid == 19) { stock = textureSampleGrad(paperTop, linearSampler, in.uv, duv1, duv2).rgb; }
-    if (mid == 20) { stock = textureSampleGrad(paperNext, linearSampler, in.uv, duv1, duv2).rgb; }
+    if (mid == 19) { stock = textureSampleGrad(paperTop, linearSampler, in.uv, sampleDx, sampleDy).rgb; }
+    if (mid == 20) { stock = textureSampleGrad(paperNext, linearSampler, in.uv, sampleDx, sampleDy).rgb; }
     let paperBack = mid == 19 && !frontFacing;
     if (paperBack) {
       let back = textureSampleLevel(paperTop, linearSampler, vec2<f32>(0.06, 0.16), 2.0).rgb;
@@ -659,7 +671,7 @@ fn fsMain(in: VsOut, @builtin(front_facing) frontFacing: bool) -> @location(0) v
     roughness = 0.30;
     reflectedLight = albedo * (0.12 + 0.68 * lobe + 0.02 * turning) * max(dot(n, keyL), 0.0);
   } else if (mid == 15) {
-    let ink = toLinear(textureSampleGrad(stickerTex, linearSampler, in.uv, duv1, duv2).rgb);
+    let ink = toLinear(textureSampleGrad(stickerTex, linearSampler, in.uv, sampleDx, sampleDy).rgb);
     let cell = fract(in.uv * vec2<f32>(${StickerColumns}.0, ${StickerRows}.0));
     let lip = smoothstep(0.017, 0.045, min(cell.x, cell.y));
     let satin = pow(max(dot(reflect(-v, n), normalize(vec3<f32>(0.44, 0.57, 0.82))), 0.0), 9.0);
@@ -669,7 +681,7 @@ fn fsMain(in: VsOut, @builtin(front_facing) frontFacing: bool) -> @location(0) v
     specScale = 0.19;
     reflectedLight = vec3<f32>(0.012, 0.013, 0.014) * satin;
   } else if (mid == 27) {
-    let tex = textureSampleGrad(stickerTex, linearSampler, in.uv, duv1, duv2).rgb;
+    let tex = textureSampleGrad(stickerTex, linearSampler, in.uv, sampleDx, sampleDy).rgb;
     let footprintY = max(abs(dp1.y), abs(dp2.y));
     let strokes = sin(in.worldPos.y * 220.0 + sin(in.worldPos.x * 4.5)) * (1.0 - smoothstep(1.0, 3.0, footprintY * 220.0));
     let grain = 1.0 + 0.068 * strokes + 0.022 * sin(in.worldPos.y * 64.0 + in.worldPos.x * 1.1);
@@ -1094,13 +1106,6 @@ export const createWebGpuBackend = (
   const topMips = createMipChain(device, mipPipeline, mipSampler, paperTop, PostitSize, PostitSize, AtlasMipLevels)
   const nextMips = createMipChain(device, mipPipeline, mipSampler, paperNext, PostitSize, PostitSize, AtlasMipLevels)
 
-  const crtTexture = device.createTexture({
-    size: [crtCanvas.width, crtCanvas.height],
-    mipLevelCount: CrtMipLevels,
-    format: "rgba8unorm",
-    usage: GpuTextureUsage.sampledRenderCopyDst,
-  })
-
   const atlasMips = createMipChain(
     device,
     mipPipeline,
@@ -1109,16 +1114,6 @@ export const createWebGpuBackend = (
     atlasCanvas.width,
     atlasCanvas.height,
     AtlasMipLevels
-  )
-
-  const crtMips = createMipChain(
-    device,
-    mipPipeline,
-    mipSampler,
-    crtTexture,
-    crtCanvas.width,
-    crtCanvas.height,
-    CrtMipLevels
   )
 
   const probeTexture = device.createTexture({
@@ -1142,40 +1137,37 @@ export const createWebGpuBackend = (
     device.queue.copyExternalImageToTexture({ source: bench }, { texture: benchTexture }, [768, 576])
   }
 
-  const bindGroupOpaque: GPUBindGroup = device.createBindGroup({
-    layout: opaquePipeline.getBindGroupLayout(0),
-    entries: [
-      { binding: 0, resource: { buffer: uniformBuffer } },
-      { binding: 1, resource: sampler },
-      { binding: 2, resource: atlasTexture.createView() },
-      { binding: 3, resource: crtTexture.createView() },
-      { binding: 4, resource: stickerTexture.createView() },
-      { binding: 5, resource: paperTop.createView() },
-      { binding: 6, resource: paperNext.createView() },
-      { binding: 7, resource: probeTexture.createView() },
-      { binding: 8, resource: benchTexture.createView() },
-    ],
-  })
+  const sharedBindings = [
+    { binding: 0, resource: { buffer: uniformBuffer } },
+    { binding: 1, resource: sampler },
+    { binding: 2, resource: atlasTexture.createView() },
+    { binding: 4, resource: stickerTexture.createView() },
+    { binding: 5, resource: paperTop.createView() },
+    { binding: 6, resource: paperNext.createView() },
+    { binding: 7, resource: probeTexture.createView() },
+    { binding: 8, resource: benchTexture.createView() },
+  ]
 
-  const bindGroupTransparent: GPUBindGroup = device.createBindGroup({
-    layout: transparentPipeline.getBindGroupLayout(0),
-    entries: [
-      { binding: 0, resource: { buffer: uniformBuffer } },
-      { binding: 1, resource: sampler },
-      { binding: 2, resource: atlasTexture.createView() },
-      { binding: 3, resource: crtTexture.createView() },
-      { binding: 4, resource: stickerTexture.createView() },
-      { binding: 5, resource: paperTop.createView() },
-      { binding: 6, resource: paperNext.createView() },
-      { binding: 7, resource: probeTexture.createView() },
-      { binding: 8, resource: benchTexture.createView() },
-    ],
-  })
+  const createCrtResources = ({ width, height }: HTMLCanvasElement) => {
+    const texture = device.createTexture({
+      size: [width, height],
+      mipLevelCount: CrtMipLevels,
+      format: "rgba8unorm",
+      usage: GpuTextureUsage.sampledRenderCopyDst,
+    })
 
-  let msaaTexture: GPUTexture | null = null
-  let depthTexture: GPUTexture | null = null
-  let rtWidth = 0
-  let rtHeight = 0
+    const mips = createMipChain(device, mipPipeline, mipSampler, texture, width, height, CrtMipLevels)
+    const entries = [...sharedBindings, { binding: 3, resource: texture.createView() }]
+
+    return {
+      texture,
+      mips,
+      opaque: device.createBindGroup({ layout: opaquePipeline.getBindGroupLayout(0), entries }),
+      transparent: device.createBindGroup({ layout: transparentPipeline.getBindGroupLayout(0), entries }),
+    }
+  }
+
+  let crt = createCrtResources(crtCanvas)
 
   let staticVbo: GPUBuffer | null = null
   let staticIbo: GPUBuffer | null = null
@@ -1186,36 +1178,33 @@ export const createWebGpuBackend = (
   const dynTransVbo = createDeltaSlot()
   const dynTransIbo = createDeltaSlot()
 
-  const ensureTargets = (w: number, h: number) => {
-    const safeW = Math.max(2, w)
-    const safeH = Math.max(2, h)
-
-    if (msaaTexture !== null && depthTexture !== null && rtWidth === safeW && rtHeight === safeH) {
-      return
-    }
-
-    if (msaaTexture !== null) {
-      msaaTexture.destroy()
-    }
-
-    if (depthTexture !== null) {
-      depthTexture.destroy()
-    }
-
-    rtWidth = safeW
-    rtHeight = safeH
-    msaaTexture = device.createTexture({
-      size: [safeW, safeH],
-      format,
+  const createTarget = (width: number, height: number, targetFormat: GPUTextureFormat) => {
+    const texture = device.createTexture({
+      size: [width, height],
+      format: targetFormat,
       sampleCount: 4,
       usage: GpuTextureUsage.renderAttachment,
     })
-    depthTexture = device.createTexture({
-      size: [safeW, safeH],
-      format: "depth24plus",
-      sampleCount: 4,
-      usage: GpuTextureUsage.renderAttachment,
-    })
+
+    return { texture, view: texture.createView() }
+  }
+
+  let targets: {
+    readonly color: ReturnType<typeof createTarget>
+    readonly depth: ReturnType<typeof createTarget>
+  } | null = null
+
+  const ensureTargets = (width: number, height: number) => {
+    if (targets?.color.texture.width !== width || targets.color.texture.height !== height) {
+      targets?.color.texture.destroy()
+      targets?.depth.texture.destroy()
+      targets = {
+        color: createTarget(width, height, format),
+        depth: createTarget(width, height, "depth24plus"),
+      }
+    }
+
+    return targets
   }
 
   const ensureBuffer = (existing: GPUBuffer | null, byteLength: number, usage: number): GPUBuffer => {
@@ -1307,8 +1296,16 @@ export const createWebGpuBackend = (
   }
 
   const uploadCrtTexture = (src: HTMLCanvasElement): void => {
-    device.queue.copyExternalImageToTexture({ source: src }, { texture: crtTexture }, [src.width, src.height])
-    encodeMipChain(device, mipPipeline, crtMips, null)
+    if (crt.mips.width !== src.width || crt.mips.height !== src.height) {
+      crt.texture.destroy()
+      crt = createCrtResources(src)
+    }
+
+    device.queue.copyExternalImageToTexture({ source: src }, { texture: crt.texture, premultipliedAlpha: true }, [
+      src.width,
+      src.height,
+    ])
+    encodeMipChain(device, mipPipeline, crt.mips, null)
   }
 
   const uploadStaticMesh = (mesh: MeshData): void => {
@@ -1357,11 +1354,7 @@ export const createWebGpuBackend = (
     readonly dynamicOpaque: MeshData
     readonly dynamicTransparent: MeshData
   }): void => {
-    ensureTargets(canvas.width, canvas.height)
-
-    if (msaaTexture === null || depthTexture === null) {
-      return
-    }
+    const { color, depth } = ensureTargets(canvas.width, canvas.height)
 
     device.queue.writeBuffer(uniformBuffer, 0, options.uniformData)
 
@@ -1375,7 +1368,7 @@ export const createWebGpuBackend = (
     const pass = encoder.beginRenderPass({
       colorAttachments: [
         {
-          view: msaaTexture.createView(),
+          view: color.view,
           resolveTarget: context.getCurrentTexture().createView(),
           clearValue: { r: 0.1176, g: 0.1216, b: 0.1294, a: 1 },
           loadOp: "clear",
@@ -1383,7 +1376,7 @@ export const createWebGpuBackend = (
         },
       ],
       depthStencilAttachment: {
-        view: depthTexture.createView(),
+        view: depth.view,
         depthClearValue: 1,
         depthLoadOp: "clear",
         depthStoreOp: "discard",
@@ -1391,7 +1384,7 @@ export const createWebGpuBackend = (
     })
 
     pass.setPipeline(opaquePipeline)
-    pass.setBindGroup(0, bindGroupOpaque)
+    pass.setBindGroup(0, crt.opaque)
 
     if (staticVbo !== null && staticIbo !== null && staticIndexCount > 0) {
       pass.setVertexBuffer(0, staticVbo)
@@ -1407,7 +1400,7 @@ export const createWebGpuBackend = (
 
     if (dynTransVbo.buffer !== null && dynTransIbo.buffer !== null && options.dynamicTransparent.indexCount > 0) {
       pass.setPipeline(transparentPipeline)
-      pass.setBindGroup(0, bindGroupTransparent)
+      pass.setBindGroup(0, crt.transparent)
       pass.setVertexBuffer(0, dynTransVbo.buffer)
       pass.setIndexBuffer(dynTransIbo.buffer, "uint32")
       pass.drawIndexed(options.dynamicTransparent.indexCount)
@@ -1425,15 +1418,9 @@ export const createWebGpuBackend = (
     paperNext.destroy()
     probeTexture.destroy()
     benchTexture.destroy()
-    crtTexture.destroy()
-
-    if (msaaTexture !== null) {
-      msaaTexture.destroy()
-    }
-
-    if (depthTexture !== null) {
-      depthTexture.destroy()
-    }
+    crt.texture.destroy()
+    targets?.color.texture.destroy()
+    targets?.depth.texture.destroy()
 
     if (staticVbo !== null) {
       staticVbo.destroy()

@@ -53,6 +53,7 @@ uniform sampler2D uStickerTex;
 uniform sampler2D uPaperTop;
 uniform sampler2D uPaperNext;
 uniform float uWood;
+uniform float uTouchNarrow;
 uniform float uStudioMix;
 uniform sampler2D uStudioProbe;
 uniform sampler2D uBenchLight;
@@ -295,6 +296,9 @@ void main() {
   vec3 dp2 = dFdy(vWorldPos);
   vec2 duv1 = dFdx(vUv);
   vec2 duv2 = dFdy(vUv);
+  float mipScale = uTouchNarrow > 0.5 ? 0.8 : 1.0;
+  vec2 sampleDx = duv1 * mipScale;
+  vec2 sampleDy = duv2 * mipScale;
 
   if (mid == 22) {
     vec2 boundary = min(vUv, vec2(1.0) - vUv);
@@ -366,20 +370,29 @@ void main() {
     float edgeFringe = 0.60 * smoothstep(0.38, 0.94, radius2);
     vec2 dispersion = centered * inversesqrt(max(0.01, 2.0 * radius2)) * footprint * edgeFringe;
 
-    vec3 signal = textureGrad(uCrtTex, uv, duv1, duv2).rgb;
+    vec3 signal = textureGrad(uCrtTex, uv, sampleDx, sampleDy).rgb;
     if (edgeFringe > 0.0) {
-      signal.r = textureGrad(uCrtTex, uv + dispersion, duv1, duv2).r;
-      signal.b = textureGrad(uCrtTex, uv - dispersion, duv1, duv2).b;
+      signal.r = textureGrad(uCrtTex, uv + dispersion, sampleDx, sampleDy).r;
+      signal.b = textureGrad(uCrtTex, uv - dispersion, sampleDx, sampleDy).b;
     }
-    vec2 nearStep = texel * 2.2;
-    vec2 farStep = texel * 5.8;
-    vec3 innerHalo = crtScatter(uv + vec2(nearStep.x, 0.0), 1.5)
-      + crtScatter(uv - vec2(nearStep.x, 0.0), 1.5)
-      + crtScatter(uv + vec2(0.0, nearStep.y), 1.5)
-      + crtScatter(uv - vec2(0.0, nearStep.y), 1.5);
-    vec3 outerHalo = crtScatter(uv + farStep, 3.0) + crtScatter(uv - farStep, 3.0)
-      + crtScatter(uv + vec2(farStep.x, -farStep.y), 3.0)
-      + crtScatter(uv - vec2(farStep.x, -farStep.y), 3.0);
+    vec3 innerHalo;
+    vec3 outerHalo;
+    if (uTouchNarrow > 0.5) {
+      vec2 innerOffset = texel * vec2(1.22, 0.51);
+      vec2 outerOffset = texel * vec2(-1.88, 4.55);
+      innerHalo = 2.0 * (crtScatter(uv + innerOffset, 0.76) + crtScatter(uv - innerOffset, 0.76));
+      outerHalo = 2.0 * (crtScatter(uv + outerOffset, 2.26) + crtScatter(uv - outerOffset, 2.26));
+    } else {
+      vec2 nearStep = texel * 2.2;
+      vec2 farStep = texel * 5.8;
+      innerHalo = crtScatter(uv + vec2(nearStep.x, 0.0), 1.5)
+        + crtScatter(uv - vec2(nearStep.x, 0.0), 1.5)
+        + crtScatter(uv + vec2(0.0, nearStep.y), 1.5)
+        + crtScatter(uv - vec2(0.0, nearStep.y), 1.5);
+      outerHalo = crtScatter(uv + farStep, 3.0) + crtScatter(uv - farStep, 3.0)
+        + crtScatter(uv + vec2(farStep.x, -farStep.y), 3.0)
+        + crtScatter(uv - vec2(farStep.x, -farStep.y), 3.0);
+    }
 
     float drive = max(signal.r, max(signal.g, signal.b));
     float beamCurrent = smoothstep(0.11, 0.88, drive);
@@ -476,7 +489,7 @@ void main() {
     metallic = 0.58;
     roughness = 0.36;
   } else if (mid == 1) {
-    vec4 atlasSample = textureGrad(uPanelAtlasTex, vUv, duv1, duv2);
+    vec4 atlasSample = textureGrad(uPanelAtlasTex, vUv, sampleDx, sampleDy);
     float grain = 0.96 + 0.04 * sin(vWorldPos.x * 110.0);
     vec3 texCol = toLinear(atlasSample.rgb);
     float lum = dot(atlasSample.rgb, vec3(0.299, 0.587, 0.114));
@@ -486,7 +499,7 @@ void main() {
     roughness = mix(0.36, 0.42, isInk);
     emissive = texCol * isInk * 0.38;
   } else if (mid == 2) {
-    vec4 atlasSample = textureGrad(uPanelAtlasTex, vUv, duv1, duv2);
+    vec4 atlasSample = textureGrad(uPanelAtlasTex, vUv, sampleDx, sampleDy);
     float footprintY = max(abs(dp1.y), abs(dp2.y));
     float strokes = sin(vWorldPos.y * 192.0 + sin(vWorldPos.x * 3.1)) * (1.0-smoothstep(1.0, 3.0, footprintY*192.0));
     float grain = 1.0 + 0.064 * strokes + 0.019 * sin(vWorldPos.y*58.0 + vWorldPos.x*0.82);
@@ -535,7 +548,7 @@ void main() {
     float shoulder = smoothstep(0.2, 0.62, max(n.y, 0.9 * n.x));
     reflectedLight = vec3(0.098, 0.07, 0.042) * pow(rimLobe, 14.0) * shoulder;
   } else if (mid == 8) {
-    vec4 atlasSample = textureGrad(uPanelAtlasTex, vUv, duv1, duv2);
+    vec4 atlasSample = textureGrad(uPanelAtlasTex, vUv, sampleDx, sampleDy);
     vec3 texCol = toLinear(atlasSample.rgb);
     albedo = texCol;
     metallic = 0.06;
@@ -579,8 +592,8 @@ void main() {
     if (cubbyBack) { reflectedLight = vec3(0.0); }
   } else if (mid == 19 || mid == 20 || mid == 21) {
     vec3 stock = vColor;
-    if (mid == 19) { stock = textureGrad(uPaperTop, vUv, duv1, duv2).rgb; }
-    if (mid == 20) { stock = textureGrad(uPaperNext, vUv, duv1, duv2).rgb; }
+    if (mid == 19) { stock = textureGrad(uPaperTop, vUv, sampleDx, sampleDy).rgb; }
+    if (mid == 20) { stock = textureGrad(uPaperNext, vUv, sampleDx, sampleDy).rgb; }
     bool paperBack = mid == 19 && !gl_FrontFacing;
     if (paperBack) {
       vec3 back = textureLod(uPaperTop, vec2(0.06, 0.16), 2.0).rgb;
@@ -641,7 +654,7 @@ void main() {
     roughness = 0.30;
     reflectedLight = albedo * (0.12 + 0.68 * lobe + 0.02 * turning) * max(dot(n, keyL), 0.0);
   } else if (mid == 15) {
-    vec3 ink = toLinear(textureGrad(uStickerTex, vUv, duv1, duv2).rgb);
+    vec3 ink = toLinear(textureGrad(uStickerTex, vUv, sampleDx, sampleDy).rgb);
     vec2 cell = fract(vUv * vec2(${StickerColumns}.0, ${StickerRows}.0));
     float lip = smoothstep(0.017, 0.045, min(cell.x, cell.y));
     float satin = pow(max(dot(reflect(-v, n), normalize(vec3(0.44, 0.57, 0.82))), 0.0), 9.0);
@@ -651,7 +664,7 @@ void main() {
     specScale = 0.19;
     reflectedLight = vec3(0.012, 0.013, 0.014) * satin;
   } else if (mid == 27) {
-    vec3 tex = textureGrad(uStickerTex, vUv, duv1, duv2).rgb;
+    vec3 tex = textureGrad(uStickerTex, vUv, sampleDx, sampleDy).rgb;
     float footprintY = max(abs(dp1.y), abs(dp2.y));
     float strokes = sin(vWorldPos.y * 220.0 + sin(vWorldPos.x * 4.5)) * (1.0 - smoothstep(1.0, 3.0, footprintY * 220.0));
     float grain = 1.0 + 0.068 * strokes + 0.022 * sin(vWorldPos.y * 64.0 + vWorldPos.x * 1.1);
@@ -1032,8 +1045,11 @@ export const createWebGl2Backend = (canvas: HTMLCanvasElement): RackGpuBackend |
   configureGlTexture(gl, stickerTex, AtlasMaxMipLevel)
   configureGlTexture(gl, crtTex, CrtMaxMipLevel)
 
-  configureGlTexture(gl, paperTop, AtlasMaxMipLevel)
-  configureGlTexture(gl, paperNext, AtlasMaxMipLevel)
+  for (const tex of [paperTop, paperNext]) {
+    configureGlTexture(gl, tex, AtlasMaxMipLevel)
+    gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, 1, 1, 0, gl.RGBA, gl.UNSIGNED_BYTE, null)
+  }
+
   const uPaperTop = gl.getUniformLocation(program, "uPaperTop")
   const uPaperNext = gl.getUniformLocation(program, "uPaperNext")
   const studioLoc = gl.getUniformLocation(program, "uStudioProbe")
@@ -1054,6 +1070,7 @@ export const createWebGl2Backend = (canvas: HTMLCanvasElement): RackGpuBackend |
   }
 
   const uWood = gl.getUniformLocation(program, "uWood")
+  const uTouchNarrow = gl.getUniformLocation(program, "uTouchNarrow")
   const uViewProj = gl.getUniformLocation(program, "uViewProj")
   const uCameraPos = gl.getUniformLocation(program, "uCameraPos")
   const uCableBounds = gl.getUniformLocation(program, "uCableBounds[0]")
@@ -1156,7 +1173,9 @@ export const createWebGl2Backend = (canvas: HTMLCanvasElement): RackGpuBackend |
   }
 
   const uploadCrtTexture = (src: HTMLCanvasElement): void => {
+    gl.pixelStorei(gl.UNPACK_PREMULTIPLY_ALPHA_WEBGL, true)
     uploadWhole(gl.TEXTURE1, crtTex, crtSize, src)
+    gl.pixelStorei(gl.UNPACK_PREMULTIPLY_ALPHA_WEBGL, false)
   }
 
   const uploadStaticMesh = (mesh: MeshData): void => {
@@ -1224,6 +1243,7 @@ export const createWebGl2Backend = (canvas: HTMLCanvasElement): RackGpuBackend |
     gl.uniform1i(benchLoc, 6)
     gl.uniform1f(mixLoc, options.uniformData[33] ?? 0)
     gl.uniform1f(uWood, options.uniformData[32] ?? 0)
+    gl.uniform1f(uTouchNarrow, options.uniformData[34] ?? 0)
 
     if (staticSlot.indexCount > 0) {
       gl.bindVertexArray(staticSlot.vao)

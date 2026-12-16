@@ -893,6 +893,7 @@ body {
   }
 }
 
+.rack3d-stage.is-portrait .crt-launch-portal[data-portal-idle="true"],
 .rack3d-stage.is-portrait .code-screen-3d {
   display: none;
 }

@@ -29,6 +29,7 @@ import {
 import type { CrtTextureState } from "../src/render/rack3d/crt-texture.ts"
 import {
   colorSingleRepatchPrompt,
+  createCrtFrameMatcher,
   crtTextureKey,
   mazeSingleRepatchPrompt,
   pickCrtTraceAtUv,
@@ -120,6 +121,7 @@ import {
 import type { AtlasPixelRect, PanelAtlasState } from "../src/render/rack3d/panel-atlas.ts"
 import { panelAtlasDirtyRects, plainPatchSummary } from "../src/render/rack3d/panel-atlas.ts"
 import { getPostitHitZones, PostitNoteCount } from "../src/render/rack3d/postit-art.ts"
+import { createRackFramePacer, createUiAnchorProjector, rackDisplaySettings } from "../src/render/rack3d/renderer.ts"
 import {
   buildDynamicHardwareMeshes,
   buildStaticHardwareMesh,
@@ -1234,10 +1236,87 @@ describe("Rack3D texture invalidation and recessed code glass", () => {
     }
 
     assert.notStrictEqual(crtTextureKey(ghostState), crtTextureKey({ ...ghostState, animTimeMs: 10 }))
+    const mobile = { ...ghostState, isTouchNarrow: true }
+    assert.strictEqual(crtTextureKey(mobile), crtTextureKey({ ...mobile, animTimeMs: 32 }))
+    assert.notStrictEqual(crtTextureKey(mobile), crtTextureKey({ ...mobile, animTimeMs: 33 }))
+    assert.strictEqual(crtTextureKey({ ...mobile, animTimeMs: 33 }), crtTextureKey({ ...mobile, animTimeMs: 65 }))
+    assert.notStrictEqual(crtTextureKey(mobile), crtTextureKey(ghostState))
     assert.strictEqual(
       crtTextureKey({ ...ghostState, reducedMotion: true, animTimeMs: 0 }),
       crtTextureKey({ ...ghostState, reducedMotion: true, animTimeMs: 250 })
     )
+  })
+
+  it("caps the portrait and narrow touch targets without reducing desktop or low-DPR rendering", () => {
+    for (const width of [390, 430]) {
+      assert.deepStrictEqual(rackDisplaySettings("portrait", width, true, 3), {
+        isTouchNarrow: true,
+        dpr: 1.5,
+        crtSize: 768,
+      })
+    }
+
+    assert.strictEqual(rackDisplaySettings("portrait", 390, false, 1).dpr, 1)
+    assert.strictEqual(rackDisplaySettings("landscape", 844, true, 3).crtSize, 768)
+    assert.strictEqual(rackDisplaySettings("landscape", 844, false, 3).crtSize, 1280)
+    assert.deepStrictEqual(rackDisplaySettings("landscape", 1280, true, 3), {
+      isTouchNarrow: false,
+      dpr: 2,
+      crtSize: 1280,
+    })
+  })
+
+  it("paces only idle portrait frames across 60 and 120 Hz, including millisecond timestamp jitter", () => {
+    for (const hz of [60, 120]) {
+      const due = createRackFramePacer()
+      const times: number[] = []
+
+      for (let i = 0; i < hz * 3; i += 1) {
+        const ts = Math.round((i * 1000) / hz) + (i % 3) - 1
+
+        if (due(ts, true, false, 1000)) {
+          times.push(i)
+        }
+      }
+
+      assert.deepStrictEqual(
+        times,
+        Array.from({ length: 90 }, (_, i) => (i * hz) / 30)
+      )
+    }
+
+    const due = createRackFramePacer()
+    assert.isTrue(due(1000, true, false, 1000))
+    assert.isFalse(due(1008, true, false, 1008))
+    assert.isTrue(due(1016, true, false, 0))
+    assert.isTrue(due(1024, true, false, 8))
+    assert.isTrue(due(1465, true, false, 449))
+    assert.isFalse(due(1473, true, false, 457))
+    assert.isTrue(due(1481, true, true, 465))
+    assert.isTrue(due(1489, false, false, 473))
+  })
+
+  it("reuses projections by matrix value and invalidates on camera, viewport, layout and paper motion", () => {
+    const project = createUiAnchorProjector()
+    const rig = createCameraRig(LandscapeLayout)
+    const matrix = computeCameraMatrices(rig, 1280, 800, LandscapeLayout).viewProjGl
+    const first = project(matrix, 1280, 800, [], LandscapeLayout, 0)
+    assert.strictEqual(project(new Float32Array(matrix), 1280, 800, [], LandscapeLayout, 0), first)
+
+    rig.yaw = 0.06
+    matrix.set(computeCameraMatrices(rig, 1280, 800, LandscapeLayout).viewProjGl)
+    const turned = project(matrix, 1280, 800, [], LandscapeLayout, 0)
+    const wider = project(matrix, 1440, 800, [], LandscapeLayout, 0)
+    const taller = project(matrix, 1440, 900, [], LandscapeLayout, 0)
+    const lifted = project(matrix, 1440, 900, [], LandscapeLayout, 0.7)
+    const portrait = project(matrix, 1440, 900, [], PortraitLayout, 0.7)
+    assert.notStrictEqual(turned, first)
+    assert.notStrictEqual(wider, turned)
+    assert.notStrictEqual(taller, wider)
+    assert.notStrictEqual(lifted, taller)
+    assert.notStrictEqual(portrait, lifted)
+    assert.isNull(portrait.codeQuad)
+    assert.strictEqual(project(new Float32Array(matrix), 1440, 900, [], PortraitLayout, 0.7), portrait)
   })
 
   it("insets the code overlay glass inside the bezel opening", () => {
@@ -1363,7 +1442,104 @@ describe("Rack3D texture invalidation and recessed code glass", () => {
   })
 })
 
-it.layer(PatchVm.layerInline)("CRT trace picking across all 3 scope modes", (testIt) => {
+it.layer(PatchVm.layerInline)("CRT layers and trace picking across all four scope modes", (testIt) => {
+  testIt.effect("reuses only the matching CRT frame across ghost ticks and step pulses", () =>
+    Effect.gen(function* verifyCrtFrameReuse() {
+      const vm = yield* PatchVm
+      const target = { width: 768, height: 768 }
+
+      for (const [programId, budgetLimit] of [
+        ["maze", 40],
+        ["race", 0],
+        ["odds", 8],
+        ["color", 18],
+      ] as const) {
+        const run = yield* vm.runPatch({
+          programId,
+          handler: "branchAll",
+          middleware: "budgetCap",
+          budgetLimit,
+          samples: 24,
+          seed: 42,
+          singleBias: "low",
+        })
+
+        const state: CrtTextureState = {
+          resolved: resolvePatch(defaultWiring),
+          run,
+          budgetLimit,
+          hoveredTraceId: null,
+          selectedTraceId: null,
+          hoveredWork: undefined,
+          launchingWork: null,
+          failure: null,
+          isTouchNarrow: true,
+          aspectRatio: 1.6,
+          traceScope: true,
+          animTimeMs: 0,
+        }
+
+        const matches = createCrtFrameMatcher(state, target)
+        const later = { ...state, animTimeMs: 2390 }
+        assert.isTrue(matches(later, { ...target }), programId)
+        assert.notStrictEqual(crtTextureKey(state), crtTextureKey(later))
+        assert.isFalse(matches(state, { width: 1280, height: 768 }))
+        assert.isFalse(matches(state, { width: 768, height: 1280 }))
+        const hold = { ...state, animTimeMs: 3420 }
+        const laterHold = { ...hold, animTimeMs: 3550 }
+        assert.strictEqual(crtTextureKey(hold) === crtTextureKey(laterHold), programId !== "maze", programId)
+        assert.notStrictEqual(crtTextureKey(hold), crtTextureKey({ ...state, animTimeMs: 4200 }))
+
+        if (programId === "odds") {
+          assert.notStrictEqual(
+            crtTextureKey({ ...hold, aspectRatio: 1 }),
+            crtTextureKey({ ...laterHold, aspectRatio: 1 })
+          )
+        }
+
+        for (const work of works) {
+          assert.isFalse(matches({ ...state, hoveredWork: work }, target))
+          assert.isFalse(matches({ ...state, launchingWork: { work, phase: "inserting", progress: 0.5 } }, target))
+        }
+
+        for (const change of [
+          { run: { ...run } },
+          { budgetLimit: budgetLimit + 1 },
+          { resolved: resolvePatch({ orange: "branch-in", cyan: null }) },
+          { resolved: resolvePatch({ orange: null, cyan: null }) },
+          { selectedTraceId: 2 },
+          { hoveredTraceId: 1 },
+          { reducedMotion: true },
+          { failure: "fault" },
+          { traceScope: false },
+          { isTouchNarrow: false },
+          { aspectRatio: 1.65 },
+        ]) {
+          assert.isFalse(matches({ ...state, ...change }, target), programId)
+        }
+
+        const paused = yield* vm.runPatch({
+          ...run.request,
+          handler: "singleRun",
+          singleBias: "step",
+          stepChoices: [],
+        })
+
+        const step = {
+          ...state,
+          resolved: resolvePatch({ orange: "cap-in", cyan: "single-in" }),
+          run: paused,
+        }
+
+        const pulse = { ...step, animTimeMs: 55 }
+        assert.isFalse(matches(step, target))
+        assert.isTrue(createCrtFrameMatcher(step, target)(pulse, target))
+        assert.strictEqual(crtTextureKey(step), crtTextureKey({ ...step, animTimeMs: 54 }))
+        assert.strictEqual(crtTextureKey(step) === crtTextureKey(pulse), programId === "odds", programId)
+      }
+    })
+  )
+
   testIt.effect("picks traces accurately in maze vector map, race interleaving, and odds histogram modes", () =>
     Effect.gen(function* verifyAllModePicking() {
       const vm = yield* PatchVm

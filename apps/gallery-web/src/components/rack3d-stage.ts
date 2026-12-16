@@ -77,7 +77,7 @@ import { computeCssMatrix3d } from "../render/rack3d/math3d.ts"
 import type { ScreenBox } from "../render/rack3d/math3d.ts"
 import { getPostitHitZones, PostitNoteCount } from "../render/rack3d/postit-art.ts"
 import type { PostitHitZone } from "../render/rack3d/postit-art.ts"
-import { createRack3dRenderer } from "../render/rack3d/renderer.ts"
+import { createRack3dRenderer, createRackFramePacer } from "../render/rack3d/renderer.ts"
 import type { CableDrag3D, LaunchingCartridge3D, ProjectedUiAnchors, RackSceneState } from "../render/rack3d/scene.ts"
 import { cartridgeSlotEntryProgress, nearestCompatibleJack3D, selectNotePage } from "../render/rack3d/scene.ts"
 import { CargoInstallCommand, NpmInstallCommand } from "./spec-plate.ts"
@@ -1256,6 +1256,7 @@ const MountRack3dCanvas = Mount.makeStream(
         let pendingCodeScale = false
         let frameHandle: number | null = null
         let lastFrameTs: number | null = null
+        let lastInteractionTs = 0
         let knobPreview: { readonly id: KnobId; readonly value: number } | null = null
         let knobPreviewReleasedAt: number | null = null
         let knobPending: { readonly id: KnobId; readonly value: number } | null = null
@@ -1737,6 +1738,24 @@ const MountRack3dCanvas = Mount.makeStream(
           syncLaunchPortal(stage, domCache, anchors, liveSession, clock)
         }
 
+        const frameDue = createRackFramePacer()
+
+        const wake = (): void => {
+          lastInteractionTs = performance.now()
+        }
+
+        const isMoving = (): boolean =>
+          activePointerId !== null ||
+          heldButtonId !== null ||
+          pulseUntilMs > lastClock ||
+          args.selectedOutput !== null ||
+          args.hoveredCartridge !== null ||
+          hoverState.current !== null ||
+          liveSession !== null ||
+          peeling ||
+          noteLiftVelocity !== 0 ||
+          renderer.moving
+
         const onFrame = (ts: number) => {
           frameHandle = null
 
@@ -1746,13 +1765,20 @@ const MountRack3dCanvas = Mount.makeStream(
             return
           }
 
+          frameHandle = requestAnimationFrame(onFrame)
+
+          if (!frameDue(ts, renderer.isTouchNarrow, isMoving(), ts - lastInteractionTs)) {
+            return
+          }
+
           const delta = lastFrameTs === null ? 16 : ts - lastFrameTs
           lastFrameTs = ts
-          frameHandle = requestAnimationFrame(onFrame)
           renderNow(lastClock + Math.min(Math.max(delta, 0), 40))
         }
 
         const ensureFrameLoop = () => {
+          wake()
+
           if (frameHandle === null && !args.reducedMotion && !isFullscreenIdle()) {
             frameHandle = requestAnimationFrame(onFrame)
           }
@@ -2003,6 +2029,7 @@ const MountRack3dCanvas = Mount.makeStream(
                 domCache.stageHeight = entry.contentRect.height || domCache.stageHeight
               }
 
+              wake()
               renderer.resize()
               renderNow(lastClock, true)
             })
@@ -2323,6 +2350,8 @@ const MountRack3dCanvas = Mount.makeStream(
         }
 
         const onPointerDown = (event: PointerEvent) => {
+          wake()
+
           if (liveSession !== null) {
             return
           }
@@ -2409,6 +2438,7 @@ const MountRack3dCanvas = Mount.makeStream(
         }
 
         const onPointerMove = (event: PointerEvent) => {
+          wake()
           const local = toLocal(event)
           renderer.setPointerParallax((local.x / local.w) * 2 - 1, (local.y / local.h) * 2 - 1)
 
@@ -2469,6 +2499,8 @@ const MountRack3dCanvas = Mount.makeStream(
         }
 
         const finishPointer = (event: PointerEvent, cancelled: boolean) => {
+          wake()
+
           if (heldButtonId !== null) {
             heldButtonId = null
             requestRender()
@@ -2544,6 +2576,8 @@ const MountRack3dCanvas = Mount.makeStream(
         }
 
         const onPointerLeave = () => {
+          wake()
+
           if (notePeelHover) {
             notePeelHover = false
             requestRender()

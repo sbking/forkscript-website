@@ -62,7 +62,16 @@ export interface CrtTextureState {
   readonly reducedMotion?: boolean
 }
 
+type CrtOverlay = (ctx: CanvasRenderingContext2D, animTimeMs: number) => void
+
+interface CrtFrame {
+  readonly matches: ReturnType<typeof createCrtFrameMatcher>
+  readonly canvas: HTMLCanvasElement
+  readonly overlay: CrtOverlay | undefined
+}
+
 export interface CrtStaticLayerCache {
+  frame: CrtFrame | null
   bgKey: string
   bgCanvas: HTMLCanvasElement | null
   mazeKey: string
@@ -70,6 +79,7 @@ export interface CrtStaticLayerCache {
 }
 
 export const createCrtStaticLayerCache = (): CrtStaticLayerCache => ({
+  frame: null,
   bgKey: "",
   bgCanvas: null,
   mazeKey: "",
@@ -111,9 +121,7 @@ type PlotPoint = readonly [number, number]
 
 const CrtLogicalWidth = 1024
 
-export const CrtTextureWidth = 1280
-
-export const CrtTextureHeight = 1280
+export const crtTextureSize = (isTouchNarrow: boolean): number => (isTouchNarrow ? 768 : 1280)
 
 const MonoFont = '"IBM Plex Mono", "JetBrains Mono", ui-monospace, SFMono-Regular, Menlo, monospace'
 
@@ -414,6 +422,50 @@ const topHudTone = (failure: string | null, isMc: boolean, isStandby: boolean, i
   return { pip: "#4ef0ff", glow: "rgba(57, 229, 245, 0.62)", text: "#9ef8ff" }
 }
 
+const drawPhosphorGlow = (
+  ctx: CanvasRenderingContext2D,
+  glow: string,
+  radius: number,
+  stroke: () => void = () => {
+    ctx.stroke()
+  }
+): void => {
+  if (ctx.canvas.width >= CrtLogicalWidth) {
+    ctx.shadowColor = glow
+    ctx.shadowBlur = radius
+
+    return
+  }
+
+  const alpha = ctx.globalAlpha
+  ctx.save()
+  ctx.lineJoin = "round"
+  ctx.strokeStyle = glow
+  ctx.lineWidth = radius * 1.45
+  ctx.globalAlpha = alpha * 0.09
+  stroke()
+  ctx.lineWidth = radius * 0.62
+  ctx.globalAlpha = alpha * 0.17
+  stroke()
+  ctx.restore()
+}
+
+const drawGlowingText = (
+  ctx: CanvasRenderingContext2D,
+  text: string,
+  x: number,
+  y: number,
+  glow: string,
+  radius: number,
+  maxWidth?: number
+): void => {
+  drawPhosphorGlow(ctx, glow, radius, () => {
+    ctx.strokeText(text, x, y, maxWidth)
+  })
+
+  ctx.fillText(text, x, y, maxWidth)
+}
+
 const drawScopePip = (
   ctx: CanvasRenderingContext2D,
   x: number,
@@ -423,11 +475,10 @@ const drawScopePip = (
   glow: string
 ): void => {
   ctx.save()
-  ctx.shadowColor = glow
-  ctx.shadowBlur = r * 3
   ctx.fillStyle = color
   ctx.beginPath()
   ctx.arc(x, y, r, 0, Math.PI * 2)
+  drawPhosphorGlow(ctx, glow, r * 3)
   ctx.fill()
   ctx.restore()
 }
@@ -787,10 +838,8 @@ const drawTopHud = (ctx: CanvasRenderingContext2D, width: number, height: number
   ctx.textAlign = "left"
   ctx.font = `700 ${compact ? 22.5 : 25}px ${MonoFont}`
   ctx.fillStyle = tone.text
-  ctx.shadowColor = tone.glow
-  ctx.shadowBlur = 9
   const modeX = padX + 19
-  ctx.fillText(mode, modeX, topY + 1)
+  drawGlowingText(ctx, mode, modeX, topY + 1, tone.glow, 9)
   ctx.restore()
 
   ctx.font = `700 ${compact ? 22.5 : 25}px ${MonoFont}`
@@ -1092,22 +1141,19 @@ const drawBottomBarTag = (
   }
 
   ctx.save()
-  ctx.shadowColor = glow
-  ctx.shadowBlur = 7
   ctx.fillStyle = accent
   const tickH = compact ? 16 : 20
   drawRoundPill(ctx, padX, midY - tickH * 0.5, 3.2, tickH, 1.6)
+  drawPhosphorGlow(ctx, glow, 7)
   ctx.fill()
   ctx.restore()
 
   ctx.save()
   ctx.font = `700 ${compact ? 20 : 23}px ${MonoFont}`
   ctx.fillStyle = fg
-  ctx.shadowColor = glow
-  ctx.shadowBlur = 7
   ctx.textAlign = "left"
   const tagX = padX + 13
-  ctx.fillText(tag, tagX, midY)
+  drawGlowingText(ctx, tag, tagX, midY, glow, 7)
   ctx.restore()
 
   ctx.font = `700 ${compact ? 20 : 23}px ${MonoFont}`
@@ -1313,9 +1359,7 @@ const drawMazeHeader = (
   ctx.save()
   ctx.textAlign = "right"
   ctx.fillStyle = "#ffb4c0"
-  ctx.shadowColor = "rgba(255, 72, 98, 0.48)"
-  ctx.shadowBlur = 7
-  ctx.fillText(capTag, CrtLogicalWidth - 66, 114)
+  drawGlowingText(ctx, capTag, CrtLogicalWidth - 66, 114, "rgba(255, 72, 98, 0.48)", 7)
   ctx.restore()
 }
 
@@ -2072,6 +2116,8 @@ export const mazeSingleRepatchPrompt = (capActive: boolean, budgetLimit: number)
     : "SINGLE WALK MISSED EXIT · REPATCH TO BRANCH FOR 70⚡ →"
 
 const isStepCursorPulsing = (state: CrtTextureState): boolean =>
+  state.resolved.status === "patched" &&
+  state.run?.request.programId !== "odds" &&
   isStepModeRun(state.run) &&
   pendingStepOf(state.run) !== null &&
   state.reducedMotion !== true &&
@@ -2101,6 +2147,10 @@ const partialPolylineAtDepth = (pts: readonly PlotPoint[], depth: number): reado
 
   if (first === undefined || depth <= 0) {
     return []
+  }
+
+  if (depth >= pts.length - 1) {
+    return pts
   }
 
   const out: PlotPoint[] = [first]
@@ -2171,7 +2221,7 @@ const drawMazeGhostSingleTrace = (
   ctx: CanvasRenderingContext2D,
   options: {
     readonly trace: PatchTrace
-    readonly index: number
+    readonly points: readonly PlotPoint[]
     readonly isBest: boolean
     readonly headDepth: number
     readonly trailFade: number
@@ -2179,9 +2229,8 @@ const drawMazeGhostSingleTrace = (
     readonly flashedClips: Set<string>
   }
 ): void => {
-  const { trace, index, isBest, headDepth, trailFade, layout, flashedClips } = options
-  const jitter = ((index % 5) - 2) * 3.2
-  const activePts = partialPolylineAtDepth(mazeTracePolyline(trace, layout, jitter), headDepth)
+  const { trace, points, isBest, headDepth, trailFade, layout, flashedClips } = options
+  const activePts = partialPolylineAtDepth(points, headDepth)
 
   if (activePts.length < 2) {
     return
@@ -2243,11 +2292,10 @@ const drawMazeGhostSingleTrace = (
 
 const drawMazeBestExitPulse = (
   ctx: CanvasRenderingContext2D,
-  best: PatchTrace,
+  bestPts: readonly PlotPoint[],
   layout: MazeLayout,
   settleT: number
 ): void => {
-  const bestPts = mazeTracePolyline(best, layout, 0)
   const pulseAlpha = 0.55 + 0.45 * Math.sin(settleT * Math.PI)
   drawMazeTracePolyline(
     ctx,
@@ -2269,53 +2317,55 @@ const drawMazeBestExitPulse = (
   ctx.stroke()
 }
 
-const drawMazeGhostOverlay = (
-  ctx: CanvasRenderingContext2D,
+const createMazeGhostOverlay = (
   traces: readonly PatchTrace[],
   best: PatchTrace | undefined,
-  layout: MazeLayout,
-  animTimeMs: number
-): void => {
+  layout: MazeLayout
+): CrtOverlay => {
   const cycleMs = 4600
-  const phase = (Math.max(0, animTimeMs) % cycleMs) / cycleMs
+  const exploreEnd = 0.72
+  const flashedClips = new Set<string>()
+  const bestPts = best === undefined ? undefined : mazeTracePolyline(best, layout, 0)
+
   let maxSteps = 1
 
   for (const trace of traces) {
     maxSteps = Math.max(maxSteps, trace.log.length)
   }
 
-  const exploreEnd = 0.72
-  const headDepth = phase < exploreEnd ? (phase / exploreEnd) * (maxSteps + 0.55) : maxSteps + 0.55
-  const flashedClips = new Set<string>()
-  const baseFade = phase >= exploreEnd ? Math.max(0.22, 1 - ((phase - exploreEnd) / 0.28) * 0.72) : 1
+  const paths = traces.map((trace, index) => ({
+    trace,
+    points: mazeTracePolyline(trace, layout, ((index % 5) - 2) * 3.2),
+    isBest: trace.id === best?.id,
+  }))
 
-  ctx.save()
-  ctx.globalCompositeOperation = "lighter"
+  return (ctx, time) => {
+    const phase = (Math.max(0, time) % cycleMs) / cycleMs
+    const headDepth = Math.min(1, phase / exploreEnd) * (maxSteps + 0.55)
+    const baseFade = phase >= exploreEnd ? Math.max(0.22, 1 - ((phase - exploreEnd) / 0.28) * 0.72) : 1
+    flashedClips.clear()
 
-  for (let i = 0; i < traces.length; i += 1) {
-    const trace = traces[i]
+    ctx.save()
+    ctx.globalCompositeOperation = "lighter"
 
-    if (trace === undefined) {
-      continue
+    for (const { trace, points, isBest } of paths) {
+      drawMazeGhostSingleTrace(ctx, {
+        trace,
+        points,
+        isBest,
+        headDepth,
+        trailFade: isBest ? 1 : baseFade,
+        layout,
+        flashedClips,
+      })
     }
 
-    const isBest = best !== undefined && trace.id === best.id
-    drawMazeGhostSingleTrace(ctx, {
-      trace,
-      index: i,
-      isBest,
-      headDepth,
-      trailFade: isBest ? 1 : baseFade,
-      layout,
-      flashedClips,
-    })
-  }
+    if (bestPts !== undefined && phase >= exploreEnd) {
+      drawMazeBestExitPulse(ctx, bestPts, layout, (phase - exploreEnd) / (1 - exploreEnd))
+    }
 
-  if (best !== undefined && phase >= exploreEnd) {
-    drawMazeBestExitPulse(ctx, best, layout, (phase - exploreEnd) / (1 - exploreEnd))
+    ctx.restore()
   }
-
-  ctx.restore()
 }
 
 const drawMazeCapsules = (
@@ -2609,7 +2659,7 @@ const paintMazeScopeMode = (
   state: CrtTextureState,
   run: PatchRun,
   cache: CrtStaticLayerCache | undefined
-): void => {
+): CrtOverlay | undefined => {
   const { resolved, budgetLimit, hoveredTraceId, selectedTraceId } = state
   const { traces } = run.result
   const layout = computeMazeLayout(width, height)
@@ -2626,16 +2676,14 @@ const paintMazeScopeMode = (
   paintCachedMazeArchitecture(ctx, width, height, layout, budgetLimit, capActive, cache)
   drawMazeTracesLayer(ctx, traces, activeTrace, layout, isMonteCarlo, ghostMode)
 
-  if (ghostMode) {
-    drawMazeGhostOverlay(ctx, traces, best, layout, state.animTimeMs ?? 0)
-  }
-
-  if (isStep && pending !== null) {
-    drawMazeStepOverlay(ctx, layout, pending, state.animTimeMs ?? 0, state.reducedMotion === true)
-  }
-
   if (isStep) {
-    return
+    if (pending === null) {
+      return undefined
+    }
+
+    return (target, time) => {
+      drawMazeStepOverlay(target, layout, pending, time, state.reducedMotion === true)
+    }
   }
 
   const capsules = computeMazeCapsules(traces, layout)
@@ -2653,6 +2701,8 @@ const paintMazeScopeMode = (
   if (isSingle && best === undefined) {
     drawMazeSingleRepatchHint(ctx, layout, capsules[0], capActive, budgetLimit)
   }
+
+  return ghostMode ? createMazeGhostOverlay(traces, best, layout) : undefined
 }
 
 interface RaceLayout {
@@ -2848,6 +2898,8 @@ const raceBlockLabel = (op: string, balAfter: number, compact: boolean): string 
   return op
 }
 
+type RaceAnimation = (ctx: CanvasRenderingContext2D, ghostStepPos: number | null) => void
+
 const drawRaceLane = (
   ctx: CanvasRenderingContext2D,
   options: {
@@ -2859,10 +2911,9 @@ const drawRaceLane = (
     readonly fillColor: string
     readonly trace: PatchTrace
     readonly totalCols: number
-    readonly ghostStepPos: number | null
   }
-): void => {
-  const { layout, yTop, label, actor, color, fillColor, trace, totalCols, ghostStepPos } = options
+): RaceAnimation => {
+  const { layout, yTop, label, actor, color, fillColor, trace, totalCols } = options
   const midY = yTop + layout.chH * 0.5
   const colW = (layout.gridRight - layout.gridLeft) / totalCols
 
@@ -2880,65 +2931,71 @@ const drawRaceLane = (
   ctx.lineTo(layout.gridRight, midY)
   ctx.stroke()
 
-  for (let t = 0; t < trace.log.length; t += 1) {
-    const tag = trace.log[t]
-
-    if (tag === undefined) {
-      continue
-    }
-
-    const ev = parseRaceEvent(tag)
-
-    if (ev.actor !== actor) {
-      continue
-    }
-
-    const x0 = layout.gridLeft + t * colW + 6
-    const bw = Math.max(12, colW - 12)
-    const bh = layout.chH - (layout.compact ? 8 : 14)
-    const by = yTop + (layout.chH - bh) * 0.5
-    const balAfter = trace.points[t + 1] ?? 100
-    const isDangerWrite = ev.op === "WRITE" && balAfter < 0
-    const isDeny = ev.op === "DENY"
-    const notYet = ghostStepPos !== null && ghostStepPos < t
-    const activePulse = ghostStepPos !== null && ghostStepPos >= t && ghostStepPos < t + 1
-
-    drawRoundPill(ctx, x0, by, bw, bh, 5)
-    let boxFill = fillColor
-    let boxStroke = color
-    let textColor = "#e8fffc"
-
-    if (isDangerWrite) {
-      boxFill = "rgba(255, 58, 82, 0.24)"
-      boxStroke = "#ff6880"
-      textColor = "#ffd4da"
-    } else if (isDeny) {
-      boxFill = "rgba(72, 232, 168, 0.16)"
-      boxStroke = "#6df8b4"
-      textColor = "#c8ffe8"
-    }
-
-    ctx.save()
-
-    if (notYet) {
-      ctx.globalAlpha = 0.24
-    }
-
-    ctx.fillStyle = boxFill
-    ctx.fill()
-    ctx.strokeStyle = activePulse ? "#ffffff" : boxStroke
-    ctx.lineWidth = activePulse ? 2.6 : 1.5
-    ctx.stroke()
-
-    ctx.textAlign = "center"
-    ctx.textBaseline = "middle"
-    ctx.fillStyle = textColor
-    ctx.font = `700 ${layout.compact ? 17 : 20}px ${MonoFont}`
-    ctx.fillText(raceBlockLabel(ev.op, balAfter, layout.compact), x0 + bw * 0.5, by + bh * 0.52, bw - 6)
-    ctx.restore()
-  }
-
   ctx.restore()
+
+  return (target, ghostStepPos) => {
+    target.save()
+
+    for (let t = 0; t < trace.log.length; t += 1) {
+      const tag = trace.log[t]
+
+      if (tag === undefined) {
+        continue
+      }
+
+      const ev = parseRaceEvent(tag)
+
+      if (ev.actor !== actor) {
+        continue
+      }
+
+      const x0 = layout.gridLeft + t * colW + 6
+      const bw = Math.max(12, colW - 12)
+      const bh = layout.chH - (layout.compact ? 8 : 14)
+      const by = yTop + (layout.chH - bh) * 0.5
+      const balAfter = trace.points[t + 1] ?? 100
+      const isDangerWrite = ev.op === "WRITE" && balAfter < 0
+      const isDeny = ev.op === "DENY"
+      const notYet = ghostStepPos !== null && ghostStepPos < t
+      const activePulse = ghostStepPos !== null && ghostStepPos >= t && ghostStepPos < t + 1
+
+      drawRoundPill(target, x0, by, bw, bh, 5)
+      let boxFill = fillColor
+      let boxStroke = color
+      let textColor = "#e8fffc"
+
+      if (isDangerWrite) {
+        boxFill = "rgba(255, 58, 82, 0.24)"
+        boxStroke = "#ff6880"
+        textColor = "#ffd4da"
+      } else if (isDeny) {
+        boxFill = "rgba(72, 232, 168, 0.16)"
+        boxStroke = "#6df8b4"
+        textColor = "#c8ffe8"
+      }
+
+      target.save()
+
+      if (notYet) {
+        target.globalAlpha = 0.24
+      }
+
+      target.fillStyle = boxFill
+      target.fill()
+      target.strokeStyle = activePulse ? "#ffffff" : boxStroke
+      target.lineWidth = activePulse ? 2.6 : 1.5
+      target.stroke()
+
+      target.textAlign = "center"
+      target.textBaseline = "middle"
+      target.fillStyle = textColor
+      target.font = `700 ${layout.compact ? 17 : 20}px ${MonoFont}`
+      target.fillText(raceBlockLabel(ev.op, balAfter, layout.compact), x0 + bw * 0.5, by + bh * 0.52, bw - 6)
+      target.restore()
+    }
+
+    target.restore()
+  }
 }
 
 const drawRaceFlowArrows = (
@@ -3033,9 +3090,7 @@ const drawRaceVerdictStamp = (
   ctx.font = `700 ${layout.compact ? 17.5 : 20.5}px ${MonoFont}`
   ctx.textAlign = "right"
   ctx.fillStyle = fg
-  ctx.shadowColor = glow
-  ctx.shadowBlur = 8
-  ctx.fillText(label, layout.gridRight, headerY)
+  drawGlowingText(ctx, label, layout.gridRight, headerY, glow, 8)
   ctx.restore()
 }
 
@@ -3178,9 +3233,8 @@ const drawBalanceChannel = (
   trace: PatchTrace,
   budgetLimit: number,
   capActive: boolean,
-  totalCols: number,
-  ghostStepPos: number | null
-): void => {
+  totalCols: number
+): RaceAnimation => {
   const minVal = -32
   const maxVal = 114
   const spanY = Math.max(1, layout.ch3Bottom - layout.ch3Top)
@@ -3196,44 +3250,51 @@ const drawBalanceChannel = (
 
   drawBalanceGuides(ctx, layout, yOf, budgetLimit, capActive)
   const startVal = trace.points[0] ?? 100
-  let curY = yOf(startVal)
-  let prevVal = startVal
+  const startY = yOf(startVal)
 
   ctx.font = `700 ${layout.compact ? 18 : 22}px ${MonoFont}`
   ctx.fillStyle = "#a8ffe0"
-  ctx.fillText(`$${startVal}`, layout.gridLeft + 6, curY - 16)
+  ctx.fillText(`$${startVal}`, layout.gridLeft + 6, startY - 16)
+  ctx.restore()
 
-  const maxStep = ghostStepPos ?? trace.log.length
+  return (target, ghostStepPos) => {
+    target.save()
+    target.textBaseline = "middle"
+    target.font = `700 ${layout.compact ? 18 : 22}px ${MonoFont}`
+    let curY = startY
+    let prevVal = startVal
+    const maxStep = ghostStepPos ?? trace.log.length
 
-  for (let t = 0; t < trace.log.length; t += 1) {
-    if (t >= maxStep) {
-      break
+    for (let t = 0; t < trace.log.length; t += 1) {
+      if (t >= maxStep) {
+        break
+      }
+
+      const nextVal = trace.points[t + 1] ?? prevVal
+      const nextY = yOf(nextVal)
+      const belowFloor = nextVal < 0 || (capActive && nextVal < budgetLimit)
+
+      drawBalanceStepSegment(target, {
+        layout,
+        x0: layout.gridLeft + t * colW,
+        colW,
+        curY,
+        nextY,
+        prevVal,
+        nextVal,
+        segProgress: Math.min(1, maxStep - t),
+        belowFloor,
+        isLastStep: t === trace.log.length - 1,
+        ghostStepPos,
+        stepAge: maxStep - (t + 0.5),
+      })
+
+      curY = nextY
+      prevVal = nextVal
     }
 
-    const nextVal = trace.points[t + 1] ?? prevVal
-    const nextY = yOf(nextVal)
-    const belowFloor = nextVal < 0 || (capActive && nextVal < budgetLimit)
-
-    drawBalanceStepSegment(ctx, {
-      layout,
-      x0: layout.gridLeft + t * colW,
-      colW,
-      curY,
-      nextY,
-      prevVal,
-      nextVal,
-      segProgress: Math.min(1, maxStep - t),
-      belowFloor,
-      isLastStep: t === trace.log.length - 1,
-      ghostStepPos,
-      stepAge: maxStep - (t + 0.5),
-    })
-
-    curY = nextY
-    prevVal = nextVal
+    target.restore()
   }
-
-  ctx.restore()
 }
 
 interface RaceCapsuleStyle {
@@ -3583,13 +3644,17 @@ const drawRaceGridAndHazard = (
   ctx.restore()
 }
 
+const RaceCycleMs = 3800
+
+const RaceRunMs = RaceCycleMs * 0.78
+
 const paintRaceScopeMode = (
   ctx: CanvasRenderingContext2D,
   width: number,
   height: number,
   state: CrtTextureState,
   run: PatchRun
-): void => {
+): CrtOverlay | undefined => {
   const { resolved, budgetLimit, hoveredTraceId, selectedTraceId } = state
   const { traces } = run.result
   const layout = computeRaceLayout(width, height)
@@ -3597,7 +3662,7 @@ const paintRaceScopeMode = (
   const inspected = (focusId === null ? undefined : traces.find((t) => t.id === focusId)) ?? defaultRaceTraceOf(traces)
 
   if (inspected === undefined) {
-    return
+    return undefined
   }
 
   const totalCols = 6
@@ -3606,18 +3671,11 @@ const paintRaceScopeMode = (
   const isStep = isStepModeRun(run)
   const pending = pendingStepOf(run)
   const ghostMode = isGhostAnimating(state)
-  const raceCycleMs = 3800
-  const racePhase = (Math.max(0, state.animTimeMs ?? 0) % raceCycleMs) / raceCycleMs
-  let ghostStepPos: number | null = null
-
-  if (ghostMode) {
-    ghostStepPos = racePhase < 0.78 ? (racePhase / 0.78) * (inspected.log.length + 0.5) : inspected.log.length + 0.5
-  }
-
   drawRaceGridAndHazard(ctx, layout, inspected, totalCols)
 
   drawRaceVerdictStamp(ctx, layout, inspected, isSingle && !isStep)
-  drawRaceLane(ctx, {
+
+  const drawLaneA = drawRaceLane(ctx, {
     layout,
     yTop: layout.ch1Y,
     label: "TX A · -$60",
@@ -3626,9 +3684,9 @@ const paintRaceScopeMode = (
     fillColor: "rgba(8, 22, 28, 0.72)",
     trace: inspected,
     totalCols,
-    ghostStepPos,
   })
-  drawRaceLane(ctx, {
+
+  const drawLaneB = drawRaceLane(ctx, {
     layout,
     yTop: layout.ch2Y,
     label: "TX B · -$60",
@@ -3637,26 +3695,29 @@ const paintRaceScopeMode = (
     fillColor: "rgba(24, 18, 8, 0.68)",
     trace: inspected,
     totalCols,
-    ghostStepPos,
   })
-  drawRaceFlowArrows(ctx, layout, inspected, totalCols)
 
-  if (isStep && pending !== null) {
-    drawRaceStepCursor(
-      ctx,
-      layout,
-      pending,
-      inspected.log.length,
-      totalCols,
-      state.animTimeMs ?? 0,
-      state.reducedMotion === true
-    )
+  const drawBalance = drawBalanceChannel(ctx, layout, inspected, budgetLimit, capActive, totalCols)
+
+  const drawProgress: RaceAnimation = (target, position) => {
+    drawLaneA(target, position)
+    drawLaneB(target, position)
+    drawRaceFlowArrows(target, layout, inspected, totalCols)
+    drawBalance(target, position)
   }
 
-  drawBalanceChannel(ctx, layout, inspected, budgetLimit, capActive, totalCols, ghostStepPos)
+  if (!ghostMode) {
+    drawProgress(ctx, null)
+  }
 
   if (isStep) {
-    return
+    if (pending === null) {
+      return undefined
+    }
+
+    return (target, time) => {
+      drawRaceStepCursor(target, layout, pending, inspected.log.length, totalCols, time, state.reducedMotion === true)
+    }
   }
 
   const capsules = computeRaceCapsules(traces, width, height)
@@ -3670,6 +3731,15 @@ const paintRaceScopeMode = (
     capActive,
     budgetLimit,
   })
+
+  if (!ghostMode) {
+    return undefined
+  }
+
+  return (target, time) => {
+    const elapsed = Math.max(0, time) % RaceCycleMs
+    drawProgress(target, Math.min(1, elapsed / RaceRunMs) * (inspected.log.length + 0.5))
+  }
 }
 
 interface OddsLayout {
@@ -3680,8 +3750,10 @@ interface OddsLayout {
   readonly stripBox: RectBox
 }
 
+const compactOdds = (height: number): boolean => height < 700
+
 const computeOddsLayout = (width: number, height: number): OddsLayout => {
-  const compact = height < 700
+  const compact = compactOdds(height)
 
   if (compact) {
     return {
@@ -3981,11 +4053,10 @@ const drawOddsHeroCard = (
   ctx: CanvasRenderingContext2D,
   layout: OddsLayout,
   run: PatchRun,
-  gaugePulse: number
+  summary: ReturnType<typeof summarizeOdds>
 ): void => {
   const { heroBox, compact } = layout
   const { handler } = run.request
-  const summary = summarizeOdds(run.result.traces, handler)
   const isMc = handler === "monteCarlo"
   const { bigValue, bigColor, headline, subline } = oddsHeroTextOf(run, summary)
 
@@ -3996,10 +4067,16 @@ const drawOddsHeroCard = (
   if (compact) {
     ctx.save()
     ctx.fillStyle = bigColor
-    ctx.shadowColor = isMc ? "rgba(248, 192, 78, 0.45)" : "rgba(72, 236, 250, 0.52)"
-    ctx.shadowBlur = 12
     ctx.font = `700 48px ${MonoFont}`
-    ctx.fillText(bigValue, heroBox.x + 4, heroBox.y + 42, heroBox.w - 8)
+    drawGlowingText(
+      ctx,
+      bigValue,
+      heroBox.x + 4,
+      heroBox.y + 42,
+      isMc ? "rgba(248, 192, 78, 0.45)" : "rgba(72, 236, 250, 0.52)",
+      12,
+      heroBox.w - 8
+    )
     ctx.restore()
 
     ctx.fillStyle = "#c8f6ea"
@@ -4032,10 +4109,16 @@ const drawOddsHeroCard = (
   const bigFontSize = bigValue.length > 6 ? 56 : 78
   ctx.save()
   ctx.fillStyle = bigColor
-  ctx.shadowColor = isMc ? "rgba(248, 192, 78, 0.45)" : "rgba(72, 236, 250, 0.55)"
-  ctx.shadowBlur = 14
   ctx.font = `700 ${bigFontSize}px ${MonoFont}`
-  ctx.fillText(bigValue, heroBox.x + 4, heroBox.y + 66, 296)
+  drawGlowingText(
+    ctx,
+    bigValue,
+    heroBox.x + 4,
+    heroBox.y + 66,
+    isMc ? "rgba(248, 192, 78, 0.45)" : "rgba(72, 236, 250, 0.55)",
+    14,
+    296
+  )
   ctx.restore()
 
   const divX = Math.round(heroBox.x + 318) + 0.5
@@ -4066,25 +4149,37 @@ const drawOddsHeroCard = (
   if (winRatio > 0) {
     const fillW = Math.max(12, rightW * winRatio)
     ctx.save()
-    ctx.shadowColor = isMc ? "rgba(248, 192, 78, 0.5)" : "rgba(72, 236, 250, 0.55)"
-    ctx.shadowBlur = 8
     drawRoundPill(ctx, rightX, barY, fillW, barH, 4.5)
+    drawPhosphorGlow(ctx, isMc ? "rgba(248, 192, 78, 0.5)" : "rgba(72, 236, 250, 0.55)", 8)
     ctx.fillStyle = isMc ? "#f8c04e" : "#5cf2ff"
     ctx.fill()
     ctx.restore()
-
-    if (gaugePulse > 0) {
-      const pulseX = rightX + fillW * gaugePulse
-      const pulseGrad = ctx.createRadialGradient(pulseX, barY + barH * 0.5, 2, pulseX, barY + barH * 0.5, 36)
-      pulseGrad.addColorStop(0, "rgba(255, 255, 255, 0.65)")
-      pulseGrad.addColorStop(1, "rgba(255, 255, 255, 0)")
-      ctx.fillStyle = pulseGrad
-      ctx.fillRect(rightX, barY, fillW, barH)
-    }
   }
 
   drawHairlineRule(ctx, heroBox.x, heroBox.x + heroBox.w, heroBox.y + heroBox.h, 0.12)
   ctx.restore()
+}
+
+const drawOddsGaugePulse = (
+  ctx: CanvasRenderingContext2D,
+  layout: OddsLayout,
+  winRate: number,
+  progress: number
+): void => {
+  if (layout.compact || winRate <= 0 || progress <= 0) {
+    return
+  }
+
+  const { heroBox } = layout
+  const rightX = heroBox.x + 344
+  const fillW = Math.max(12, (heroBox.w - 348) * Math.min(1, winRate / 100))
+  const barY = heroBox.y + 100
+  const pulseX = rightX + fillW * progress
+  const pulseGrad = ctx.createRadialGradient(pulseX, barY + 4.5, 2, pulseX, barY + 4.5, 36)
+  pulseGrad.addColorStop(0, "rgba(255, 255, 255, 0.65)")
+  pulseGrad.addColorStop(1, "rgba(255, 255, 255, 0)")
+  ctx.fillStyle = pulseGrad
+  ctx.fillRect(rightX, barY, fillW, 9)
 }
 
 const drawOddsLimitGate = (ctx: CanvasRenderingContext2D, layout: OddsLayout, budgetLimit: number): void => {
@@ -4109,9 +4204,7 @@ const drawOddsLimitGate = (ctx: CanvasRenderingContext2D, layout: OddsLayout, bu
   const tx = Math.min(plotBox.x + plotBox.w - tw * 0.5 - 4, Math.max(plotBox.x + tw * 0.5 + 4, limX))
   ctx.textAlign = "center"
   ctx.fillStyle = "#ffa6b4"
-  ctx.shadowColor = "rgba(255, 72, 98, 0.5)"
-  ctx.shadowBlur = 7
-  ctx.fillText(limTag, tx, plotBox.y + (compact ? 14 : 16))
+  drawGlowingText(ctx, limTag, tx, plotBox.y + (compact ? 14 : 16), "rgba(255, 72, 98, 0.5)", 7)
   ctx.restore()
 }
 
@@ -4210,17 +4303,10 @@ const drawSingleOddsBar = (
 const drawOddsHistogram = (
   ctx: CanvasRenderingContext2D,
   layout: OddsLayout,
-  bars: readonly OddsBar[],
-  options: {
-    readonly budgetLimit: number
-    readonly capActive: boolean
-    readonly isMc: boolean
-    readonly focusId: number | null
-    readonly fillScale: number
-  }
+  budgetLimit: number,
+  capActive: boolean
 ): void => {
   const { plotBox, compact } = layout
-  const { budgetLimit, capActive, isMc, focusId, fillScale } = options
 
   ctx.save()
   ctx.textBaseline = "middle"
@@ -4257,6 +4343,30 @@ const drawOddsHistogram = (
   if (capActive) {
     drawOddsLimitGate(ctx, layout, budgetLimit)
   }
+
+  ctx.textAlign = "center"
+  ctx.textBaseline = "top"
+  ctx.fillStyle = "rgba(168, 238, 216, 0.82)"
+  ctx.font = `700 ${compact ? 15.5 : 19}px ${MonoFont}`
+
+  for (const tick of [0, 4, 8, 12, 16, 20, 24] as const) {
+    const tx = xForOddsHp(tick, plotBox)
+    ctx.fillText(tick === 0 ? "KO" : `${tick}`, tx, plotBox.y + plotBox.h + (compact ? 8 : 12))
+  }
+
+  ctx.restore()
+}
+
+const drawOddsBars = (
+  ctx: CanvasRenderingContext2D,
+  compact: boolean,
+  bars: readonly OddsBar[],
+  isMc: boolean,
+  focusId: number | null,
+  fillScale: number
+): void => {
+  ctx.save()
+  ctx.textBaseline = "middle"
 
   for (let i = 0; i < bars.length; i += 1) {
     const bar = bars[i]
@@ -4298,16 +4408,6 @@ const drawOddsHistogram = (
 
     const focused = focusId !== null && bar.traces.some((t) => t.id === focusId)
     drawSingleOddsBar(ctx, bar, { compact, isMc, focused, fillScale, maxLabelWidth })
-  }
-
-  ctx.textAlign = "center"
-  ctx.textBaseline = "top"
-  ctx.fillStyle = "rgba(168, 238, 216, 0.82)"
-  ctx.font = `700 ${compact ? 15.5 : 19}px ${MonoFont}`
-
-  for (const tick of [0, 4, 8, 12, 16, 20, 24] as const) {
-    const tx = xForOddsHp(tick, plotBox)
-    ctx.fillText(tick === 0 ? "KO" : `${tick}`, tx, plotBox.y + plotBox.h + (compact ? 8 : 12))
   }
 
   ctx.restore()
@@ -4491,8 +4591,7 @@ const drawOddsCapsules = (
   layout: OddsLayout,
   capsules: readonly TraceCapsule[],
   focusId: number | null,
-  totalTraces: number,
-  cascadeIndex: number | null
+  totalTraces: number
 ): void => {
   ctx.save()
   ctx.textBaseline = "middle"
@@ -4531,50 +4630,84 @@ const drawOddsCapsules = (
     const cap = capsules[i]
 
     if (cap !== undefined) {
-      const pulsing = cascadeIndex !== null && Math.abs(cascadeIndex - i) < 1.2
-      drawSingleOddsCapsule(ctx, cap, i, cap.trace.id === focusId, pulsing, tier)
+      drawSingleOddsCapsule(ctx, cap, i, cap.trace.id === focusId, false, tier)
     }
   }
 
   ctx.restore()
 }
 
+const OddsCycleMs = 3600
+
+const OddsFillMs = OddsCycleMs * 0.58
+
 const paintOddsScopeMode = (
   ctx: CanvasRenderingContext2D,
   width: number,
   height: number,
   state: CrtTextureState,
-  run: PatchRun
-): void => {
+  run: PatchRun,
+  background: HTMLCanvasElement | null
+): CrtOverlay | undefined => {
   const { resolved, budgetLimit, hoveredTraceId, selectedTraceId } = state
   const layout = computeOddsLayout(width, height)
   const capActive = resolved.status === "patched" && resolved.middleware === "budgetCap"
   const isMc = run.request.handler === "monteCarlo"
   const focusId = hoveredTraceId ?? selectedTraceId
+  const summary = summarizeOdds(run.result.traces, run.request.handler)
+  const isStep = isStepModeRun(run)
   const ghostMode = isGhostAnimating(state)
-  const oddsCycleMs = 3600
-  const oddsPhase = (Math.max(0, state.animTimeMs ?? 0) % oddsCycleMs) / oddsCycleMs
-  let fillScale = 1
+  const bars = isStep && pendingStepOf(run) !== null ? [] : computeOddsBars(run, layout)
 
-  if (ghostMode && oddsPhase < 0.58) {
-    fillScale = 0.16 + 0.84 * easeOutCubicCrt(oddsPhase / 0.58)
+  drawOddsHeroCard(ctx, layout, run, summary)
+  drawOddsHistogram(ctx, layout, budgetLimit, capActive)
+
+  if (!ghostMode) {
+    drawOddsBars(ctx, layout.compact, bars, isMc, focusId, 1)
   }
 
-  const gaugePulse = ghostMode && oddsPhase >= 0.58 ? (oddsPhase - 0.58) / 0.42 : 0
+  if (isStep) {
+    return undefined
+  }
+
   const capsules = computeOddsCapsules(run.result.traces, layout)
-  const cascadeIndex = ghostMode && oddsPhase < 0.58 ? (oddsPhase / 0.58) * capsules.length : null
+  drawOddsCapsules(ctx, layout, capsules, focusId, run.result.traces.length)
 
-  drawOddsHeroCard(ctx, layout, run, gaugePulse)
-
-  const stepPaused = isStepModeRun(run) && pendingStepOf(run) !== null
-  const bars = stepPaused ? [] : computeOddsBars(run, layout)
-  drawOddsHistogram(ctx, layout, bars, { budgetLimit, capActive, isMc, focusId, fillScale })
-
-  if (isStepModeRun(run)) {
-    return
+  if (!ghostMode) {
+    return undefined
   }
 
-  drawOddsCapsules(ctx, layout, capsules, focusId, run.result.traces.length, cascadeIndex)
+  const tier = traceMatrixTierOf(capsules.length)
+  const backdrop = background === null ? null : ctx.createPattern(background, "no-repeat")
+
+  return (target, time) => {
+    const elapsed = Math.max(0, time) % OddsCycleMs
+    const fillScale = elapsed < OddsFillMs ? 0.16 + 0.84 * easeOutCubicCrt(elapsed / OddsFillMs) : 1
+    drawOddsBars(target, layout.compact, bars, isMc, focusId, fillScale)
+
+    if (elapsed >= OddsFillMs) {
+      drawOddsGaugePulse(target, layout, summary.winRate, (elapsed - OddsFillMs) / (OddsCycleMs - OddsFillMs))
+
+      return
+    }
+
+    const cascade = (elapsed / OddsFillMs) * capsules.length
+    target.textBaseline = "middle"
+
+    for (let i = Math.max(0, Math.floor(cascade - 1.2) + 1); i < Math.min(capsules.length, cascade + 1.2); i += 1) {
+      const cap = capsules[i]
+
+      if (cap !== undefined) {
+        if (backdrop !== null) {
+          const { x, y, w, h } = cap.box
+          target.fillStyle = backdrop
+          target.fillRect(x - 1, y - 1, w + 2, h + 2)
+        }
+
+        drawSingleOddsCapsule(target, cap, i, false, true, tier)
+      }
+    }
+  }
 }
 
 interface ColorLayout {
@@ -4826,9 +4959,7 @@ const drawColorGraphLegend = (
     ctx.save()
     ctx.textAlign = "right"
     ctx.fillStyle = "#ffa6b4"
-    ctx.shadowColor = "rgba(255, 72, 98, 0.45)"
-    ctx.shadowBlur = 7
-    ctx.fillText(capTag, rightX, ly + 0.5)
+    drawGlowingText(ctx, capTag, rightX, ly + 0.5, "rgba(255, 72, 98, 0.45)", 7)
     ctx.restore()
   }
 }
@@ -4881,9 +5012,7 @@ const drawColorGraphVerdictStamp = (
   ctx.textAlign = "center"
   ctx.textBaseline = "middle"
   ctx.fillStyle = fg
-  ctx.shadowColor = glow
-  ctx.shadowBlur = 8
-  ctx.fillText(label, hasStar ? cx : cx + 6, ty)
+  drawGlowingText(ctx, label, hasStar ? cx : cx + 6, ty, glow, 8)
   ctx.restore()
 }
 
@@ -5056,26 +5185,10 @@ const drawSingleColorNode = (
     readonly isClashNode: boolean
     readonly conflictReg: RegColor | null
     readonly isClipNode: boolean
-    readonly isPausedNode: boolean
-    readonly pausePulse: number
     readonly highlightOpt: boolean
   }
 ): void => {
-  const {
-    nodeId,
-    cx,
-    cy,
-    nodeR,
-    compact,
-    reg,
-    reveal,
-    isClashNode,
-    conflictReg,
-    isClipNode,
-    isPausedNode,
-    pausePulse,
-    highlightOpt,
-  } = options
+  const { nodeId, cx, cy, nodeR, compact, reg, reveal, isClashNode, conflictReg, isClipNode, highlightOpt } = options
 
   const eased = easeOutCubicCrt(reveal)
 
@@ -5113,10 +5226,6 @@ const drawSingleColorNode = (
     ctx.fillStyle = "rgba(170, 232, 214, 0.78)"
     ctx.font = `800 ${compact ? 15.5 : 21}px ${MonoFont}`
     ctx.fillText(nodeId, cx, cy)
-  }
-
-  if (isPausedNode) {
-    drawColorPausedReticle(ctx, cx, cy, nodeR, compact, pausePulse)
   }
 
   if (isClipNode) {
@@ -5197,14 +5306,10 @@ const drawColorGraphCanvas = (
     readonly layout: ColorLayout
     readonly trace: PatchTrace
     readonly isOptimal: boolean
-    readonly budgetLimit: number
-    readonly capActive: boolean
     readonly visibleSteps: number | null
-    readonly pausedNode: string | null
-    readonly pausePulse: number
   }
 ): void => {
-  const { layout, trace, isOptimal, budgetLimit, capActive, visibleSteps, pausedNode, pausePulse } = options
+  const { layout, trace, isOptimal, visibleSteps } = options
   const { graphBox, compact } = layout
   const fullParsed = parseColorTrace(trace)
   const logNodeIds = trace.log.map((entry, idx) => colorLogNodeId(entry, idx))
@@ -5230,7 +5335,6 @@ const drawColorGraphCanvas = (
 
   ctx.save()
 
-  drawColorGraphLegend(ctx, layout, budgetLimit, capActive)
   drawColorGraphEdgesLayer(ctx, graphBox, compact, fullParsed, showTerminal, nodeReveals)
 
   if (visibleSteps !== null) {
@@ -5253,8 +5357,6 @@ const drawColorGraphCanvas = (
       isClashNode: showTerminal && fullParsed.conflictNode === nodeId,
       conflictReg: fullParsed.conflictReg,
       isClipNode: clipNode === nodeId,
-      isPausedNode: pausedNode === nodeId,
-      pausePulse,
       highlightOpt: isOptimal && showTerminal,
     })
   }
@@ -5446,34 +5548,20 @@ interface ActiveColorSelection {
   readonly visibleSteps: number | null
 }
 
-const selectColorActiveTrace = (
-  traces: readonly PatchTrace[],
-  best: PatchTrace | undefined,
-  state: CrtTextureState
-): ActiveColorSelection => {
-  const focusId = state.hoveredTraceId ?? state.selectedTraceId
+const ColorSlotMs = 2050
 
-  if (focusId !== null) {
-    return { trace: traces.find((t) => t.id === focusId), visibleSteps: null }
-  }
+const ColorRevealMs = ColorSlotMs * 0.62
 
-  if (!isGhostAnimating(state)) {
-    return { trace: best ?? traces[0], visibleSteps: null }
-  }
-
-  const reel = buildColorGhostReel(traces, best)
-  const slotMs = 2050
-  const totalMs = slotMs * reel.length
-  const t = Math.max(0, state.animTimeMs ?? 0) % totalMs
-  const slotIdx = Math.min(reel.length - 1, Math.floor(t / slotMs))
-  const slotPhase = (t - slotIdx * slotMs) / slotMs
-  const picked = reel[slotIdx]
+const selectColorGhost = (reel: readonly PatchTrace[], time: number): ActiveColorSelection => {
+  const t = Math.max(0, time)
+  const elapsed = t % ColorSlotMs
+  const picked = reel[Math.floor(t / ColorSlotMs) % reel.length]
 
   if (picked === undefined) {
     return { trace: undefined, visibleSteps: null }
   }
 
-  const visibleSteps = slotPhase < 0.62 ? (slotPhase / 0.62) * Math.max(1, picked.log.length) : null
+  const visibleSteps = elapsed < ColorRevealMs ? (elapsed / ColorRevealMs) * Math.max(1, picked.log.length) : null
 
   return { trace: picked, visibleSteps }
 }
@@ -5483,14 +5571,15 @@ const drawColorCapsuleStrip = (
   options: {
     readonly layout: ColorLayout
     readonly traces: readonly PatchTrace[]
+    readonly reel: readonly PatchTrace[]
     readonly inspected: PatchTrace
     readonly best: PatchTrace | undefined
     readonly isSingle: boolean
     readonly capActive: boolean
     readonly budgetLimit: number
   }
-): void => {
-  const { layout, traces, inspected, best, isSingle, capActive, budgetLimit } = options
+): ((target: CanvasRenderingContext2D, traceId: number) => void) => {
+  const { layout, traces, reel, inspected, best, isSingle, capActive, budgetLimit } = options
   const capsules = computeColorCapsules(traces, layout)
 
   ctx.save()
@@ -5526,15 +5615,22 @@ const drawColorCapsuleStrip = (
     ctx.fillText(rightSummary, layout.stripBox.x + layout.stripBox.w, layout.stripHeaderY)
   }
 
+  const highlights: { readonly cap: TraceCapsule; readonly index: number }[] = []
+
   for (let i = 0; i < capsules.length; i += 1) {
     const cap = capsules[i]
 
     if (cap !== undefined) {
+      if (reel.some((trace) => trace.id === cap.trace.id)) {
+        highlights.push({ cap, index: i })
+        continue
+      }
+
       drawSingleColorCapsule(
         ctx,
         cap,
         i,
-        cap.trace.id === inspected.id,
+        reel.length === 0 && cap.trace.id === inspected.id,
         best !== undefined && cap.trace.id === best.id,
         tier
       )
@@ -5557,6 +5653,14 @@ const drawColorCapsuleStrip = (
   }
 
   ctx.restore()
+
+  return (target, traceId) => {
+    target.textBaseline = "middle"
+
+    for (const { cap, index } of highlights) {
+      drawSingleColorCapsule(target, cap, index, cap.trace.id === traceId, best?.id === cap.trace.id, tier)
+    }
+  }
 }
 
 const paintColorScopeMode = (
@@ -5565,40 +5669,68 @@ const paintColorScopeMode = (
   height: number,
   state: CrtTextureState,
   run: PatchRun
-): void => {
+): CrtOverlay | undefined => {
   const { resolved, budgetLimit } = state
   const { traces } = run.result
   const layout = computeColorLayout(width, height)
   const capActive = resolved.status === "patched" && resolved.middleware === "budgetCap"
   const isSingle = run.request.handler === "singleRun"
   const best = bestColorTraceOf(traces)
-  const { trace: inspected, visibleSteps } = selectColorActiveTrace(traces, best, state)
+  const focusId = state.hoveredTraceId ?? state.selectedTraceId
+  const inspected = focusId === null ? (best ?? traces[0]) : traces.find((trace) => trace.id === focusId)
 
   if (inspected === undefined) {
-    return
+    return undefined
   }
 
-  const isOptimal = best !== undefined && inspected.id === best.id
-  const isStep = isStepModeRun(run)
-  const pending = pendingStepOf(run)
-  const pausedNode = isStep && pending !== null ? (pending.focusTarget ?? null) : null
-  const pausePulse = state.reducedMotion === true ? 0.72 : 0.52 + 0.48 * Math.sin((state.animTimeMs ?? 0) * 0.006)
-  drawColorGraphCanvas(ctx, {
+  ctx.save()
+  drawColorGraphLegend(ctx, layout, budgetLimit, capActive)
+  ctx.restore()
+
+  const reel = isGhostAnimating(state) ? buildColorGhostReel(traces, best) : []
+
+  if (reel.length === 0) {
+    drawColorGraphCanvas(ctx, { layout, trace: inspected, isOptimal: inspected.id === best?.id, visibleSteps: null })
+  }
+
+  if (isStepModeRun(run)) {
+    const pausedNode = pendingStepOf(run)?.focusTarget
+
+    if (pausedNode === undefined || pausedNode === null) {
+      return undefined
+    }
+
+    const [cx, cy] = colorNodePoint(pausedNode, layout.graphBox)
+
+    return (target, time) => {
+      const pulse = state.reducedMotion === true ? 0.72 : 0.52 + 0.48 * Math.sin(time * 0.006)
+      drawColorPausedReticle(target, cx, cy, layout.compact ? 23 : 33, layout.compact, pulse)
+    }
+  }
+
+  const drawHighlights = drawColorCapsuleStrip(ctx, {
     layout,
-    trace: inspected,
-    isOptimal,
-    budgetLimit,
+    traces,
+    reel,
+    inspected,
+    best,
+    isSingle,
     capActive,
-    visibleSteps,
-    pausedNode,
-    pausePulse,
+    budgetLimit,
   })
 
-  if (isStep) {
-    return
+  if (reel.length === 0) {
+    return undefined
   }
 
-  drawColorCapsuleStrip(ctx, { layout, traces, inspected, best, isSingle, capActive, budgetLimit })
+  return (target, time) => {
+    const { trace, visibleSteps } = selectColorGhost(reel, time)
+
+    if (trace !== undefined) {
+      drawColorGraphCanvas(target, { layout, trace, isOptimal: trace.id === best?.id, visibleSteps })
+      drawHighlights(target, trace.id)
+    }
+  }
 }
 
 const LaunchProgressBuckets = 100
@@ -5607,11 +5739,11 @@ const launchKeyOf = (launch: CrtLaunchOverlay | null): string =>
   launch === null ? "-" : `${launch.work.id}:${launch.phase}:${Math.round(launch.progress * LaunchProgressBuckets)}`
 
 const resolvedKeyOf = (resolved: ResolvedPatch): string =>
-  resolved.status === "patched" ? `p:${resolved.handler}:${resolved.middleware}` : resolved.status
+  resolved.status === "patched"
+    ? `p:${resolved.handler}:${resolved.middleware}`
+    : `${resolved.status}:${resolved.reason}`
 
-export const crtTextureKey = (state: CrtTextureState): string => {
-  const ghostBucket = isGhostAnimating(state) ? Math.floor((state.animTimeMs ?? 0) / 8) : -1
-  const stepPulseBucket = isStepCursorPulsing(state) ? Math.floor((state.animTimeMs ?? 0) / 55) : -1
+const crtStaticLayerKey = (state: CrtTextureState): string => {
   const pending = pendingStepOf(state.run)
 
   return [
@@ -5624,13 +5756,52 @@ export const crtTextureKey = (state: CrtTextureState): string => {
     state.selectedTraceId ?? "-",
     state.hoveredWork?.id ?? "-",
     launchKeyOf(state.launchingWork),
-    state.failure ?? "-",
+    state.failure === null ? "-" : `!${state.failure}`,
     state.isTouchNarrow ? 1 : 0,
-    state.aspectRatio.toFixed(4),
+    state.aspectRatio,
     state.traceScope === true ? 1 : 0,
-    ghostBucket,
-    stepPulseBucket,
+    state.reducedMotion === true ? 1 : 0,
   ].join("|")
+}
+
+type CrtSurfaceSize = Pick<HTMLCanvasElement, "width" | "height">
+
+export const createCrtFrameMatcher = (state: CrtTextureState, { width, height }: CrtSurfaceSize) => {
+  const { run } = state
+  const key = crtStaticLayerKey(state)
+
+  return (next: CrtTextureState, target: CrtSurfaceSize): boolean =>
+    run === next.run && width === target.width && height === target.height && key === crtStaticLayerKey(next)
+}
+
+const ghostBucketOf = (state: CrtTextureState, time: number): string | number => {
+  const program = state.run?.request.programId
+
+  if (program === "color" && time % ColorSlotMs >= ColorRevealMs) {
+    return `hold-${Math.floor(time / ColorSlotMs)}`
+  }
+
+  if (program === "race" && time % RaceCycleMs >= RaceRunMs) {
+    return "hold"
+  }
+
+  if (
+    program === "odds" &&
+    time % OddsCycleMs >= OddsFillMs &&
+    compactOdds(logicalHeightForAspect(state.aspectRatio))
+  ) {
+    return "hold"
+  }
+
+  return Math.floor(time / (state.isTouchNarrow ? 33 : 8))
+}
+
+export const crtTextureKey = (state: CrtTextureState): string => {
+  const time = state.animTimeMs ?? 0
+  const ghostBucket = isGhostAnimating(state) ? ghostBucketOf(state, time) : -1
+  const stepPulseBucket = isStepCursorPulsing(state) ? Math.floor(time / 55) : -1
+
+  return `${crtStaticLayerKey(state)}|${ghostBucket}|${stepPulseBucket}`
 }
 
 const paintCachedBackground = (
@@ -5680,34 +5851,16 @@ const paintCachedBackground = (
   }
 }
 
-export const paintCrtTexture = (
+const paintCrtBase = (
   ctx: CanvasRenderingContext2D,
+  width: number,
+  height: number,
   state: CrtTextureState,
-  cache?: CrtStaticLayerCache
-): void => {
-  const width = CrtLogicalWidth
-  const height = logicalHeightForAspect(state.aspectRatio)
-
-  ctx.save()
-  ctx.scale(CrtTextureWidth / width, CrtTextureHeight / height)
-
-  if (state.launchingWork !== null) {
-    paintCrtRomBootScreen(ctx, width, height, state.launchingWork)
-    ctx.restore()
-
-    return
-  }
-
-  if (state.hoveredWork !== undefined) {
-    paintCrtCartridgePreview(ctx, width, height, state.hoveredWork)
-    ctx.restore()
-
-    return
-  }
-
-  paintCachedBackground(ctx, width, height, cache)
-
+  cache: CrtStaticLayerCache | undefined
+): CrtOverlay | undefined => {
   const { resolved, run } = state
+  const backgroundCache = state.isTouchNarrow && run?.request.programId !== "odds" ? undefined : cache
+  paintCachedBackground(ctx, width, height, backgroundCache)
 
   if (resolved.status !== "patched" || run === null) {
     const midY = height * 0.5
@@ -5728,24 +5881,94 @@ export const paintCrtTexture = (
     ctx.stroke()
     ctx.restore()
     drawHud(ctx, width, height, state)
-    ctx.restore()
 
-    return
+    return undefined
   }
 
-  const pid = run.request.programId
+  let overlay: CrtOverlay | undefined
 
-  if (pid === "maze") {
-    paintMazeScopeMode(ctx, width, height, state, run, cache)
-  } else if (pid === "race") {
-    paintRaceScopeMode(ctx, width, height, state, run)
-  } else if (pid === "color") {
-    paintColorScopeMode(ctx, width, height, state, run)
+  if (run.request.programId === "maze") {
+    overlay = paintMazeScopeMode(ctx, width, height, state, run, state.isTouchNarrow ? undefined : cache)
+  } else if (run.request.programId === "race") {
+    overlay = paintRaceScopeMode(ctx, width, height, state, run)
+  } else if (run.request.programId === "color") {
+    overlay = paintColorScopeMode(ctx, width, height, state, run)
   } else {
-    paintOddsScopeMode(ctx, width, height, state, run)
+    overlay = paintOddsScopeMode(ctx, width, height, state, run, backgroundCache?.bgCanvas ?? null)
   }
 
   drawHud(ctx, width, height, state)
+
+  return overlay
+}
+
+const cachedCrtFrame = (
+  target: HTMLCanvasElement,
+  height: number,
+  state: CrtTextureState,
+  cache: CrtStaticLayerCache
+): CrtFrame | null => {
+  const { frame } = cache
+
+  if (frame?.matches(state, target) === true) {
+    return frame
+  }
+
+  const canvas = frame?.canvas ?? document.createElement("canvas")
+
+  if (canvas.width !== target.width || canvas.height !== target.height) {
+    canvas.width = target.width
+    canvas.height = target.height
+  }
+
+  const ctx = canvas.getContext("2d")
+
+  if (ctx === null) {
+    cache.frame = null
+
+    return null
+  }
+
+  ctx.save()
+  ctx.scale(canvas.width / CrtLogicalWidth, canvas.height / height)
+  const overlay = paintCrtBase(ctx, CrtLogicalWidth, height, state, cache)
+  ctx.restore()
+  cache.frame = { matches: createCrtFrameMatcher(state, target), canvas, overlay }
+
+  return cache.frame
+}
+
+export const paintCrtTexture = (
+  ctx: CanvasRenderingContext2D,
+  state: CrtTextureState,
+  cache?: CrtStaticLayerCache
+): void => {
+  const width = CrtLogicalWidth
+  const height = logicalHeightForAspect(state.aspectRatio)
+
+  const frame =
+    cache !== undefined && globalThis.document !== undefined && (isGhostAnimating(state) || isStepCursorPulsing(state))
+      ? cachedCrtFrame(ctx.canvas, height, state, cache)
+      : null
+
+  ctx.save()
+
+  if (frame !== null) {
+    ctx.drawImage(frame.canvas, 0, 0)
+  }
+
+  ctx.scale(ctx.canvas.width / width, ctx.canvas.height / height)
+
+  if (state.launchingWork !== null) {
+    paintCrtRomBootScreen(ctx, width, height, state.launchingWork)
+  } else if (state.hoveredWork === undefined) {
+    const overlay = frame === null ? paintCrtBase(ctx, width, height, state, cache) : frame.overlay
+
+    overlay?.(ctx, state.animTimeMs ?? 0)
+  } else {
+    paintCrtCartridgePreview(ctx, width, height, state.hoveredWork)
+  }
+
   ctx.restore()
 }
 

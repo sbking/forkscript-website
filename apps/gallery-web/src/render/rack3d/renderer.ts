@@ -9,8 +9,7 @@ import type { CrtLaunchOverlay, CrtTextureState } from "./crt-texture.ts"
 import {
   createCrtStaticLayerCache,
   crtTextureKey,
-  CrtTextureHeight,
-  CrtTextureWidth,
+  crtTextureSize,
   paintCrtTexture,
   pickCrtTraceAtUv,
 } from "./crt-texture.ts"
@@ -25,6 +24,7 @@ import {
   StickerAtlasHeight,
   StickerAtlasWidth,
 } from "./layout.ts"
+import { LiveCrtMobileBreakpointPx } from "./live-crt.ts"
 import type { Vec3 } from "./math3d.ts"
 import { screenRay } from "./math3d.ts"
 import type { PanelAtlasState } from "./panel-atlas.ts"
@@ -60,6 +60,8 @@ export interface Rack3dRenderer {
   readonly kind: "webgpu" | "webgl2" | "none"
   readonly fontPreset: ChassisFontPreset
   readonly getLayout: () => RackLayoutSpec
+  readonly isTouchNarrow: boolean
+  readonly moving: boolean
   readonly resize: () => void
   readonly invalidateFonts: () => void
   readonly setPointerParallax: (normX: number, normY: number) => void
@@ -70,6 +72,86 @@ export interface Rack3dRenderer {
   readonly pickCrtTrace: (u: number, v: number, state: RackSceneState) => number | null
   readonly dragWorldAt: (localX: number, localY: number) => Vec3 | null
   readonly dispose: () => void
+}
+
+export const rackDisplaySettings = (mode: RackLayoutMode, width: number, coarsePointer: boolean, dpr: number) => {
+  const isTouchNarrow = mode === "portrait" || (coarsePointer && width <= LiveCrtMobileBreakpointPx)
+
+  return { isTouchNarrow, dpr: Math.min(isTouchNarrow ? 1.5 : 2, dpr), crtSize: crtTextureSize(isTouchNarrow) }
+}
+
+const createCrtCanvas = (size: number): HTMLCanvasElement => {
+  const canvas = document.createElement("canvas")
+  canvas.width = size
+  canvas.height = size
+
+  return canvas
+}
+
+const IdleFrameMs = 1000 / 30
+
+const IdleFrameToleranceMs = 4
+
+const InteractionSettleMs = 450
+
+export const createRackFramePacer = () => {
+  let nextIdleFrame = 0
+
+  return (time: number, isTouchNarrow: boolean, moving: boolean, sinceInteractionMs: number): boolean => {
+    const idle = isTouchNarrow && !moving && sinceInteractionMs >= InteractionSettleMs
+
+    if (!idle || time >= nextIdleFrame + IdleFrameMs) {
+      nextIdleFrame = time + IdleFrameMs
+
+      return true
+    }
+
+    if (time + IdleFrameToleranceMs < nextIdleFrame) {
+      return false
+    }
+
+    nextIdleFrame += IdleFrameMs
+
+    return true
+  }
+}
+
+export const createUiAnchorProjector = () => {
+  const matrix = new Float32Array(16)
+
+  let cached: {
+    readonly width: number
+    readonly height: number
+    readonly mode: RackLayoutMode
+    readonly noteLift: number
+    readonly anchors: ProjectedUiAnchors
+  } | null = null
+
+  return (
+    viewProj: Float32Array,
+    width: number,
+    height: number,
+    cartridgeLifts: readonly number[],
+    layout: RackLayoutSpec,
+    noteLift: number
+  ): ProjectedUiAnchors => {
+    if (
+      cached !== null &&
+      cached.mode === layout.mode &&
+      cached.width === width &&
+      cached.height === height &&
+      cached.noteLift === noteLift &&
+      matrix.every((value, index) => value === viewProj[index])
+    ) {
+      return cached.anchors
+    }
+
+    const anchors = projectUiAnchors(viewProj, width, height, cartridgeLifts, layout, noteLift)
+    matrix.set(viewProj)
+    cached = { width, height, mode: layout.mode, noteLift, anchors }
+
+    return anchors
+  }
 }
 
 const SharpieFontSpecs: readonly string[] = [
@@ -213,13 +295,23 @@ export const createRack3dRenderer = (
     atlasCanvas.height = RackWorld.atlasHeight
     const atlasCtx = atlasCanvas.getContext("2d")
 
-    const crtCanvas = document.createElement("canvas")
-    crtCanvas.width = CrtTextureWidth
-    crtCanvas.height = CrtTextureHeight
-    const crtCtx = crtCanvas.getContext("2d")
+    let cssWidth = Math.max(320, Math.round(canvas.clientWidth || 1384))
+    let cssHeight = Math.max(240, Math.round(canvas.clientHeight || 828))
+    const coarsePointer = globalThis.matchMedia("(pointer: coarse)")
+
+    const displayFor = (mode: RackLayoutMode) =>
+      rackDisplaySettings(mode, cssWidth, coarsePointer.matches, globalThis.devicePixelRatio || 1)
+
+    let display = displayFor(initialMode)
+    let crtCanvas = createCrtCanvas(display.crtSize)
 
     const backend = yield* initBackendEffect(canvas, atlasCanvas, crtCanvas)
     const kind: "webgpu" | "webgl2" | "none" = backend === null ? "none" : backend.kind
+
+    const getCrtContext = () =>
+      crtCanvas.getContext("2d", kind === "webgl2" && display.isTouchNarrow ? { willReadFrequently: true } : undefined)
+
+    let crtCtx = getCrtContext()
     canvas.dataset.renderer = kind
     canvas.dataset.fontPreset = fontPreset.id
 
@@ -246,9 +338,13 @@ export const createRack3dRenderer = (
     const paperCanvases = new Map<string, HTMLCanvasElement>()
 
     const warmPaperPixels = (): void => {
+      if (disposed || currentLayout.mode === "portrait") {
+        return
+      }
+
       const ctx = document.createElement("canvas").getContext("2d")
 
-      if (!disposed && ctx !== null) {
+      if (ctx !== null) {
         for (const index of PostitTitles.keys()) {
           paperPixelsOf(index, ctx)
         }
@@ -344,12 +440,11 @@ export const createRack3dRenderer = (
     let currentLayout: RackLayoutSpec = getRackLayout(initialMode)
     const rig = createCameraRig(currentLayout)
     const dyn = createDynamicHardwareState()
-    const crtCache = createCrtStaticLayerCache()
+    const projectAnchors = createUiAnchorProjector()
+    let crtCache = createCrtStaticLayerCache()
     const uniformData = new Float32Array(RackUniformFloats)
     uniformData[32] = woodFinishIndex(searchParams.get("wood"))
 
-    let cssWidth = Math.max(320, Math.round(canvas.clientWidth || 1384))
-    let cssHeight = Math.max(240, Math.round(canvas.clientHeight || 828))
     let lastAtlasState: PanelAtlasState | null = null
     let lastCrtKey = ""
     let lastCrtRun: CrtTextureState["run"] = null
@@ -374,6 +469,7 @@ export const createRack3dRenderer = (
       )
     }
 
+    let lastZoom = 0
     let lastMatrices: RackCameraMatrices = computeCameraMatrices(rig, cssWidth, cssHeight, currentLayout)
 
     const invalidateFonts = (): void => {
@@ -382,6 +478,7 @@ export const createRack3dRenderer = (
       uploadedNextKey = ""
       lastAtlasState = null
       lastCrtKey = ""
+      crtCache = createCrtStaticLayerCache()
       uploadStickerAtlas(backend, fontPreset)
     }
 
@@ -428,6 +525,20 @@ export const createRack3dRenderer = (
 
     uploadStaticForLayout(currentLayout)
 
+    const resizeTargets = (): void => {
+      display = displayFor(currentLayout.mode)
+
+      if (crtCanvas.width !== display.crtSize || crtCanvas.height !== display.crtSize) {
+        crtCanvas = createCrtCanvas(display.crtSize)
+        crtCtx = getCrtContext()
+        crtCache = createCrtStaticLayerCache()
+        lastCrtKey = ""
+      }
+
+      uniformData[34] = display.isTouchNarrow ? 1 : 0
+      backend?.resize(Math.round(cssWidth * display.dpr), Math.round(cssHeight * display.dpr))
+    }
+
     const ensureLayoutMode = (mode: RackLayoutMode): void => {
       if (currentLayout.mode === mode) {
         return
@@ -440,7 +551,9 @@ export const createRack3dRenderer = (
       rig.targetYaw = 0
       lastAtlasState = null
       lastCrtKey = ""
+      resizeTargets()
       uploadStaticForLayout(currentLayout)
+      lastZoom = 0
       lastMatrices = computeCameraMatrices(rig, cssWidth, cssHeight, currentLayout)
     }
 
@@ -448,12 +561,8 @@ export const createRack3dRenderer = (
       const rect = canvas.getBoundingClientRect()
       cssWidth = Math.max(320, Math.round(rect.width || canvas.clientWidth || 1384))
       cssHeight = Math.max(240, Math.round(rect.height || canvas.clientHeight || 828))
-      const dpr = Math.min(2, globalThis.devicePixelRatio || 1)
-
-      if (backend !== null) {
-        backend.resize(Math.round(cssWidth * dpr), Math.round(cssHeight * dpr))
-      }
-
+      resizeTargets()
+      lastZoom = 0
       lastMatrices = computeCameraMatrices(rig, cssWidth, cssHeight, currentLayout)
     }
 
@@ -535,7 +644,7 @@ export const createRack3dRenderer = (
         hoveredWork: workById(state.hoveredCartridge),
         launchingWork: launchOverlayOf(state),
         failure: state.failure,
-        isTouchNarrow: currentLayout.mode === "portrait" || cssWidth < 720,
+        isTouchNarrow: display.isTouchNarrow,
         aspectRatio: crtAspectOf(currentLayout),
         traceScope: state.traceScope !== false,
         animTimeMs: state.clock,
@@ -552,26 +661,47 @@ export const createRack3dRenderer = (
       }
     }
 
-    const render = (state: RackSceneState, dtSec: number): ProjectedUiAnchors => {
-      const requestedMode = state.layoutMode ?? (cssWidth < 980 ? "portrait" : "landscape")
-      ensureLayoutMode(requestedMode)
+    const cameraMoving = (): boolean =>
+      Math.abs(rig.yaw - (rig.targetYaw + rig.orbitYaw)) > 0.00001 ||
+      Math.abs(rig.pitch - (rig.targetPitch + rig.orbitPitch)) > 0.00001
 
+    const updateCamera = (state: RackSceneState, dtSec: number): void => {
+      const { yaw, pitch } = rig
+      const zoom = state.launchingCartridge?.expandProgress ?? 0
       stepCameraRig(rig, dtSec, state.reducedMotion, currentLayout)
-      lastMatrices = computeCameraMatrices(
-        rig,
-        cssWidth,
-        cssHeight,
-        currentLayout,
-        state.launchingCartridge?.insertProgress ?? 0,
-        state.launchingCartridge?.expandProgress ?? 0
-      )
 
-      updatePaper(
-        state.noteIndex ?? 0,
-        state.noteCopied ?? null,
-        state.notePeelHover === true,
-        (state.notePeel ?? 0) > 0
-      )
+      if (display.isTouchNarrow && !state.reducedMotion && !cameraMoving()) {
+        rig.yaw = rig.targetYaw + rig.orbitYaw
+        rig.pitch = rig.targetPitch + rig.orbitPitch
+      }
+
+      if (rig.yaw !== yaw || rig.pitch !== pitch || zoom !== lastZoom) {
+        lastZoom = zoom
+        lastMatrices = computeCameraMatrices(
+          rig,
+          cssWidth,
+          cssHeight,
+          currentLayout,
+          state.launchingCartridge?.insertProgress ?? 0,
+          zoom
+        )
+      }
+    }
+
+    const render = (state: RackSceneState, dtSec: number): ProjectedUiAnchors => {
+      const requestedMode = state.layoutMode ?? (cssWidth <= LiveCrtMobileBreakpointPx ? "portrait" : "landscape")
+      ensureLayoutMode(requestedMode)
+      updateCamera(state, dtSec)
+
+      if (currentLayout.mode === "landscape") {
+        updatePaper(
+          state.noteIndex ?? 0,
+          state.noteCopied ?? null,
+          state.notePeelHover === true,
+          (state.notePeel ?? 0) > 0
+        )
+      }
+
       updateAtlas(state)
       const resolved = resolvePatch(state.wiring)
       const retriggerPulse = stepRetrigger(state, dtSec)
@@ -608,7 +738,7 @@ export const createRack3dRenderer = (
         })
       }
 
-      return projectUiAnchors(
+      return projectAnchors(
         lastMatrices.viewProjGl,
         cssWidth,
         cssHeight,
@@ -642,6 +772,17 @@ export const createRack3dRenderer = (
       kind,
       fontPreset,
       getLayout: () => currentLayout,
+      get isTouchNarrow() {
+        return display.isTouchNarrow
+      },
+      get moving() {
+        return (
+          (backend !== null && dyn.moving) ||
+          cameraMoving() ||
+          retriggerRemainingSec > 0 ||
+          (studioReady && (uniformData[33] ?? 0) < 1)
+        )
+      },
       resize,
       invalidateFonts,
       setPointerParallax,
