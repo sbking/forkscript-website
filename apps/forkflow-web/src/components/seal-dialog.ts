@@ -66,7 +66,7 @@ const SealDialogDef = Html.component({
 
 const copyTexts = (seal: SealCard): Readonly<Record<CopyTarget, { readonly text: string; readonly what: string }>> => ({
   hash: { text: seal.hashLink, what: "the shareable link" },
-  preview: { text: seal.previewLink, what: "the preview link" },
+  preview: { text: seal.previewLink, what: "the query link" },
   token: { text: seal.token, what: "the raw snapshot token" },
 })
 
@@ -174,8 +174,11 @@ const Envelope = (h: Html.H<SealMessage>, seal: SealCard | null, sealing: boolea
             h.div.class("seal-more-body").children(
               LinkRow(h, {
                 target: "preview",
-                label: "Server preview (?save=)",
-                hint: "query string · renders this paused step on first request",
+                label: "Query link (?save=)",
+                hint:
+                  seal.previewLink.length > 16_384
+                    ? "Too long for Cloudflare. Share the #save= link above."
+                    : "Sent to the server. The local gateway can preview this step.",
                 value: seal.previewLink,
               }),
               LinkRow(h, {

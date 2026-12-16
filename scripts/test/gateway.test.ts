@@ -25,7 +25,7 @@ const settings = gatewayConfig.parse(
 )
 
 const page = (text: string) =>
-  `<html><head><title>SSR</title><link href="https://forkscript.dev/"></head><body><h2 class="prompt-question">Question</h2><script id="state">${text}</script></body></html>`
+  `<html><head><title>SSR</title><link href="https://forkscript.com/"></head><body><h2 class="prompt-question">Question</h2><script id="state">${text}</script></body></html>`
 
 const html = (text: string, headers: Record<string, string> = {}) =>
   new Response(text, { headers: { "content-type": "text/html; charset=utf-8", ...headers } })
@@ -238,7 +238,7 @@ describe("HTTP gateway", () => {
 
   it.effect("evicts an older HTML page when compressed variants consume the byte budget", () =>
     Effect.gen(function* byteAccounting() {
-      const length = Buffer.byteLength(page(`${origin}/forkgen/`).replace("https://forkscript.dev", origin))
+      const length = Buffer.byteLength(page(`${origin}/forkgen/`).replace("https://forkscript.com", origin))
       const { url, seen } = yield* testSite({ htmlCacheBytes: 2 * length + 16 })
       yield* probe(url, "/forkgen/")
       yield* probe(url, "/forksim/")

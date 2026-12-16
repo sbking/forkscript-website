@@ -24,7 +24,7 @@ export const guideSections = [
   },
   {
     title: "04 · Freeze & Restore URL",
-    body: "Freeze to URL serializes the live suspended continuation—call stack, local bindings, and ledger—into a portable URL hash (#save=) or server-preview query (?save=). Opening that link wakes the workflow at the exact paused line without replaying setup.",
+    body: "Freeze to URL puts the call stack, local bindings and ledger in the #save= part of a shareable link. The browser restores the workflow at the paused line without sending the save to the server or replaying setup.",
   },
 ] as const
 

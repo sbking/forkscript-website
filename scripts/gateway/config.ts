@@ -1,6 +1,6 @@
 import { Config, Schema } from "effect"
 
-export const defaultOrigin = "https://forkscript.dev"
+export const defaultOrigin = "https://forkscript.com"
 
 const hostName = Schema.NonEmptyString.check(
   Schema.makeFilter((host) => {

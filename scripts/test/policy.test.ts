@@ -17,7 +17,7 @@ describe("gateway config", () => {
       assert.deepStrictEqual(defaults, {
         host: "127.0.0.1",
         port: 4748,
-        publicOrigin: "https://forkscript.dev",
+        publicOrigin: "https://forkscript.com",
         htmlCacheBytes: 8_388_608,
         assetCacheBytes: 33_554_432,
         requestTimeoutMs: 15_000,
@@ -95,11 +95,11 @@ describe("shared routes", () => {
 
   it("rewrites metadata and retires only the static fallback title", () => {
     const html =
-      "<head><title>Fallback</title><title data-eui>Live</title>https://forkscript.dev</head>https://forkscript.dev"
+      "<head><title>Fallback</title><title data-eui>Live</title>https://forkscript.com</head>https://forkscript.com"
 
     assert.strictEqual(
       rewriteHead(html, "https://preview.test"),
-      "<head><title data-eui>Live</title>https://preview.test</head>https://forkscript.dev"
+      "<head><title data-eui>Live</title>https://preview.test</head>https://forkscript.com"
     )
     assert.strictEqual(rewriteHead("No head", "https://preview.test"), "No head")
     assert.include(assetCacheControl("assets/main-Ej_5Ge8y.js"), "immutable")

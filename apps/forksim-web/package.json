@@ -20,7 +20,7 @@
     "test": "vitest run",
     "build:guest": "node scripts/build-guest.ts",
     "check:guest": "node scripts/build-guest.ts --check",
-    "build:rust": "cargo build --release --manifest-path rust-runner/Cargo.toml"
+    "build:rust": "cargo build --release --locked --manifest-path rust-runner/Cargo.toml"
   },
   "dependencies": {
     "@effect/platform-node": "4.1.7",

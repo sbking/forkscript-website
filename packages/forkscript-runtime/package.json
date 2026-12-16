@@ -19,7 +19,7 @@
   "dependencies": {
     "acorn": "8.19.0",
     "effect": "4.1.7",
-    "forkscript": "file:../../../forkscript",
+    "forkscript": "0.2.0-alpha.1",
     "sucrase": "3.35.1"
   }
 }

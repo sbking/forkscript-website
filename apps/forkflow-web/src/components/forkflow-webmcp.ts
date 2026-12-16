@@ -761,7 +761,7 @@ const freezeLink = Effect.fn("ForkflowWebMcp.freezeLink")(function* freezeLink(
         settled: settled.settled,
         link,
         explain:
-          "hashLink keeps the frozen continuation in the #save= fragment, so it wakes entirely in the browser; previewLink uses ?save= so the server can render a preview first. Either one resumes at the same paused line with intake not replayed.",
+          "Share hashLink. Its #save= fragment restores the paused line in the browser without replaying intake. The local gateway can render previewLink, but its query can exceed the hosted site's URL limit.",
         state: settled.state,
       })
 })
@@ -963,7 +963,7 @@ export const forkflowTools = (desk: ForkflowDesk): readonly WebMcpToolDefinition
     name: "forkflow_freeze_url",
     title: "Freeze or restore a paused continuation",
     description:
-      'action "freeze" (the default) serializes the paused continuation a lane shows (call stack, locals and ledger) into a portable continuation token, opens the Freeze dialog, and returns its #save= link (wakes in the browser) and ?save= link (server preview), plus size, step and line. lane defaults to the visible lane; in Verify Rules it freezes the audit root. action "restore" wakes a pasted link or bare token in a fresh session, mid-workflow, without replaying intake, and switches to Run. action "close" closes the dialog. action "source" shows or hides the Workflow Source dialog (fullSource true/false, omitted to flip).',
+      'action "freeze" (the default) captures the paused call stack, locals and ledger, opens the Freeze dialog and returns the shareable #save= link, a ?save= link for local server preview, size, step and line. The lane defaults to the visible lane. In Verify Rules it freezes the audit root. action "restore" wakes a pasted link or bare token in a fresh session without replaying intake and switches to Run. action "close" closes the dialog. action "source" shows or hides the Workflow Source dialog (fullSource true/false, omitted to flip).',
     annotations: { destructiveHint: false },
     inputSchema: {
       type: "object",
