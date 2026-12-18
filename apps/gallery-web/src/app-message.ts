@@ -3,6 +3,7 @@ import { Schema } from "effect"
 
 import { WorkIdSchema } from "#domain/catalog"
 import {
+  BranchModeSchema,
   CableIdSchema,
   CodeScreenTabSchema,
   HandlerKindSchema,
@@ -77,6 +78,7 @@ export const AppMessage = UiSchema.TaggedEnum({
   ChangedSamples: { value: Schema.Int },
   ReseededMonteCarlo: {},
   RerolledSingleRun: {},
+  SelectedBranchMode: { mode: BranchModeSchema },
   ToggledSingleBias: { bias: SingleBiasSchema },
   ChoseStep: { choiceIndex: Schema.Int, expectedDepth: Schema.Int },
   RewoundStep: {},

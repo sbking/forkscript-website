@@ -795,6 +795,7 @@ export const createRack3dRenderer = (
         wiring: state.wiring,
         budgetLimit: state.budgetLimit,
         samples: state.samples,
+        branchMode: state.branchMode ?? "all",
         singleBias: state.singleBias,
         traceScope: state.traceScope !== false,
         audioEnabled: state.audioEnabled,
@@ -820,7 +821,7 @@ export const createRack3dRenderer = (
     }
 
     const stepRetrigger = (state: RackSceneState, dtSec: number): number => {
-      const nextKey = `${state.programId}|${state.wiring.orange ?? "-"}|${state.wiring.cyan ?? "-"}|${state.singleBias}|${state.run?.request.seed ?? 0}`
+      const nextKey = `${state.programId}|${state.wiring.orange ?? "-"}|${state.wiring.cyan ?? "-"}|${state.branchMode ?? "all"}|${state.singleBias}|${state.run?.request.seed ?? 0}`
 
       if (lastRetriggerKey !== "" && nextKey !== lastRetriggerKey && !state.reducedMotion) {
         retriggerRemainingSec = 0.145

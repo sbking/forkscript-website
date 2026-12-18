@@ -177,6 +177,7 @@ const noteTestRunWith = (clippedCount: number): PatchRun => ({
     middleware: "budgetCap",
     setupRuns: 1,
     forks: 8 + clippedCount,
+    expansions: 8 + clippedCount,
     clippedCount,
     settledCount: 8,
     cleanupRuns: 1,
@@ -275,6 +276,46 @@ describe("Rack3D math, physics, geometry, controls, and layouts", () => {
     const artAspect = CartridgeArtWindow.w / CartridgeArtWindow.h
     assert.isAbove(artAspect, 2.2)
     assert.isBelow(artAspect, 2.45)
+  })
+
+  it("keeps the ALL and A* targets separate and ray-picks each projected button on both layouts", () => {
+    for (const [layout, width, height] of [
+      [LandscapeLayout, 1440, 900],
+      [PortraitLayout, 390, 844],
+      [PortraitLayout, 320, 568],
+    ] as const) {
+      const mats = computeCameraMatrices(createCameraRig(layout), width, height, layout)
+      const { controls } = projectUiAnchors(mats.viewProjGl, width, height, [], layout)
+
+      for (const mode of ["all", "astar"] as const) {
+        const box = controls.get(`branch-${mode}`)
+
+        if (box === undefined) {
+          throw new Error(`Missing projected ${mode} button`)
+        }
+
+        assert.deepStrictEqual(pickScene3D(mats.invViewProjGl, box.cx, box.cy, width, height, [], layout), {
+          kind: "branchMode",
+          mode,
+        })
+
+        if (layout.mode === "portrait") {
+          assert.isAtLeast(box.width, 40)
+          assert.isAtLeast(box.height, 40)
+        }
+      }
+
+      const all = controls.get("branch-all")
+      const astar = controls.get("branch-astar")
+
+      if (all !== undefined && astar !== undefined) {
+        if (layout.mode === "portrait") {
+          assert.isBelow(all.top + all.height, astar.top)
+        } else {
+          assert.isBelow(all.left + all.width, astar.left)
+        }
+      }
+    }
   })
 
   it("projects all four corners of the recessed code screen with sub-pixel CSS matrix3d precision", () => {
@@ -1227,6 +1268,7 @@ describe("Rack3D texture invalidation and recessed code glass", () => {
         middleware: "budgetCap",
         setupRuns: 1,
         forks: 1,
+        expansions: 1,
         clippedCount: 0,
         settledCount: 1,
         cleanupRuns: 1,
@@ -1244,6 +1286,10 @@ describe("Rack3D texture invalidation and recessed code glass", () => {
     }
 
     assert.notStrictEqual(crtTextureKey(ghostState), crtTextureKey({ ...ghostState, animTimeMs: 10 }))
+    assert.notStrictEqual(
+      crtTextureKey(ghostState),
+      crtTextureKey({ ...ghostState, run: { ...ghostRun, request: { ...ghostRun.request, branchMode: "astar" } } })
+    )
     const mobile = { ...ghostState, isTouchNarrow: true }
     assert.notStrictEqual(crtTextureKey(mobile), crtTextureKey({ ...mobile, animTimeMs: 16 }))
     assert.notStrictEqual(crtTextureKey({ ...mobile, animTimeMs: 16 }), crtTextureKey({ ...mobile, animTimeMs: 32 }))

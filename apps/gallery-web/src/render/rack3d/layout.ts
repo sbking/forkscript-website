@@ -1,6 +1,6 @@
 import type { WorkId } from "#domain/catalog"
 import { works } from "#domain/catalog"
-import type { JackId, ProgramId } from "#domain/patchbay"
+import type { BranchMode, JackId, ProgramId } from "#domain/patchbay"
 
 import type { Vec3 } from "./math3d.ts"
 import { vec3 } from "./math3d.ts"
@@ -118,6 +118,7 @@ export interface RackLayoutSpec {
   readonly programTabLayouts: Readonly<Record<ProgramId, ButtonLayout>> | null
   readonly resetPatchButton: ButtonLayout
   readonly reseedButton: ButtonLayout
+  readonly branchButtons: Readonly<Record<BranchMode, ButtonLayout>>
   readonly biasSafeButton: ButtonLayout
   readonly biasBoldButton: ButtonLayout
   readonly rerollSingleButton: ButtonLayout
@@ -524,6 +525,10 @@ export const LandscapeLayout: RackLayoutSpec = {
   programTabLayouts: ProgramTabLayouts,
   resetPatchButton: ResetPatchButton,
   reseedButton: ReseedButton,
+  branchButtons: {
+    all: { id: "branch-all", rect: { x0: -2.65, y0: -4.83, x1: -1.79, y1: -4.29 }, z: 0 },
+    astar: { id: "branch-astar", rect: { x0: -1.64, y0: -4.83, x1: -0.78, y1: -4.29 }, z: 0 },
+  },
   biasSafeButton: BiasSafeButton,
   biasBoldButton: BiasBoldButton,
   rerollSingleButton: RerollSingleButton,
@@ -674,6 +679,10 @@ export const PortraitLayout: RackLayoutSpec = {
   programTabLayouts: null,
   resetPatchButton: { id: "reset-patch", rect: { x0: -3.32, y0: -1.86, x1: -2.38, y1: -1.36 }, z: 0 },
   reseedButton: { id: "reseed-mc", rect: { x0: 0.94, y0: -2.06, x1: 2.06, y1: -1.66 }, z: 0 },
+  branchButtons: {
+    all: { id: "branch-all", rect: { x0: -0.27, y0: -1.07, x1: 0.67, y1: -0.49 }, z: 0 },
+    astar: { id: "branch-astar", rect: { x0: -0.27, y0: -1.94, x1: 0.67, y1: -1.36 }, z: 0 },
+  },
   biasSafeButton: { id: "bias-low", rect: { x0: 2.34, y0: -0.76, x1: 3.32, y1: -0.34 }, z: 0 },
   biasBoldButton: { id: "bias-high", rect: { x0: 2.34, y0: -1.35, x1: 3.32, y1: -0.93 }, z: 0 },
   rerollSingleButton: { id: "reroll-single", rect: { x0: 2.34, y0: -1.94, x1: 3.32, y1: -1.52 }, z: 0 },

@@ -10,10 +10,13 @@ import { Effect, Result, Schema } from "effect"
 import { WorkIdSchema, workById, works } from "#domain/catalog"
 import type { HandlerKind, PatchRun, PatchRunRequest } from "#domain/patchbay"
 import {
+  branchModes,
+  BranchModeSchema,
   codeScreenTabs,
   CodeScreenTabSchema,
   handlerModeSummary,
   HandlerKindSchema,
+  isAStar,
   isColorClipped,
   isColorConflict,
   isColorValid,
@@ -52,6 +55,7 @@ export const RackAgentStateSchema = Schema.Struct({
   budgetLimit: Schema.Int,
   samples: Schema.Int,
   seed: Schema.Int,
+  branchMode: BranchModeSchema,
   singleBias: SingleBiasSchema,
   stepChoices: Schema.optional(Schema.Array(Schema.Int)),
   traceScope: Schema.Boolean,
@@ -102,6 +106,7 @@ const sameRequest = (left: PatchRunRequest, right: PatchRunRequest): boolean =>
   left.budgetLimit === right.budgetLimit &&
   left.samples === right.samples &&
   left.seed === right.seed &&
+  (left.branchMode ?? "all") === (right.branchMode ?? "all") &&
   left.singleBias === right.singleBias &&
   sameStepChoices(left.stepChoices, right.stepChoices) &&
   (left.traceScope ?? true) === (right.traceScope ?? true)
@@ -160,7 +165,7 @@ const programExecutionMetrics = (request: PatchRunRequest, result: PatchRun["res
   const isRace = request.programId === "race"
   const isOdds = request.programId === "odds"
   const isColor = request.programId === "color"
-  const oddsStats = isOdds ? summarizeOdds(traces, request.handler) : null
+  const oddsStats = isOdds && !isAStar(request) ? summarizeOdds(traces, request.handler) : null
 
   return {
     mazeReached: isMaze ? traces.filter(isMazeReached).length : 0,
@@ -195,6 +200,7 @@ const executionOf = (state: RackAgentState) => {
     budgetLimit: request.budgetLimit,
     samples: request.samples,
     seed: request.seed,
+    branchMode: request.branchMode ?? "all",
     singleBias: request.singleBias,
     stepChoices: request.stepChoices ?? [],
     pendingStep: result.pendingStep ?? null,
@@ -213,6 +219,7 @@ const executionOf = (state: RackAgentState) => {
     colorConflicts: metrics.colorConflicts,
     colorClipped: metrics.colorClipped,
     forks: result.forks,
+    expansions: result.expansions,
     setupRuns: result.setupRuns,
     cleanupRuns: result.cleanupRuns,
     peakBalance: balances.length === 0 ? null : Math.max(...balances),
@@ -234,6 +241,7 @@ export const rackStateOf = (state: RackAgentState) => ({
     budgetLimitRange: { min: MinBudgetLimit, max: MaxBudgetLimit },
     samples: state.samples,
     samplesRange: { min: MinSamples, max: MaxSamples },
+    branchMode: state.branchMode,
     singleBias: state.singleBias,
     stepChoices: state.stepChoices ?? [],
     traceScope: state.traceScope,
@@ -262,6 +270,7 @@ const ControlsInput = Schema.Struct({
     Schema.Int.check(Schema.isBetween({ minimum: MinBudgetLimit, maximum: MaxBudgetLimit }))
   ),
   samples: Schema.optional(Schema.Int.check(Schema.isBetween({ minimum: MinSamples, maximum: MaxSamples }))),
+  branchMode: Schema.optional(BranchModeSchema),
   singleBias: Schema.optional(SingleBiasSchema),
   stepChoice: Schema.optional(Schema.Int.check(Schema.isBetween({ minimum: -1, maximum: 32 }))),
   rewindStep: Schema.optional(Schema.Boolean),
@@ -317,6 +326,11 @@ const controlMessagesOf = (input: typeof ControlsInput.Type, before: RackAgentSt
     messages.push(AppMessage.ChangedSamples({ value: input.samples }))
   }
 
+  if (input.branchMode !== undefined) {
+    messages.push(AppMessage.SelectedBranchMode({ mode: input.branchMode }))
+    nextDepth = 0
+  }
+
   if (input.singleBias !== undefined) {
     messages.push(AppMessage.ToggledSingleBias({ bias: input.singleBias }))
     nextDepth = 0
@@ -362,7 +376,7 @@ const getStateTool = (port: RackAgentPort): WebMcpToolDefinition => ({
   name: "forkscript_rack_get_state",
   title: "Read the ForkScript patchbay",
   description:
-    "Returns the live state of the 3D Eurorack patchbay: the selected program (01 MAZE, 02 RACE, 03 ODDS, 04 COLOR), the patch cables (BUDGET CAP middleware on or off and the handler module: branchAll, monteCarlo or singleRun), dial values (budgetLimit, samples, singleBias), the code screen tab, whether the ? GUIDE overlay and audio are on, the latest VM execution summary (settled, clipped and pruned counts; for 01 MAZE, reached exits; for 02 RACE, double-spends below $0, guard aborts and safe schedules; for 03 ODDS, D&D 5e slay probability; for 04 COLOR, valid 3-colorings, conflicts and cap prunes; peak and best balance; forks), and the 10 ROM cartridges.",
+    "Reads the selected program, patch cables, controls, code tab, guide, audio and ROM cartridges. VM results include fork points, expansions (resumed choices), settled and clipped traces, balances, exits, double-spends, guard aborts, safe schedules, valid colorings and conflicts. ODDS reports no win rate for A* because it stops at the first winning roll.",
   inputSchema: objectSchema({}, []),
   annotations: { readOnlyHint: true, idempotentHint: true },
   execute: (input: WebMcpToolInput) => {
@@ -459,11 +473,12 @@ const repatchTool = (port: RackAgentPort): WebMcpToolDefinition => ({
 const setControlsTool = (port: RackAgentPort): WebMcpToolDefinition => ({
   name: "forkscript_rack_set_controls",
   title: "Turn the rack dials",
-  description: `Turns the rack's dials and switches. budgetLimit (${MinBudgetLimit}-${MaxBudgetLimit}) sets the BUDGET CAP limit; samples (${MinSamples}-${MaxSamples}) sets the Monte Carlo sample count; singleBias (step, first, random, low, or high) selects the SINGLE RUN mode; stepChoice (int) picks a paused STEP choice; rewindStep/restartStep rewind or restart STEP mode; reseed: true draws a fresh Monte Carlo seed; rerollSingle: true rerolls a fresh random SINGLE RUN (auto-patching SINGLE RUN); traceScope (boolean) toggles the live CRT GHOST traceScope() middleware. Give at least one.`,
+  description: `Set one or more rack controls. budgetLimit (${MinBudgetLimit}–${MaxBudgetLimit}) sets the BUDGET CAP floor. samples (${MinSamples}–${MaxSamples}) sets the Monte Carlo count. branchMode patches BRANCH ALL and selects exhaustive search (all) or priority search (astar). singleBias patches SINGLE RUN in step, first, random, low or high mode. stepChoice picks a paused STEP choice. rewindStep and restartStep control STEP history. Set reseed or rerollSingle to true to resample. rerollSingle patches SINGLE RUN. traceScope toggles GHOST frames on the CRT.`,
   inputSchema: objectSchema(
     {
       budgetLimit: { type: "integer", minimum: MinBudgetLimit, maximum: MaxBudgetLimit },
       samples: { type: "integer", minimum: MinSamples, maximum: MaxSamples },
+      branchMode: { type: "string", enum: branchModes },
       singleBias: { type: "string", enum: ["step", "first", "random", "low", "high"] },
       stepChoice: { type: "integer", minimum: -1, maximum: 32 },
       rewindStep: { type: "boolean" },
@@ -489,7 +504,7 @@ const setControlsTool = (port: RackAgentPort): WebMcpToolDefinition => ({
         if (messages.length === 0) {
           return invalidInput(
             "forkscript_rack_set_controls",
-            "give budgetLimit, samples, singleBias, reseed: true, rerollSingle: true, or traceScope."
+            "give budgetLimit, samples, branchMode, singleBias, reseed: true, rerollSingle: true, or traceScope."
           )
         }
 
@@ -504,7 +519,7 @@ const showCodeTabTool = (port: RackAgentPort): WebMcpToolDefinition => ({
   name: "forkscript_rack_show_code_tab",
   title: "Show a handler on the code screen",
   description:
-    "Switches the recessed code screen to a tab: code (the program), cap (budgetCap middleware), branch (branchAll handler), mc (monteCarlo handler) or single (singleRun handler). On a phone-sized layout this also opens the code panel.",
+    "Switches the recessed code screen to a tab: code (the program), cap (budgetCap middleware), branch (branchAll or aStar handler), mc (monteCarlo handler) or single (singleRun handler). On a phone-sized layout this also opens the code panel.",
   inputSchema: objectSchema(
     { tab: { type: "string", enum: codeScreenTabs, description: "code, cap, branch, mc or single." } },
     ["tab"]

@@ -918,6 +918,13 @@ body {
   cursor: pointer;
 }
 
+@media (hover: hover) {
+  .rack3d-branch-mode:hover {
+    background: rgba(97, 231, 255, 0.08);
+    box-shadow: inset 0 0 0 1px rgba(143, 241, 255, 0.42);
+  }
+}
+
 .rack3d-hit-knob {
   cursor: grab;
   border-radius: 50%;
@@ -2059,6 +2066,18 @@ body {
   border-color: #2d7a58;
   color: #70f5b2;
   box-shadow: 0 0 8px rgba(82, 240, 158, 0.32);
+}
+
+.mod-branch .bias-btn.is-lit {
+  color: #bbf9ff;
+  background: linear-gradient(180deg, #122129, #091218);
+  border-color: #317281;
+  box-shadow: 0 0 8px rgba(57, 229, 245, 0.3);
+}
+
+.mod-branch .bias-btn:is(:hover, :focus-visible) {
+  outline: 2px solid #16809a;
+  outline-offset: 1px;
 }
 
 .etched-strip {
@@ -3620,6 +3639,18 @@ body {
   font-size: 9.5px;
   padding: 1.5px 6px;
   letter-spacing: 0.08em;
+  white-space: nowrap;
+}
+
+@media (max-width: 379px) {
+  .mobile-sheet-screen .code-status-row[data-channel="code"] :is(.code-effect-prefix, .code-effect-sep) {
+    display: none;
+  }
+
+  .mobile-sheet-screen .code-status-row[data-channel="code"] {
+    letter-spacing: 0;
+    gap: 4px;
+  }
 }
 
 .mobile-sheet-screen .code-pre {

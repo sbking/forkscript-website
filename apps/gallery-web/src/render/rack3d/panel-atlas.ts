@@ -1,10 +1,13 @@
 import type { Work, WorkId } from "#domain/catalog"
 import { workById } from "#domain/catalog"
-import type { PatchRun, PatchWiring, ProgramId, SingleBias } from "#domain/patchbay"
+import type { BranchMode, PatchRun, PatchWiring, ProgramId, SingleBias } from "#domain/patchbay"
 import {
+  branchModeLabel,
+  branchModes,
   cableConnectedToInput,
   formatBudgetValue,
   handlerExpression,
+  handlerModeSummary,
   isInputJack,
   MaxSamples,
   MinSamples,
@@ -30,6 +33,7 @@ export interface PanelAtlasState {
   readonly wiring: PatchWiring
   readonly budgetLimit: number
   readonly samples: number
+  readonly branchMode?: BranchMode
   readonly singleBias: SingleBias
   readonly traceScope?: boolean
   readonly audioEnabled: boolean
@@ -198,6 +202,12 @@ export const plainPatchSummary = (state: PanelAtlasState): string => {
 
   const limitStr = formatBudgetValue(state.programId, state.budgetLimit)
   const capActive = resolved.middleware === "budgetCap"
+
+  if (resolved.handler === "branchAll" && state.branchMode === "astar") {
+    const summary = handlerModeSummary({ ...state, handler: resolved.handler })
+
+    return capActive ? `${summary} · cap ${limitStr}` : summary
+  }
 
   if (state.programId === "race") {
     return plainRaceSummary(resolved.handler, capActive, limitStr, state)
@@ -1246,56 +1256,62 @@ const drawBranchModuleAtlas = (
   const { layout } = state
   const preset = presetOf(state)
   const isPortrait = layout.mode === "portrait"
-  const branchMod = layout.modules.find((m) => m.id === "branch")
-  const branchCenterX = branchMod === undefined ? -0.01 : (branchMod.rect.x0 + branchMod.rect.x1) * 0.5
-  const glyphWorldY = isPortrait ? -0.58 : -4.44
-  const pathWorldY = isPortrait ? -1.56 : -4.44
+  const { all, astar } = layout.branchButtons
 
-  drawBranchForkGlyph(
-    ctx,
-    proj.x(isPortrait ? branchCenterX : branchCenterX - 0.04),
-    proj.y(glyphWorldY),
-    proj.scale * (isPortrait ? 0.92 : 1),
-    branchActive
-  )
+  for (const mode of branchModes) {
+    const selected = (state.branchMode ?? "all") === mode
 
-  const pathBoxW = (isPortrait ? 106 : 104) * proj.scale
-  const pathBoxH = (isPortrait ? 76 : 76) * proj.scale
-  const pathCenter = proj.x(isPortrait ? branchCenterX : branchCenterX + 0.88)
-  const pathBoxX = pathCenter - pathBoxW * 0.5
-  const pathBoxY = proj.y(pathWorldY) - pathBoxH * 0.5
-  const digitFont = monoFontStr(preset, (isPortrait ? 35 : 34) * proj.scale, true)
-  const digitY = pathBoxY + pathBoxH * 0.37
+    drawHardwareButton(ctx, proj, preset, layout.branchButtons[mode].rect, {
+      label: branchModeLabel(mode),
+      active: selected && branchActive,
+      accent: "cyan",
+      textColor: selected && !branchActive ? "#9eb3c2" : "#eefaff",
+      fontPx: 28,
+    })
+  }
+
+  const left = proj.x(all.rect.x0)
+  const right = proj.x(astar.rect.x1)
+  const width = isPortrait ? right - left : proj.w(1.33)
+  const height = proj.h(isPortrait ? 0.39 : 0.32)
+  const x = right - width
+  const y = proj.y(isPortrait ? -0.14 : -3.995)
+  const digitX = x + width * 0.23
+  const digitFont = monoFontStr(preset, 29 * proj.scale)
+
+  if (!isPortrait) {
+    drawBranchForkGlyph(ctx, (left + x) * 0.5, y, proj.scale * 0.65, branchActive)
+  }
 
   const frame = beginVfdWindow(ctx, {
-    x: pathBoxX,
-    y: pathBoxY,
-    w: pathBoxW,
-    h: pathBoxH,
-    radius: 7.5 * proj.scale,
+    x,
+    y: y - height * 0.5,
+    w: width,
+    h: height,
+    radius: 6 * proj.scale,
     scale: proj.scale,
     active: branchActive,
     tone: "cyan",
-    ghostText: "888",
+    ghostText: "88",
     ghostFont: digitFont,
-    ghostX: pathCenter,
-    ghostY: digitY,
+    ghostX: digitX,
+    ghostY: y,
   })
 
-  const pathCount = branchActive && state.run !== null ? String(state.run.result.traces.length) : "—"
-  drawVfdGlowText(ctx, pathCount, pathCenter, digitY, {
+  const count = branchActive && state.run !== null ? String(state.run.result.forks) : "—"
+  drawVfdGlowText(ctx, count, digitX, y, {
     font: digitFont,
     color: branchActive ? frame.pal.digitColor : frame.pal.idleDigitColor,
     glowColor: branchActive ? frame.pal.glowColor : undefined,
     glowBlur: branchActive ? 10 * proj.scale : 0,
-    maxWidth: frame.iw - 6 * proj.scale,
+    maxWidth: frame.iw * 0.35,
   })
-  drawVfdGlowText(ctx, "PATHS", pathCenter, pathBoxY + pathBoxH * 0.78, {
-    font: monoFontStr(preset, (isPortrait ? 19.5 : 18.5) * proj.scale, true),
+  drawVfdGlowText(ctx, "FORKS", x + width * 0.67, y, {
+    font: monoFontStr(preset, (isPortrait ? 20 : 21) * proj.scale),
     color: branchActive ? frame.pal.labelColor : "#7d90a0",
     glowColor: branchActive ? "rgba(57, 229, 245, 0.38)" : undefined,
     glowBlur: branchActive ? 4 * proj.scale : 0,
-    maxWidth: frame.iw - 6 * proj.scale,
+    maxWidth: frame.iw * 0.56,
   })
   finishVfdWindow(ctx, frame)
 }
@@ -1633,6 +1649,7 @@ const drawPipelineStrip = (ctx: CanvasRenderingContext2D, proj: AtlasProjector, 
     programId: state.programId,
     budgetLimit: state.budgetLimit,
     samples: state.samples,
+    branchMode: state.branchMode,
     singleBias: singleModeOf(state.singleBias),
     stepDepth: stepDepthOf(state),
     traceScope: state.traceScope !== false,
@@ -2021,7 +2038,7 @@ export const paintPanelAtlas = (ctx: CanvasRenderingContext2D, state: PanelAtlas
   paintAtlasWidgets(ctx, state, null, null)
 }
 
-const pathCountOf = (state: PanelAtlasState): number => state.run?.result.traces.length ?? -1
+const forkCountOf = (state: PanelAtlasState): number => state.run?.result.forks ?? -1
 
 const changedWorldRegions = (prev: PanelAtlasState, next: PanelAtlasState): readonly (Rect2D | null)[] => {
   const { layout } = next
@@ -2047,6 +2064,10 @@ const changedWorldRegions = (prev: PanelAtlasState, next: PanelAtlasState): read
 
   if (prev.samples !== next.samples) {
     regions.push(moduleRectOf(layout, "mc"), knobRectOf(layout, 1), layout.pipelineRect)
+  }
+
+  if (prev.branchMode !== next.branchMode) {
+    regions.push(moduleRectOf(layout, "branch"), layout.pipelineRect)
   }
 
   if (prev.singleBias !== next.singleBias) {
@@ -2083,7 +2104,7 @@ const changedWorldRegions = (prev: PanelAtlasState, next: PanelAtlasState): read
     regions.push(layout.cartridgeSlot.bayRect)
   }
 
-  if (pathCountOf(prev) !== pathCountOf(next)) {
+  if (forkCountOf(prev) !== forkCountOf(next)) {
     regions.push(moduleRectOf(layout, "branch"))
   }
 

@@ -33,6 +33,22 @@ interface BranchOutcome {
   readonly clipAt: number | null
 }
 
+type Choice = Exit | TxId | Reg | number
+
+interface Observations {
+  readonly points: ReadonlyArray<number>
+  readonly log: ReadonlyArray<string>
+  readonly rolls: ReadonlyArray<number>
+}
+
+interface Candidate {
+  readonly f: number
+  readonly order: number
+  readonly k: Continuation<Choice, Array<GuestPatchTrace>>
+  readonly choice: Choice
+  readonly state: Observations
+}
+
 function runPatch(config: PatchRunRequest): GuestPatchResult {
   const mazeGraph: Record<string, ReadonlyArray<Exit>> = {
     A1: [
@@ -250,6 +266,7 @@ function runPatch(config: PatchRunRequest): GuestPatchResult {
 
   const setupRuns = Fx.shared(0)
   const forks = Fx.shared(0)
+  const expansions = Fx.shared(0)
   const clippedCount = Fx.shared(0)
   const cleanupRuns = Fx.shared(0)
   const nextTraceId = Fx.shared(0)
@@ -394,12 +411,159 @@ function runPatch(config: PatchRunRequest): GuestPatchResult {
       activePoints.value = savedPoints
       activeLog.value = savedLog
       activeRolls.value = recordRoll ? copyNumbers(savedRolls, Number(option)) : savedRolls
+      expansions.value += 1
       for (const trace of k.resume(option)) out.push(trace)
     }
     activePoints.value = savedPoints
     activeLog.value = savedLog
     activeRolls.value = savedRolls
     return out
+  }
+
+  function observePaint(
+    ev: PaintEvent,
+    metric: number,
+    k: Continuation<void, Array<GuestPatchTrace>>,
+  ): Array<GuestPatchTrace> {
+    return primaryObserve(formatPaintEvent(ev), metric, k)
+  }
+
+  function save(): Observations {
+    return { points: activePoints.value, log: activeLog.value, rolls: activeRolls.value }
+  }
+
+  function restore(state: Observations, choice: Choice): void {
+    activePoints.value = state.points
+    activeLog.value = state.log
+    activeRolls.value = typeof choice === "number" ? copyNumbers(state.rolls, choice) : state.rolls
+  }
+
+  const frontier = Fx.shared<Array<Candidate>>([])
+  const insertionOrder = Fx.shared(0)
+
+  function precedes(a: Candidate, b: Candidate): boolean {
+    if (a.f !== b.f) return a.f < b.f
+    if (a.state.log.length !== b.state.log.length) return a.state.log.length > b.state.log.length
+    return a.order < b.order
+  }
+
+  function pushCandidate(candidate: Omit<Candidate, "order">): void {
+    const entry = { ...candidate, order: insertionOrder.value++ }
+    const heap = frontier.value
+    let i = heap.length
+    heap.push(entry)
+    while (i > 0) {
+      const parent = Math.floor((i - 1) / 2)
+      if (!precedes(entry, heap[parent]!)) break
+      heap[i] = heap[parent]!
+      i = parent
+    }
+    heap[i] = entry
+  }
+
+  function popMin(): Candidate {
+    const heap = frontier.value
+    const first = heap[0]!
+    const last = heap.pop()!
+    if (heap.length === 0) return first
+    let i = 0
+    while (i * 2 + 1 < heap.length) {
+      let child = i * 2 + 1
+      if (child + 1 < heap.length && precedes(heap[child + 1]!, heap[child]!)) child += 1
+      if (!precedes(heap[child]!, last)) break
+      heap[i] = heap[child]!
+      i = child
+    }
+    heap[i] = last
+    return first
+  }
+
+  const regCost = { R1: 3, R2: 6, R3: 10 }
+
+  function manhattan(cell: string, goal: string): number {
+    return Math.abs(goal.charCodeAt(0) - cell.charCodeAt(0)) + Math.abs(Number(goal[1]) - Number(cell[1]))
+  }
+
+  function spent(): number {
+    const points = activePoints.value
+    return 100 - points[points.length - 1]!
+  }
+
+  function remainingNodes(): number {
+    return graphNodes.length - activeLog.value.length - 1
+  }
+
+  function priority(choice: Choice, count: number): number {
+    if (typeof choice === "object") {
+      const g = spent() + choice.cost
+      const h = manhattan(choice.to, "D4") * 5
+      return g + h
+    }
+    if (typeof choice === "number") return count - choice
+    if (choice === "A" || choice === "B") {
+      const op = nextTxOp(choice)
+      const penalty = op === "read" ? 0 : op === "check" ? 1 : 2
+      return penalty - activeLog.value.length * 3
+    }
+    const g = spent() + regCost[choice]
+    const h = remainingNodes() * 3
+    return g + h
+  }
+
+  function enqueue<T extends Choice>(
+    choices: ReadonlyArray<T>,
+    k: Continuation<T, Array<GuestPatchTrace>>,
+  ): Array<GuestPatchTrace> {
+    if (choices.length > 1) forks.value += 1
+    const state = save()
+    for (const choice of choices) {
+      const f = priority(choice, choices.length)
+      pushCandidate({ f, k, choice, state })
+    }
+    return []
+  }
+
+  function aStarLayer(): HandlerLayer<any, Array<GuestPatchTrace>> {
+    const finish = (result: number | BranchOutcome): Array<GuestPatchTrace> => [toTrace(result)]
+    if (config.programId === "maze") {
+      return Fx.handler(Nav, { return: finish, pick: enqueue, step: primaryObserve })
+    }
+    if (config.programId === "race") {
+      return Fx.handler(Sched, { return: finish, next: enqueue, trace: primaryObserve })
+    }
+    if (config.programId === "color") {
+      return Fx.handler(Color, {
+        return: finish,
+        pick: enqueue,
+        paint: observePaint,
+      })
+    }
+    return Fx.handler(Dice, {
+      return: finish,
+      d20: (k) => enqueue(d20Sides, k),
+      d6: (k) => enqueue(d6Sides, k),
+      log: primaryObserve,
+    })
+  }
+
+  function isGoal(trace: GuestPatchTrace): boolean {
+    if (config.programId === "race") return trace.balance < 0
+    return trace.status === "settled" && trace.balance > 0
+  }
+
+  function search(traces: Array<GuestPatchTrace>): void {
+    while (frontier.value.length > 0) {
+      const { k, choice, state } = popMin()
+      restore(state, choice)
+      expansions.value += 1
+      const [trace] = k.resume(choice)
+      if (trace === undefined) continue
+      traces.push(trace)
+      if (isGoal(trace)) break
+    }
+    for (const { k } of frontier.value) {
+      if (k.used === 0 && !k.aborted) k.abort("goal_found")
+    }
   }
 
   function monteFork<T>(
@@ -420,6 +584,7 @@ function runPatch(config: PatchRunRequest): GuestPatchResult {
         activeLog.value = savedLog
         const choice = pickRandom(options)
         activeRolls.value = recordRoll ? copyNumbers(savedRolls, Number(choice)) : savedRolls
+        expansions.value += 1
         for (const trace of k.resume(choice)) out.push(trace)
       }
       monteSampling.value = false
@@ -430,6 +595,7 @@ function runPatch(config: PatchRunRequest): GuestPatchResult {
     }
     const choice = pickRandom(options)
     activeRolls.value = recordRoll ? copyNumbers(savedRolls, Number(choice)) : savedRolls
+    expansions.value += 1
     const out = k.resume(choice)
     activePoints.value = savedPoints
     activeLog.value = savedLog
@@ -570,6 +736,7 @@ function runPatch(config: PatchRunRequest): GuestPatchResult {
       const chosenIdx = stepChoices[idx] ?? 0
       const choice = chosenIdx === -1 ? pickRandom(options) : (options[chosenIdx] ?? options[0]!)
       activeRolls.value = recordRoll ? copyNumbers(savedRolls, Number(choice)) : savedRolls
+      expansions.value += 1
       const out = k.resume(choice)
       activePoints.value = savedPoints
       activeLog.value = savedLog
@@ -617,6 +784,7 @@ function runPatch(config: PatchRunRequest): GuestPatchResult {
           ? options[options.length - 1]!
           : options[0]!
     activeRolls.value = recordRoll ? copyNumbers(savedRolls, Number(choice)) : savedRolls
+    expansions.value += 1
     const out = k.resume(choice)
     activePoints.value = savedPoints
     activeLog.value = savedLog
@@ -739,7 +907,7 @@ function runPatch(config: PatchRunRequest): GuestPatchResult {
       return Fx.collector(Color, {
         return: (result: number | BranchOutcome): Array<GuestPatchTrace> => [toTrace(result)],
         pick: (regs, k) => pickChoice(regs, k),
-        paint: (ev, metric, k) => primaryObserve(formatPaintEvent(ev), metric, k),
+        paint: observePaint,
       })
     }
     return Fx.collector(Dice, {
@@ -762,10 +930,12 @@ function runPatch(config: PatchRunRequest): GuestPatchResult {
     }
   }
 
-  const base = Fx.use(primaryLayer())
+  const useAStar = config.handler === "branchAll" && config.branchMode === "astar"
+  const base = Fx.use(useAStar ? aStarLayer() : primaryLayer())
   const withCap = config.middleware === "budgetCap" ? base.use(budgetCapLayer(config.budgetLimit)) : base
   const pipeline = config.traceScope !== false ? withCap.use(traceScopeLayer()) : withCap
   const traces: Array<GuestPatchTrace> = pipeline.run(runProgram)
+  if (useAStar) search(traces)
 
   let settledCount = 0
   for (const trace of traces) {
@@ -778,6 +948,7 @@ function runPatch(config: PatchRunRequest): GuestPatchResult {
     middleware: config.middleware,
     setupRuns: setupRuns.value,
     forks: forks.value,
+    expansions: expansions.value,
     clippedCount: clippedCount.value,
     settledCount,
     cleanupRuns: cleanupRuns.value,

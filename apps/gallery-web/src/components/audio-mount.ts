@@ -18,7 +18,7 @@ export const runAudioKey = (run: PatchRun | null): string => {
 
   const req = run.request
 
-  return `${req.programId}|${req.handler}|${req.middleware}|${req.seed}|${req.singleBias}`
+  return `${req.programId}|${req.handler}|${req.branchMode ?? "all"}|${req.middleware}|${req.seed}|${req.singleBias}`
 }
 
 export const shouldTriggerRunAudio = (prevRun: PatchRun | null, nextRun: PatchRun | null): boolean => {

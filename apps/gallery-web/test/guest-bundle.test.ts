@@ -68,6 +68,14 @@ it.layer(NodeServices.layer)("patchbay guest bundle", (testIt) => {
         }
       }
 
+      const search = handlerSources.aStar
+      assert.include(search, "const aStar = Fx.handler(Nav, {")
+      assert.include(search, "Fx.use(aStar)")
+      assert.include(search, "pushCandidate(")
+      assert.include(search, "popMin()")
+      assert.include(search, "k.resume(choice)")
+      assert.include(search, "isGoal(trace)")
+      assert.isAtMost(search.split("\n").length, 26)
       assert.include(handlerSources.cap, 'k.abort("budget_cap")')
       assert.include(handlerSources.cap, "return: capReturn,")
       assert.include(handlerSources.cap, "capObserve(limit, ev, energy, k)")

@@ -465,6 +465,58 @@ describe("Patchbay truthfulness", () => {
     )
   })
 
+  it("shows the selected frontier and the actual middleware stack for every A* program", () => {
+    for (const programId of programIds) {
+      const spec = programSpecs[programId]
+
+      const options = {
+        programId,
+        branchMode: "astar",
+        activeHandler: "branchAll",
+        budgetLimit: 40,
+        samples: 24,
+        singleBias: "first",
+      } as const
+
+      assert.strictEqual(
+        handlerExpression({ ...options, wiring: defaultWiring, traceScope: true }),
+        `Fx.use(aStar).use(budgetCap(40)).use(trace()).run(${spec.fnName})`
+      )
+      assert.strictEqual(
+        handlerExpression({ ...options, wiring: repatchHandler("monteCarlo", false), traceScope: false }),
+        `Fx.use(monteCarlo(24)).run(${spec.fnName})`
+      )
+      assert.include(formatHandlerSnippet("cap", handlerSources.cap, options), "Fx.use(aStar)")
+
+      for (const capActive of [true, false]) {
+        for (const traceScope of [true, false]) {
+          const code = formatHandlerSnippet("branch", handlerSources.aStar, { ...options, capActive, traceScope })
+          assert.include(code, `const aStar = Fx.handler(${spec.effectName}, {`)
+          assert.include(code, `  ${spec.recordMethod}: `)
+          assert.include(code, `.run(${spec.fnName})`)
+          assert.strictEqual(code.includes(".use(budgetCap(40))"), capActive)
+          assert.strictEqual(code.includes(".use(trace())"), traceScope)
+          assert.include(code, "Fx.use(aStar)")
+          assert.include(code, "popMin()")
+          assert.include(code, "k.resume(choice)")
+          assert.isAtLeast(code.split("\n").length, 20)
+          assert.isAtMost(code.split("\n").length, 26)
+
+          for (const line of code.split("\n")) {
+            assert.isAtMost(line.length, 48, line)
+          }
+
+          if (programId === "odds") {
+            assert.include(code, "d20: (k) => enqueue(d20Sides, k)")
+            assert.include(code, "d6: (k) => enqueue(d6Sides, k)")
+          } else {
+            assert.include(code, `${spec.forkMethod}: enqueue`)
+          }
+        }
+      }
+    }
+  })
+
   it("renders self-contained handler tabs for every program", () => {
     for (const programId of programIds) {
       const spec = programSpecs[programId]
@@ -684,6 +736,7 @@ describe("Patchbay truthfulness", () => {
 
     assert.deepStrictEqual(widgetsFor({ ...base, budgetLimit: 41 }), ["cap", "pipeline"])
     assert.deepStrictEqual(widgetsFor({ ...base, samples: 28 }), ["mc", "pipeline"])
+    assert.deepStrictEqual(widgetsFor({ ...base, branchMode: "astar" }), ["branch", "pipeline"])
     assert.deepStrictEqual(widgetsFor({ ...base, singleBias: "first" }), ["single", "pipeline"])
     assert.deepStrictEqual(widgetsFor({ ...base, hoveredCartridge: "forkgame" }), ["cartridgeSlot"])
 

@@ -37,6 +37,7 @@ export const patchConfigOf = (request: PatchRunRequest) => {
   const base = {
     programId: request.programId,
     handler: request.handler,
+    branchMode: request.branchMode ?? "all",
     middleware: request.middleware,
     budgetLimit: request.budgetLimit,
     samples: request.samples,

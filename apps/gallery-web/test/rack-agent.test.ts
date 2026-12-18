@@ -37,6 +37,7 @@ const baseState: RackAgentState = {
   budgetLimit: 40,
   samples: 24,
   seed: 42,
+  branchMode: "all",
   singleBias: "low",
   traceScope: true,
   pendingCartridge: null,
@@ -187,6 +188,31 @@ describe("rack WebMCP tools", () => {
       assert.isTrue(nothing.isError)
       assert.strictEqual(dispatched.length, 1)
     })
+  )
+
+  it.effect("selects a branch mode and reports the winning roll without claiming an exhaustive win rate", () =>
+    Effect.gen(function* selectBranchMode() {
+      const { port, dispatched } = recordingPort(baseState)
+      const selected = yield* call(port, "forkscript_rack_set_controls", { branchMode: "astar" })
+      const rejected = yield* call(port, "forkscript_rack_set_controls", { branchMode: "random" })
+      assert.isUndefined(selected.isError)
+      assert.isTrue(rejected.isError)
+      assert.deepStrictEqual(dispatched, [[AppMessage.SelectedBranchMode({ mode: "astar" })]])
+
+      const vm = yield* PatchVm
+      const request = { ...defaultRequest, branchMode: "astar", programId: "odds", budgetLimit: 8 } as const
+      const run = yield* vm.runPatch(request)
+      const state = rackStateOf({ ...baseState, programId: "odds", branchMode: "astar", budgetLimit: 8, run })
+      assert.strictEqual(state.controls.branchMode, "astar")
+      assert.strictEqual(state.execution.branchMode, "astar")
+      assert.strictEqual(state.execution.forks, 3)
+      assert.strictEqual(state.execution.expansions, 3)
+      assert.strictEqual(state.execution.mode, "Best-first · highest rolls")
+      assert.isNull(state.execution.oddsWinRate)
+      const view = { value: run, waiting: false, failure: null }
+      assert.isTrue(isExecutionSettled({ ...view, expected: request }))
+      assert.isFalse(isExecutionSettled({ ...view, expected: { ...request, branchMode: "all" } }))
+    }).pipe(Effect.provide(PatchVm.layerInline))
   )
 
   it.effect("shows a code tab and opens the code panel on phone layouts", () =>

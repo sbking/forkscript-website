@@ -1,6 +1,7 @@
 import type { WorkId } from "#domain/catalog"
 import { workById } from "#domain/catalog"
 import type {
+  BranchMode,
   CableId,
   InputJackId,
   JackId,
@@ -11,6 +12,7 @@ import type {
   SingleBias,
 } from "#domain/patchbay"
 import {
+  branchModes,
   cablesOf,
   isCompatibleConnection,
   MaxSamples,
@@ -149,6 +151,7 @@ export interface RackSceneState {
   readonly wiring: PatchWiring
   readonly budgetLimit: number
   readonly samples: number
+  readonly branchMode?: BranchMode
   readonly singleBias: SingleBias
   readonly traceScope?: boolean
   readonly audioEnabled: boolean
@@ -2207,11 +2210,28 @@ const addDynamicPushButtons = (
     bodyColor: mcActive ? activeKeyBody : darkKeyBody,
   })
 
+  const branchActive = resolved.status === "patched" && resolved.handler === "branchAll"
+
+  for (const mode of branchModes) {
+    const button = layout.branchButtons[mode]
+    const selected = (state.branchMode ?? "all") === mode
+    emitButton({
+      id: button.id,
+      rect: button.rect,
+      baseZ: button.z,
+      latched: selected,
+      bodyColor: selected ? activeKeyBody : lightKeyBody,
+      ledColor: branchActive ? cyanLed : [0.16, 0.28, 0.34],
+      ledLit: selected,
+    })
+  }
+
   addSingleAndScopeButtons(emitButton, state, layout, singleActive)
 }
 
 const meshStateFields = [
   "programId",
+  "branchMode",
   "singleBias",
   "traceScope",
   "audioEnabled",
@@ -2574,6 +2594,7 @@ export type PickResult3D =
   | { readonly kind: "reseedMc" }
   | { readonly kind: "rerollSingle" }
   | { readonly kind: "traceScopeToggle" }
+  | { readonly kind: "branchMode"; readonly mode: BranchMode }
   | { readonly kind: "singleBias"; readonly bias: SingleBias }
   | { readonly kind: "cartridge"; readonly workId: WorkId; readonly index: number }
   | { readonly kind: "crt"; readonly u: number; readonly v: number }
@@ -2606,6 +2627,14 @@ const pickModuleButtons3D = (ray: Ray3, layout: RackLayoutSpec, pad: number): Pi
 
   if (hitButtonBox(lowerRay, layout.reseedButton.rect, layout.reseedButton.z, pad)) {
     return { kind: "reseedMc" }
+  }
+
+  for (const mode of branchModes) {
+    const button = layout.branchButtons[mode]
+
+    if (hitButtonBox(lowerRay, button.rect, button.z, pad)) {
+      return { kind: "branchMode", mode }
+    }
   }
 
   if (hitButtonBox(lowerRay, layout.biasSafeButton.rect, layout.biasSafeButton.z, pad)) {
@@ -2868,6 +2897,23 @@ export const selectNotePage = (anchors: ProjectedUiAnchors, noteIndex: number): 
   return page === undefined ? anchors : { ...anchors, noteQuad: page.quad, noteActionQuads: page.actions }
 }
 
+const separateBranchTouchTargets = (controls: Map<string, ScreenBox>, layout: RackLayoutSpec): void => {
+  if (layout.mode !== "portrait") {
+    return
+  }
+
+  const all = controls.get(layout.branchButtons.all.id)
+  const astar = controls.get(layout.branchButtons.astar.id)
+
+  if (all === undefined || astar === undefined || all.top + all.height < astar.top) {
+    return
+  }
+
+  const shift = (all.top + all.height + 1 - astar.top) / 2
+  controls.set(layout.branchButtons.all.id, { ...all, top: all.top - shift, cy: all.cy - shift })
+  controls.set(layout.branchButtons.astar.id, { ...astar, top: astar.top + shift, cy: astar.cy + shift })
+}
+
 export const projectUiAnchors = (
   viewProj: Float32Array,
   width: number,
@@ -3029,6 +3075,8 @@ export const projectUiAnchors = (
   for (const [btn, lowerZ] of [
     [layout.resetPatchButton, 0],
     [layout.reseedButton, 0],
+    [layout.branchButtons.all, PushButtonIdleHeight],
+    [layout.branchButtons.astar, PushButtonIdleHeight],
     [layout.biasSafeButton, PushButtonIdleHeight],
     [layout.biasBoldButton, PushButtonIdleHeight],
     [layout.rerollSingleButton, PushButtonIdleHeight],
@@ -3047,6 +3095,8 @@ export const projectUiAnchors = (
       )
     )
   }
+
+  separateBranchTouchTargets(controls, layout)
 
   for (const knob of layout.knobs) {
     knobCenters.set(

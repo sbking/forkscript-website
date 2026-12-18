@@ -13,6 +13,7 @@ import type { WorkId } from "#domain/catalog"
 import { workById, WorkIdSchema, works } from "#domain/catalog"
 import type { OutputJackId, PatchFailed, PatchRun, PatchRunRequest } from "#domain/patchbay"
 import {
+  BranchModeSchema,
   cableConnectedToInput,
   clampBudgetLimitFor,
   clampSamples,
@@ -41,7 +42,7 @@ import { PatchExecution } from "#queries/patch-execution"
 import type { AppMessageType, AudioEvent, FoleyCue } from "./app-message.ts"
 import { AppMessage, AudioEventSchema, CopyTargetSchema, ViewportModeSchema } from "./app-message.ts"
 import { readLiveCartridgeHistoryWorkId } from "./render/rack3d/live-crt.ts"
-import { AppRouteSchema } from "./routes.ts"
+import { AppRouteSchema, branchModeOf } from "./routes.ts"
 
 export const AppPropsSchema = Schema.Struct({ route: AppRouteSchema })
 
@@ -58,6 +59,7 @@ export const AppModelSchema = Schema.Struct({
   budgetLimit: Schema.Int,
   samples: Schema.Int,
   seed: Schema.Int,
+  branchMode: BranchModeSchema,
   singleBias: SingleBiasSchema,
   stepChoices: Schema.Array(Schema.Int),
   traceScope: Schema.Boolean,
@@ -104,6 +106,7 @@ export const executionArgs = (model: AppModel): PatchRunRequest | undefined => {
     budgetLimit: model.budgetLimit,
     samples: model.samples,
     seed: model.seed,
+    branchMode: model.branchMode,
     singleBias: model.singleBias,
     traceScope: model.traceScope,
   }
@@ -156,6 +159,7 @@ export const rackAgentStateOf = (model: AppModel, queries: AppQueries): RackAgen
     budgetLimit: model.budgetLimit,
     samples: model.samples,
     seed: model.seed,
+    branchMode: model.branchMode,
     singleBias: model.singleBias,
     stepChoices: model.stepChoices,
     traceScope: model.traceScope,
@@ -207,6 +211,7 @@ const UnifiedRack3dView = (h: Html.H<AppMessageType>, model: AppModel, shown: Sh
       wiring: model.wiring,
       budgetLimit: model.budgetLimit,
       samples: model.samples,
+      branchMode: model.branchMode,
       singleBias: model.singleBias,
       stepChoices: model.stepChoices,
       traceScope: model.traceScope,
@@ -237,6 +242,7 @@ const UnifiedRack3dView = (h: Html.H<AppMessageType>, model: AppModel, shown: Sh
       ResetDefaultPatch: () => AppMessage.ResetDefaultPatch(),
       ReseededMonteCarlo: () => AppMessage.ReseededMonteCarlo(),
       RerolledSingleRun: () => AppMessage.RerolledSingleRun(),
+      SelectedBranchMode: ({ mode }) => AppMessage.SelectedBranchMode({ mode }),
       ToggledSingleBias: ({ bias }) => AppMessage.ToggledSingleBias({ bias }),
       ChoseStep: ({ choiceIndex, expectedDepth }) => AppMessage.ChoseStep({ choiceIndex, expectedDepth }),
       RewoundStep: () => AppMessage.RewoundStep(),
@@ -350,6 +356,7 @@ export const AppNoDeps = AppDef.make({
     budgetLimit: DefaultBudgetLimit,
     samples: DefaultSamples,
     seed: 42,
+    branchMode: branchModeOf($.props.route),
     singleBias: "step",
     stepChoices: [],
     traceScope: true,
@@ -366,7 +373,9 @@ export const AppNoDeps = AppDef.make({
   }),
   update: {
     ChangedRoute: ($, { route }) =>
-      !isRackRoute(route) && readLiveCartridgeHistoryWorkId() !== null ? $.model : $.evolve({ route }),
+      !isRackRoute(route) && readLiveCartridgeHistoryWorkId() !== null
+        ? $.model
+        : $.evolve({ route, branchMode: branchModeOf(route) }),
     ChangedViewport: ($, { isMobile }) => {
       const nextMode = isMobile ? "mobile" : "desktop"
 
@@ -451,6 +460,25 @@ export const AppNoDeps = AppDef.make({
         selectedTraceId: null,
         ...withAudio($.model, AudioEventSchema.ProgramSwitch()),
       })
+    },
+    SelectedBranchMode: ($, { mode }) => {
+      const resolved = resolvePatch($.model.wiring)
+      const isBranch = resolved.status === "patched" && resolved.handler === "branchAll"
+      const withCap = $.model.wiring.orange === "cap-in"
+
+      return $.evolve({
+        wiring: isBranch ? $.model.wiring : repatchHandler("branchAll", withCap),
+        branchMode: mode,
+        stepChoices: [],
+        selectedOutput: null,
+        hoveredTraceId: null,
+        selectedTraceId: null,
+        ...withAudio($.model, AudioEventSchema.Toggle({ on: mode === "astar" })),
+      }).run(
+        Router.patchSearch(AppRouteSchema, AppRouteSchema.Rack(), {
+          branchMode: mode === "astar" ? mode : undefined,
+        }).pipe(Command.asNoop)
+      )
     },
     ToggledSingleBias: ($, { bias }) => {
       const resolved = resolvePatch($.model.wiring)
@@ -631,13 +659,14 @@ export const AppNoDeps = AppDef.make({
     ResetDefaultPatch: ($) =>
       $.evolve({
         wiring: defaultWiring,
+        branchMode: "all",
         budgetLimit: programSpecs[$.model.programId].defaultLimit,
         stepChoices: [],
         selectedOutput: null,
         hoveredTraceId: null,
         selectedTraceId: null,
         ...withAudio($.model, AudioEventSchema.JackPlug()),
-      }),
+      }).run(Router.patchSearch(AppRouteSchema, AppRouteSchema.Rack(), { branchMode: undefined }).pipe(Command.asNoop)),
     HoveredTrace: ($, { traceId }) =>
       $.model.hoveredTraceId === traceId ? $.model : $.evolve({ hoveredTraceId: traceId }),
     SelectedTrace: ($, { traceId, clipped }) =>

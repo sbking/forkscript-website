@@ -7,12 +7,15 @@ import { workById, WorkIdSchema } from "#domain/catalog"
 import type { PatchRun, PatchWiring } from "#domain/patchbay"
 import {
   formatTracePath,
+  isAStar,
   meanBalanceOf,
   PatchRunSchema,
   PatchWiringSchema,
   peakTraceOf,
   programSpecs,
   resolvePatch,
+  searchCounts,
+  searchOutcome,
 } from "#domain/patchbay"
 
 import type { CrtRenderState } from "../render/crt-webgl.ts"
@@ -215,7 +218,7 @@ export const CrtScope = Html.component({
     const { props } = h
     const resolved = resolvePatch(props.wiring)
     const { run } = props
-    const mode = modeTitle(props.wiring)
+    const mode = run !== null && isAStar(run.request) ? "A* SEARCH" : modeTitle(props.wiring)
     const hoveredWork = workById(props.hoveredCartridge)
     const focusId = props.hoveredTraceId ?? props.selectedTraceId
 
@@ -245,6 +248,14 @@ export const CrtScope = Html.component({
         return [
           h.span.key("mode").class("crt-pill").children(mode),
           h.span.key("wait").class("crt-stat").children("ACQUIRING TRACE…"),
+        ]
+      }
+
+      if (isAStar(run.request)) {
+        return [
+          h.span.key("mode").class("crt-pill").children(mode),
+          h.span.key("forks").class("crt-stat").attr("data-crt-stat", "forks").children(searchCounts(run)),
+          h.span.key("peak").class("crt-stat", "is-peak").attr("data-crt-stat", "peak").children(searchOutcome(run)),
         ]
       }
 

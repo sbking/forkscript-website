@@ -13,6 +13,9 @@ import {
   isRaceOversell,
   isRaceSafe,
   OddsTotalBranchUnits,
+  peakTraceOf,
+  programIds,
+  programSpecs,
   summarizeOdds,
 } from "#domain/patchbay"
 
@@ -29,6 +32,101 @@ const baseRequest: PatchRunRequest = {
 }
 
 it.layer(PatchVm.layerInline)("PatchVm live ForkScript execution", (testIt) => {
+  testIt.effect("resumes the best frontier entry first and stops at the goal on all four unchanged programs", () =>
+    Effect.gen(function* verifyPrioritySearch() {
+      const vm = yield* PatchVm
+
+      for (const programId of programIds) {
+        for (const middleware of ["none", "budgetCap"] as const) {
+          const request = { ...baseRequest, programId, middleware, budgetLimit: programSpecs[programId].defaultLimit }
+          const { result: all } = yield* vm.runPatch({ ...request, branchMode: "all" })
+          const { result: search } = yield* vm.runPatch({ ...request, branchMode: "astar" })
+          const last = search.traces.at(-1)
+          const label = `${programId} / ${middleware}`
+
+          assert.strictEqual(search.setupRuns, 1, label)
+          assert.strictEqual(search.cleanupRuns, search.traces.length, label)
+          assert.isBelow(search.forks, all.forks, label)
+          assert.isBelow(search.expansions, all.expansions, label)
+          assert.isAbove(search.scopeFrames?.length ?? 0, 0, label)
+
+          if (last === undefined) {
+            throw new Error(`No terminal trace for ${label}`)
+          }
+
+          if (programId === "race") {
+            assert.deepStrictEqual(last.log, ["A:read", "B:read", "A:check", "B:check", "A:write", "B:write"])
+            assert.strictEqual(last.balance, -20)
+            assert.strictEqual(last.status, middleware === "budgetCap" ? "clipped" : "settled")
+            assert.strictEqual(last.clipAt, middleware === "budgetCap" ? 6 : null)
+            assert.strictEqual(search.traces.length, 1)
+          } else if (programId === "odds") {
+            assert.deepStrictEqual(last.rolls, [20, 6, 6])
+            assert.strictEqual(last.balance, 24)
+            assert.deepStrictEqual(last.log, ["CRIT!"])
+            assert.strictEqual(search.traces.length, 1)
+          } else {
+            const valid = programId === "maze" ? isMazeReached : isColorValid
+            const witness = peakTraceOf(all.traces.filter(valid))
+
+            assert.strictEqual(last.balance, programId === "maze" ? 70 : 29)
+            assert.strictEqual(last.balance, witness?.balance)
+            assert.strictEqual(search.traces.filter(valid).length, 1)
+            assert.deepStrictEqual(last.log, witness?.log)
+            assert.deepStrictEqual(last.points, witness?.points)
+            assert.strictEqual(search.expansions, search.scopeFrames?.length)
+          }
+        }
+      }
+    })
+  )
+
+  testIt.effect("restores branch-local histories out of order and respects GHOST and strict budget limits", () =>
+    Effect.gen(function* verifySearchMiddleware() {
+      const vm = yield* PatchVm
+      const request = { ...baseRequest, branchMode: "astar" as const }
+      const maze = yield* vm.runPatch(request)
+      const held = yield* vm.runPatch({ ...request, traceScope: false })
+
+      assert.deepStrictEqual(maze.result.traces[0]?.log, ["B1", "B2", "B3", "C3", "D3", "D4"])
+      assert.deepStrictEqual(maze.result.traces[0]?.points, [100, 95, 90, 85, 80, 75, 70])
+      assert.deepStrictEqual(held.result, { ...maze.result, scopeFrames: [] })
+
+      const strictMaze = yield* vm.runPatch({ ...request, budgetLimit: 71 })
+      const exhausted = yield* vm.runPatch({ ...baseRequest, budgetLimit: 71 })
+      assert.strictEqual(strictMaze.result.settledCount, 0)
+      assert.strictEqual(strictMaze.result.forks, exhausted.result.forks)
+      assert.strictEqual(strictMaze.result.expansions, exhausted.result.expansions)
+      assert.strictEqual(strictMaze.result.clippedCount, exhausted.result.clippedCount)
+      assert.isAbove(strictMaze.result.clippedCount, 0)
+      assert.deepStrictEqual(strictMaze.result.traces[0]?.points, [100, 95, 90, 85, 80, 75, 70])
+      assert.deepStrictEqual(strictMaze.result.scopeFrames?.slice(5, 7), [
+        { seq: 5, depth: 6, event: "D4", metric: 70 },
+        { seq: 6, depth: 2, event: "C1", metric: 90 },
+      ])
+
+      const strictColor = yield* vm.runPatch({ ...request, programId: "color", budgetLimit: 30 })
+      assert.isAbove(strictColor.result.clippedCount, 0)
+      assert.isFalse(strictColor.result.traces.some(isColorValid))
+
+      const strictRace = yield* vm.runPatch({ ...request, programId: "race", budgetLimit: 60 })
+      assert.isTrue(strictRace.result.traces.every(isRaceFloorClip))
+      assert.strictEqual(strictRace.result.settledCount, 0)
+    })
+  )
+
+  testIt.effect("keeps the saved branch mode dormant while another handler is wired", () =>
+    Effect.gen(function* verifyOtherHandlers() {
+      const vm = yield* PatchVm
+
+      for (const handler of ["monteCarlo", "singleRun"] as const) {
+        const regular = yield* vm.runPatch({ ...baseRequest, handler })
+        const saved = yield* vm.runPatch({ ...baseRequest, handler, branchMode: "astar" })
+        assert.deepStrictEqual(saved.result, regular.result)
+      }
+    })
+  )
+
   testIt.effect("runs 01 MAZE branch-and-bound with setup once and isolates mutable path arrays per branch", () =>
     Effect.gen(function* verifyMazeBranchAndBound() {
       const vm = yield* PatchVm
@@ -312,6 +410,9 @@ it.layer(PatchVm.layerInline)("PatchVm live ForkScript execution", (testIt) => {
     Effect.sync(() => {
       const plainConfig: Json = patchConfigOf(baseRequest)
       assert.isFalse("stepChoices" in plainConfig)
+      assert.strictEqual(patchConfigOf(baseRequest).branchMode, "all")
+      assert.strictEqual(patchRunKeyOf(baseRequest), patchRunKeyOf({ ...baseRequest, branchMode: "all" }))
+      assert.notStrictEqual(patchRunKeyOf(baseRequest), patchRunKeyOf({ ...baseRequest, branchMode: "astar" }))
       assert.strictEqual(patchConfigOf(baseRequest).traceScope, true)
       assert.strictEqual(patchConfigOf({ ...baseRequest, traceScope: false }).traceScope, false)
       assert.strictEqual(patchRunKeyOf(baseRequest), patchRunKeyOf({ ...baseRequest, traceScope: true }))

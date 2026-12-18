@@ -1,7 +1,19 @@
 import type { Html } from "@effect/ui/html"
 
-import type { InputJackId, JackId, OutputJackId, PatchRun, PatchWiring, ProgramId, SingleBias } from "#domain/patchbay"
+import type {
+  BranchMode,
+  InputJackId,
+  JackId,
+  OutputJackId,
+  PatchRun,
+  PatchWiring,
+  ProgramId,
+  SingleBias,
+} from "#domain/patchbay"
 import {
+  branchModeDescription,
+  branchModeLabel,
+  branchModes,
   cableConnectedToInput,
   DefaultBudgetLimit,
   DefaultSamples,
@@ -332,6 +344,7 @@ const HandlerJack = (
 const BranchAllModule = (
   h: H,
   options: {
+    readonly branchMode: BranchMode
     readonly wiring: PatchWiring
     readonly run: PatchRun | null
     readonly selectedOutput: OutputJackId | null
@@ -339,7 +352,7 @@ const BranchAllModule = (
 ) => {
   const resolved = resolvePatch(options.wiring)
   const active = resolved.status === "patched" && resolved.handler === "branchAll"
-  const count = active && options.run !== null ? options.run.result.traces.length : null
+  const count = active && options.run !== null ? options.run.result.forks : null
 
   return h.section
     .class("rack-module", "mod-handler", "mod-branch", active && "is-active")
@@ -370,7 +383,25 @@ const BranchAllModule = (
           .class("mod-readout")
           .children(
             h.span.class("mod-readout-val").children(count === null ? "—" : String(count)),
-            h.span.class("mod-readout-lbl").children("PATHS")
+            h.span.class("mod-readout-lbl").children("FORKS")
+          ),
+        h.div
+          .class("bias-stack")
+          .attrs({ role: "group", "aria-label": "Branch search mode" })
+          .children(
+            ...branchModes.map((mode) =>
+              h.button
+                .key(mode)
+                .class("bias-btn", mode === options.branchMode && "is-lit")
+                .attrs({
+                  type: "button",
+                  id: `branch-${mode}`,
+                  "aria-pressed": ariaBool(mode === options.branchMode),
+                  "aria-label": branchModeDescription(mode),
+                })
+                .on("click", AppMessage.SelectedBranchMode({ mode }))
+                .children(branchModeLabel(mode))
+            )
           ),
         HandlerJack(h, "branch-in", "IN", options.wiring, options.selectedOutput)
       )
@@ -478,6 +509,7 @@ export interface PatchBayViewInput {
   readonly wiring: PatchWiring
   readonly budgetLimit: number
   readonly samples: number
+  readonly branchMode: BranchMode
   readonly singleBias: SingleBias
   readonly audioEnabled: boolean
   readonly selectedOutput: OutputJackId | null
@@ -490,6 +522,8 @@ export const PatchBay = (h: H, input: PatchBayViewInput) => {
     programId: input.programId,
     budgetLimit: input.budgetLimit,
     samples: input.samples,
+    branchMode: input.branchMode,
+    singleBias: input.singleBias,
   })
 
   const resolved = resolvePatch(input.wiring)
@@ -517,6 +551,7 @@ export const PatchBay = (h: H, input: PatchBayViewInput) => {
           selectedOutput: input.selectedOutput,
         }),
         BranchAllModule(h, {
+          branchMode: input.branchMode,
           wiring: input.wiring,
           run: input.run,
           selectedOutput: input.selectedOutput,

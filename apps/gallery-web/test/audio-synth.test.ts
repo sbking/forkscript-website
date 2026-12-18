@@ -48,6 +48,7 @@ const makeSampleRun = (request: PatchRunRequest, settledCount: number, clippedCo
     middleware: request.middleware,
     setupRuns: 1,
     forks: settledCount + clippedCount,
+    expansions: settledCount + clippedCount,
     clippedCount,
     settledCount,
     cleanupRuns: 1,
@@ -119,6 +120,9 @@ it.layer(NodeServices.layer)("Eurorack hardware foley sound bank & WebAudio engi
       const afterLimitDial = makeSampleRun({ ...baseRunRequest, budgetLimit: 75 }, 8, 0)
       assert.strictEqual(runAudioKey(initialRun), runAudioKey(afterLimitDial))
       assert.strictEqual(shouldTriggerRunAudio(initialRun, afterLimitDial), false)
+
+      const search = makeSampleRun({ ...baseRunRequest, branchMode: "astar" }, 1, 0)
+      assert.isTrue(shouldTriggerRunAudio(initialRun, search))
 
       const afterSamplesDial = makeSampleRun({ ...baseRunRequest, handler: "monteCarlo", samples: 16 }, 12, 4)
       const afterSamplesDialNext = makeSampleRun({ ...baseRunRequest, handler: "monteCarlo", samples: 64 }, 50, 14)

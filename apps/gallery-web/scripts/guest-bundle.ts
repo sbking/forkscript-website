@@ -2,6 +2,8 @@ import type { SyncGuestBundleOptions } from "@forkscript-website/forkscript-runt
 import { compileGuestBundle } from "@forkscript-website/forkscript-runtime/GuestBundle"
 import { Effect, FileSystem, Path } from "effect"
 
+import { DefaultBudgetLimit, formatAStarHandlerSnippet, programSpecs } from "#domain/patchbay"
+
 export const guestUrl = new URL("../src/guest/patchbay.guest.ts", import.meta.url)
 
 export const bundleUrl = new URL("../src/guest/patchbay.guest.bundle.ts", import.meta.url)
@@ -38,6 +40,7 @@ export const extractPrograms = (source: string) => ({
 })
 
 export const handlerSourceTemplates = {
+  aStar: formatAStarHandlerSnippet(programSpecs.maze, DefaultBudgetLimit, false, false),
   cap: [
     "function budgetCap(limit: number) {",
     "  return Fx.handler(Nav, {",
@@ -168,7 +171,7 @@ export const bundleOptions: Effect.Effect<
       "",
       `export const programSources: Readonly<Record<"maze" | "race" | "odds" | "color", string>> = ${JSON.stringify(programs, null, 2)}`,
       "",
-      `export const handlerSources: Readonly<Record<"cap" | "branch" | "mc" | "single", string>> = ${JSON.stringify(handlerSourceTemplates, null, 2)}`,
+      `export const handlerSources: Readonly<Record<"cap" | "branch" | "aStar" | "mc" | "single", string>> = ${JSON.stringify(handlerSourceTemplates, null, 2)}`,
     ],
   }
 })

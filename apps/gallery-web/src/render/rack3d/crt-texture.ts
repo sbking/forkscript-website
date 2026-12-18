@@ -9,6 +9,7 @@ import {
   formatBudgetValue,
   formatOddsRoll,
   formatTracePath,
+  isAStar,
   isColorClipped,
   isColorConflict,
   isColorValid,
@@ -34,6 +35,8 @@ import {
   parseColorTrace,
   peakTraceOf,
   programSpecs,
+  searchCounts,
+  searchOutcome,
   summarizeOdds,
 } from "#domain/patchbay"
 
@@ -118,6 +121,7 @@ interface OddsBar {
   readonly kind: "ko" | "timeup" | "clipped" | "win"
   readonly hp: number
   readonly pct: number
+  readonly search: boolean
   readonly traces: readonly PatchTrace[]
   readonly box: RectBox
 }
@@ -314,7 +318,7 @@ const modeLabelOf = (resolved: ResolvedPatch, run: PatchRun | null): string => {
     return "SINGLE RUN"
   }
 
-  return "BRANCH ALL"
+  return run !== null && isAStar(run.request) ? "A* SEARCH" : "BRANCH ALL"
 }
 
 const countRaceFailures = (traces: readonly PatchTrace[]): number => {
@@ -659,7 +663,7 @@ const drawOddsTopHudStats = (
   isMc: boolean
 ): void => {
   let cursorX = cursorStart
-  const summary = summarizeOdds(run.result.traces, run.request.handler)
+  const summary = summarizeOdds(run.result.traces, run.request.handler, run.request.branchMode)
   const winText = `${summary.winUnits}/${summary.totalUnits} SLAIN`
   ctx.fillText(winText, cursorX, topY + 1)
   cursorX += ctx.measureText(winText).width + 16
@@ -773,6 +777,18 @@ const drawTopHudProgramStats = (
   run: PatchRun,
   isMc: boolean
 ): void => {
+  if (isAStar(run.request)) {
+    const outcome = searchOutcome(run)
+    const room = width - padX - cursorX
+    const outcomeWidth = Math.min(room * 0.43, ctx.measureText(outcome).width)
+    ctx.fillText(searchCounts(run), cursorX, topY + 1, room - outcomeWidth - 18)
+    ctx.textAlign = "right"
+    ctx.fillStyle = outcome.startsWith("BEST") || outcome.startsWith("SLAIN") ? "#9efeff" : "#ff9ea9"
+    ctx.fillText(outcome, width - padX, topY + 1, outcomeWidth)
+
+    return
+  }
+
   const pending = pendingStepOf(run)
 
   if (isStepModeRun(run) && pending !== null) {
@@ -1048,7 +1064,7 @@ const oddsBottomDetails = (run: PatchRun, trace: PatchTrace, budgetLimit: number
 
   if (isOddsWin(trace)) {
     const pct = (oddsTraceWeight(trace, "branchAll") / OddsTotalBranchUnits) * 100
-    const share = run.request.handler === "branchAll" ? ` · ${pct.toFixed(2)}% odds` : ""
+    const share = run.request.handler === "branchAll" && !isAStar(run.request) ? ` · ${pct.toFixed(2)}% odds` : ""
 
     return {
       tag: `SLAIN · ${trace.balance} HP`,
@@ -1177,7 +1193,7 @@ const resolvedBottomTrace = (run: PatchRun | null, focusId: number | null): Patc
     return bestColorTraceOf(run.result.traces) ?? run.result.traces[0]
   }
 
-  if (run.request.programId === "odds" && run.request.handler === "singleRun") {
+  if (run.request.programId === "odds" && (run.request.handler === "singleRun" || isAStar(run.request))) {
     return run.result.traces[0]
   }
 
@@ -3740,7 +3756,8 @@ const xForOddsHp = (hp: number, plotBox: RectBox): number => {
 const computeOddsBars = (run: PatchRun, layout: OddsLayout): readonly OddsBar[] => {
   const { traces } = run.result
   const { handler } = run.request
-  const totalWeight = handler === "branchAll" ? OddsTotalBranchUnits : Math.max(1, traces.length)
+  const search = isAStar(run.request)
+  const totalWeight = handler === "branchAll" && !search ? OddsTotalBranchUnits : Math.max(1, traces.length)
   const buckets = new Map<string, { kind: OddsBar["kind"]; hp: number; weight: number; traces: PatchTrace[] }>()
 
   const pushBucket = (kind: OddsBar["kind"], hp: number, weight: number, trace: PatchTrace): void => {
@@ -3757,7 +3774,7 @@ const computeOddsBars = (run: PatchRun, layout: OddsLayout): readonly OddsBar[] 
   }
 
   for (const trace of traces) {
-    const w = oddsTraceWeight(trace, handler)
+    const w = oddsTraceWeight(trace, handler, run.request.branchMode)
 
     if (isOddsWin(trace)) {
       pushBucket("win", trace.balance, w, trace)
@@ -3805,6 +3822,7 @@ const computeOddsBars = (run: PatchRun, layout: OddsLayout): readonly OddsBar[] 
       kind: item.kind,
       hp: item.hp,
       pct: item.pct,
+      search,
       traces: item.traces,
       box: {
         x: cx - barW * 0.5,
@@ -3927,6 +3945,15 @@ const oddsHeroTextOf = (run: PatchRun, summary: ReturnType<typeof summarizeOdds>
   const { handler, samples } = run.request
   const isMc = handler === "monteCarlo"
   const [singleTrace] = run.result.traces
+
+  if (isAStar(run.request) && singleTrace !== undefined) {
+    return {
+      bigValue: searchOutcome(run),
+      bigColor: "#8cffc8",
+      headline: formatOddsRoll(singleTrace),
+      subline: "HIGHEST ROLLS FIRST · SWITCH TO ALL FOR EXACT ODDS",
+    }
+  }
 
   if (handler === "singleRun" && singleTrace !== undefined) {
     const pending = pendingStepOf(run)
@@ -4230,6 +4257,13 @@ const drawSingleOddsBar = (
     ctx.textAlign = "center"
     ctx.fillStyle = oddsBarLabelColor(bar.kind, focused)
 
+    if (bar.search) {
+      ctx.font = `800 ${compact ? 14 : 19}px ${MonoFont}`
+      ctx.fillText(`${bar.hp} HP`, box.x + box.w * 0.5, animY - 14)
+
+      return
+    }
+
     if (compact) {
       const labelText = bar.pct.toFixed(bar.pct >= 10 ? 0 : 1)
       let fontPx = 14
@@ -4252,7 +4286,13 @@ const drawSingleOddsBar = (
   }
 }
 
-const drawOddsHistogram = (ctx: CrtBrush, layout: OddsLayout, budgetLimit: number, capActive: boolean): void => {
+const drawOddsHistogram = (
+  ctx: CrtBrush,
+  layout: OddsLayout,
+  budgetLimit: number,
+  capActive: boolean,
+  search: boolean
+): void => {
   const { plotBox, compact } = layout
 
   ctx.save()
@@ -4260,11 +4300,8 @@ const drawOddsHistogram = (ctx: CrtBrush, layout: OddsLayout, budgetLimit: numbe
   ctx.textAlign = "left"
   ctx.fillStyle = "rgba(164, 238, 216, 0.8)"
   ctx.font = `600 ${compact ? 17 : 20.5}px ${MonoFont}`
-  ctx.fillText(
-    compact ? "ENDING HP DISTRIBUTION (%)" : "ENDING HP DISTRIBUTION",
-    plotBox.x,
-    plotBox.y - (compact ? 18 : 24)
-  )
+  const distribution = compact ? "ENDING HP DISTRIBUTION (%)" : "ENDING HP DISTRIBUTION"
+  ctx.fillText(search ? "WINNING ROLL · ENDING HP" : distribution, plotBox.x, plotBox.y - (compact ? 18 : 24))
 
   ctx.strokeStyle = "rgba(96, 226, 190, 0.1)"
   ctx.lineWidth = 1
@@ -4548,8 +4585,8 @@ const drawOddsCapsules = (
   const tier = traceMatrixTierOf(capsules.length)
   const trunc = capsules.length < totalTraces ? ` · ${capsules.length} OF ${totalTraces}` : ""
 
-  const rightLabel =
-    capsules.length < totalTraces ? `${capsules.length} OF ${totalTraces} CELLS` : `${totalTraces} TRACES`
+  const traceCount = totalTraces === 1 ? "1 TRACE" : `${totalTraces} TRACES`
+  const rightLabel = capsules.length < totalTraces ? `${capsules.length} OF ${totalTraces} CELLS` : traceCount
 
   const leftMaxW = layout.compact
     ? layout.stripBox.w
@@ -4601,13 +4638,13 @@ const paintOddsScopeMode = (
   const capActive = resolved.status === "patched" && resolved.middleware === "budgetCap"
   const isMc = run.request.handler === "monteCarlo"
   const focusId = hoveredTraceId ?? selectedTraceId
-  const summary = summarizeOdds(run.result.traces, run.request.handler)
+  const summary = summarizeOdds(run.result.traces, run.request.handler, run.request.branchMode)
   const isStep = isStepModeRun(run)
   const ghostMode = isGhostAnimating(state)
   const bars = isStep && pendingStepOf(run) !== null ? [] : computeOddsBars(run, layout)
 
   drawOddsHeroCard(ctx, layout, run, summary)
-  drawOddsHistogram(ctx, layout, budgetLimit, capActive)
+  drawOddsHistogram(ctx, layout, budgetLimit, capActive, isAStar(run.request))
 
   if (!ghostMode) {
     drawOddsBars(ctx, layout.compact, bars, isMc, focusId, 1)
@@ -5687,7 +5724,7 @@ const crtStaticLayerKey = (state: CrtTextureState): string => {
     state.wiring?.cyan ?? "-",
     state.run === null
       ? "-"
-      : `${state.run.request.programId}:${state.run.request.handler}:${state.run.request.middleware}:${state.run.request.samples}:${state.run.request.seed}:${state.run.request.singleBias}:${(state.run.request.stepChoices ?? []).join(",")}:${state.run.result.traces.length}:${pending?.stepIndex ?? -1}`,
+      : `${state.run.request.programId}:${state.run.request.handler}:${state.run.request.branchMode ?? "all"}:${state.run.request.middleware}:${state.run.request.samples}:${state.run.request.seed}:${state.run.request.singleBias}:${(state.run.request.stepChoices ?? []).join(",")}:${state.run.result.traces.length}:${pending?.stepIndex ?? -1}`,
     state.budgetLimit,
     state.hoveredTraceId ?? "-",
     state.selectedTraceId ?? "-",

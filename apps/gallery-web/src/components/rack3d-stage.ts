@@ -15,6 +15,9 @@ import type {
   SingleBias,
 } from "#domain/patchbay"
 import {
+  branchModeDescription,
+  branchModes,
+  BranchModeSchema,
   cableConnectedToInput,
   cableForOutput,
   CableIdSchema,
@@ -22,11 +25,13 @@ import {
   clampSamples,
   codeScreenTabs,
   CodeScreenTabSchema,
+  expansionLabel,
   formatBudgetValue,
   formatHandlerSnippet,
   formatTracePath,
   handlerExpression,
   InputJackIdSchema,
+  isAStar,
   isInputJack,
   isOutputJack,
   JackIdSchema,
@@ -41,6 +46,8 @@ import {
   ProgramIdSchema,
   programSpecs,
   resolvePatch,
+  searchCounts,
+  searchOutcome,
   SingleBiasSchema,
 } from "#domain/patchbay"
 import type { CodeToken, HighlightedLine, SignalTapKind } from "#domain/syntax"
@@ -104,6 +111,7 @@ const Rack3dGesture = UiSchema.TaggedEnum({
   ResetDefaultPatch: {},
   ReseededMonteCarlo: {},
   RerolledSingleRun: {},
+  SelectedBranchMode: { mode: BranchModeSchema },
   ToggledSingleBias: { bias: SingleBiasSchema },
   ToggledTraceScope: {},
   HoveredTrace: { traceId: Schema.NullOr(Schema.Int) },
@@ -134,6 +142,7 @@ const Rack3dMountArgs = {
   wiring: PatchWiringSchema,
   budgetLimit: Schema.Int,
   samples: Schema.Int,
+  branchMode: BranchModeSchema,
   singleBias: SingleBiasSchema,
   stepChoices: Schema.Array(Schema.Int),
   traceScope: Schema.Boolean,
@@ -421,7 +430,8 @@ const DomBoxEpsilonPx = 0.25
 
 const PreciseDomBoxEpsilonPx = 0.03
 
-const isPreciseDomBox = (id: string): boolean => id === "bias-low" || id === "bias-high" || id === "reroll-single"
+const isPreciseDomBox = (id: string): boolean =>
+  id === "branch-all" || id === "branch-astar" || id === "bias-low" || id === "bias-high" || id === "reroll-single"
 
 const createDomAnchorCache = (): DomAnchorCache => ({
   elements: new Map(),
@@ -671,6 +681,8 @@ const guideSpotlightFor = (
     const base = unionBoxes(
       [
         ctl("jack-branch-in"),
+        ctl("branch-all"),
+        ctl("branch-astar"),
         ctl("jack-mc-in"),
         ctl("knob-samples"),
         ctl("reseed-mc"),
@@ -1649,6 +1661,7 @@ const MountRack3dCanvas = Mount.makeStream(
           wiring: args.wiring,
           budgetLimit: knobValueOf("limit"),
           samples: knobValueOf("samples"),
+          branchMode: args.branchMode,
           singleBias: sceneBiasOf(args.singleBias),
           traceScope: args.traceScope,
           audioEnabled: args.audioEnabled,
@@ -2326,6 +2339,13 @@ const MountRack3dCanvas = Mount.makeStream(
             return true
           }
 
+          if (hit.kind === "branchMode") {
+            triggerButtonPulse(`branch-${hit.mode}`)
+            Queue.offerUnsafe(queue, Rack3dGesture.SelectedBranchMode({ mode: hit.mode }))
+
+            return true
+          }
+
           if (hit.kind === "singleBias") {
             const mappedBias: SingleBias = hit.bias === "low" ? "step" : "first"
             triggerButtonPulse(hit.bias === "low" ? "bias-low" : "bias-high")
@@ -2915,6 +2935,7 @@ export const Rack3dStagePropsSchema = Schema.Struct({
   wiring: PatchWiringSchema,
   budgetLimit: Schema.Int,
   samples: Schema.Int,
+  branchMode: BranchModeSchema,
   singleBias: SingleBiasSchema,
   stepChoices: Schema.Array(Schema.Int),
   traceScope: Schema.Boolean,
@@ -2960,6 +2981,7 @@ const Rack3dStageMessage = UiSchema.TaggedEnum({
   ClickedReset: {},
   ClickedReseed: {},
   ClickedRerollSingle: {},
+  ClickedBranchMode: { mode: BranchModeSchema },
   ClickedBias: { bias: SingleBiasSchema },
   ClickedStepChoice: { choiceIndex: Schema.Int, expectedDepth: Schema.Int },
   ClickedStepRewind: {},
@@ -2991,6 +3013,7 @@ export const Rack3dStageEvents = UiSchema.TaggedEnum({
   ResetDefaultPatch: {},
   ReseededMonteCarlo: {},
   RerolledSingleRun: {},
+  SelectedBranchMode: { mode: BranchModeSchema },
   ToggledSingleBias: { bias: SingleBiasSchema },
   ChoseStep: { choiceIndex: Schema.Int, expectedDepth: Schema.Int },
   RewoundStep: {},
@@ -3026,7 +3049,7 @@ type TokenGroup =
 
 const primaryTapTag = (codeTab: CodeScreenTab, flags: ActiveCodeFlags): string | null => {
   if (codeTab === "branch") {
-    return "← BRANCH"
+    return flags.aStar ? "← A*" : "← BRANCH"
   }
 
   if (codeTab === "mc") {
@@ -3038,7 +3061,7 @@ const primaryTapTag = (codeTab: CodeScreenTab, flags: ActiveCodeFlags): string |
   }
 
   if (flags.branchActive) {
-    return "← BRANCH"
+    return flags.aStar ? "← A*" : "← BRANCH"
   }
 
   if (flags.mcActive) {
@@ -3207,6 +3230,12 @@ const telemetryTextOf = (
     return `${formatTracePath(focused.log)} · ${spec.metricLabel}: ${formatBudgetValue(run.request.programId, focused.balance)}`
   }
 
+  if (run.request.handler === "branchAll") {
+    const mode = isAStar(run.request) ? "A* SEARCH" : "BRANCH ALL"
+
+    return `${mode} · ${searchCounts(run)} · ${run.result.clippedCount} CLIPPED`
+  }
+
   return `Hover trace to inspect state · ${run.result.forks} forks · ${Math.max(1, Math.round(run.elapsedMs))}ms`
 }
 
@@ -3218,9 +3247,9 @@ interface ActiveCodeFlags {
   readonly isPatched: boolean
   readonly capActive: boolean
   readonly branchActive: boolean
+  readonly aStar: boolean
   readonly mcActive: boolean
   readonly singleActive: boolean
-  readonly traceCount: number
 }
 
 interface CodeTabMeta {
@@ -3280,6 +3309,29 @@ const liveExecutionBadge = (programId: ProgramId, count: number): string => {
   return `LIVE · ${count} ${count === 1 ? "FORK" : "FORKS"}`
 }
 
+const executionBadge = (props: Rack3dStageProps, isPatched: boolean): string => {
+  if (!isPatched) {
+    return "STANDBY"
+  }
+
+  if (props.run !== null && isAStar(props.run.request)) {
+    return `A* · ${props.run.result.forks} FORKS`
+  }
+
+  return liveExecutionBadge(props.programId, props.run?.result.traces.length ?? 0)
+}
+
+const codeRunBadge = (props: Rack3dStageProps, flags: ActiveCodeFlags): string => {
+  if (flags.branchActive && props.run !== null && props.run.request.handler === "branchAll") {
+    const { expansions } = props.run.result
+    const mode = isAStar(props.run.request) ? "A*" : "ALL"
+
+    return `${mode} · ${expansionLabel(expansions)}`
+  }
+
+  return executionBadge(props, flags.isPatched)
+}
+
 const codeTabMeta = (tab: CodeScreenTab, props: Rack3dStageProps, flags: ActiveCodeFlags): CodeTabMeta => {
   const spec = programSpecs[props.programId]
   const limitFmt = formatBudgetValue(props.programId, props.budgetLimit)
@@ -3291,7 +3343,7 @@ const codeTabMeta = (tab: CodeScreenTab, props: Rack3dStageProps, flags: ActiveC
       isActiveChannel: flags.isPatched,
       headerPrefix: "EFFECT",
       headerSignature: `${spec.effectName} (${spec.fnName})`,
-      headerRight: flags.isPatched ? liveExecutionBadge(props.programId, flags.traceCount) : "STANDBY",
+      headerRight: codeRunBadge(props, flags),
       headerRightTone: flags.isPatched ? "live" : "muted",
     }
   }
@@ -3302,9 +3354,9 @@ const codeTabMeta = (tab: CodeScreenTab, props: Rack3dStageProps, flags: ActiveC
 
   if (tab === "branch") {
     return handlerTabMeta(
-      "BRANCH",
+      flags.aStar ? "A*" : "BRANCH",
       "HANDLER",
-      `${spec.effectName}.${spec.forkMethod}`,
+      flags.aStar ? `aStar · ${spec.effectName}.${spec.forkMethod}` : `${spec.effectName}.${spec.forkMethod}`,
       flags.branchActive,
       "cyan",
       "STANDBY"
@@ -3345,7 +3397,7 @@ const codeDensityOf = (lines: readonly HighlightedLine[]): "airy" | "comfortable
     return "standard"
   }
 
-  if (lines.length >= 27 || maxCols > 54) {
+  if (lines.length >= 26 || maxCols > 54) {
     return "comfortable"
   }
 
@@ -3360,23 +3412,29 @@ const renderCodeScreenBody = (h: Html.H<Rack3dStageMessageType>, props: Rack3dSt
   const mcActive = isPatched && resolved.handler === "monteCarlo"
   const singleActive = isPatched && resolved.handler === "singleRun"
   const traceCount = props.run?.result.traces.length ?? 0
-  const flags: ActiveCodeFlags = { isPatched, capActive, branchActive, mcActive, singleActive, traceCount }
+  const aStar = props.branchMode === "astar"
+  const flags: ActiveCodeFlags = { isPatched, capActive, branchActive, aStar, mcActive, singleActive }
   const primaryLive = isPrimaryTapLive(props.codeTab, flags)
 
   const activeSource =
     props.codeTab === "code"
       ? programSources[props.programId]
-      : formatHandlerSnippet(props.codeTab, handlerSources[props.codeTab], {
-          programId: props.programId,
-          budgetLimit: props.budgetLimit,
-          samples: props.samples,
-          singleBias: props.singleBias,
-          stepDepth: props.stepChoices.length,
-          capActive,
-          traceScope: props.traceScope,
-          activeHandler: isPatched ? resolved.handler : null,
-          wiringStatus: resolved.status,
-        })
+      : formatHandlerSnippet(
+          props.codeTab,
+          handlerSources[props.codeTab === "branch" && aStar ? "aStar" : props.codeTab],
+          {
+            programId: props.programId,
+            budgetLimit: props.budgetLimit,
+            samples: props.samples,
+            branchMode: props.branchMode,
+            singleBias: props.singleBias,
+            stepDepth: props.stepChoices.length,
+            capActive,
+            traceScope: props.traceScope,
+            activeHandler: isPatched ? resolved.handler : null,
+            wiringStatus: resolved.status,
+          }
+        )
 
   const lines = highlightTypeScript(activeSource)
   const meta = codeTabMeta(props.codeTab, props, flags)
@@ -3527,7 +3585,7 @@ const tourStepMeta = (step: number, props: Rack3dStageProps): TourStepMeta => {
       figLabel: "FIG. 03",
       section: "03 · SWAP HANDLERS WITH A CABLE",
       title: "Hot-swap how it runs with a cable.",
-      body: "BRANCH ALL snapshots the running loop and forks every branch in parallel with copy-on-write memory. Replug into MONTE CARLO to sample random runs, or SINGLE RUN to step, pause, and rewind mid-loop — leaving the code untouched.",
+      body: "ALL explores every path. A* resumes the most promising branch first and stops at the goal. Watch the fork count change. Replug into MONTE CARLO for samples or SINGLE RUN to step, pause, and rewind the same loop.",
     }
   }
 
@@ -4257,6 +4315,10 @@ const renderPeakOrMeanNode = (h: Html.H<Rack3dStageMessageType>, props: Rack3dSt
     return null
   }
 
+  if (isAStar(props.run.request)) {
+    return h.span.attrs({ "data-crt-stat": "peak" }).children(searchOutcome(props.run))
+  }
+
   const peak = peakTraceOf(props.run.result.traces)
 
   if (peak !== undefined) {
@@ -4338,6 +4400,7 @@ export const Rack3dStage = Html.component({
     ClickedReset: ($) => $.emit(Rack3dStageEvents.ResetDefaultPatch()),
     ClickedReseed: ($) => $.emit(Rack3dStageEvents.ReseededMonteCarlo()),
     ClickedRerollSingle: ($) => $.emit(Rack3dStageEvents.RerolledSingleRun()),
+    ClickedBranchMode: ($, { mode }) => $.emit(Rack3dStageEvents.SelectedBranchMode({ mode })),
     ClickedBias: ($, { bias }) => $.emit(Rack3dStageEvents.ToggledSingleBias({ bias })),
     ClickedStepChoice: ($, { choiceIndex, expectedDepth }) => {
       const pending = $.props.run?.result.pendingStep ?? null
@@ -4388,6 +4451,7 @@ export const Rack3dStage = Html.component({
         ResetDefaultPatch: () => $.emit(Rack3dStageEvents.ResetDefaultPatch()),
         ReseededMonteCarlo: () => $.emit(Rack3dStageEvents.ReseededMonteCarlo()),
         RerolledSingleRun: () => $.emit(Rack3dStageEvents.RerolledSingleRun()),
+        SelectedBranchMode: ({ mode }) => $.emit(Rack3dStageEvents.SelectedBranchMode({ mode })),
         ToggledSingleBias: ({ bias }) => $.emit(Rack3dStageEvents.ToggledSingleBias({ bias })),
         ToggledTraceScope: () => $.emit(Rack3dStageEvents.ToggledTraceScope()),
         HoveredTrace: ({ traceId }) => $.emit(Rack3dStageEvents.HoveredTrace({ traceId })),
@@ -4419,8 +4483,7 @@ export const Rack3dStage = Html.component({
     const mcActive = isPatched && resolved.handler === "monteCarlo"
     const singleActive = isPatched && resolved.handler === "singleRun"
     const singleMode = uiSingleModeOf(props.singleBias)
-    const traceCount = props.run?.result.traces.length ?? 0
-    const setupText = isPatched ? liveExecutionBadge(props.programId, traceCount) : "STANDBY"
+    const setupText = executionBadge(props, isPatched)
     const isPortrait = props.layoutMode === "portrait"
 
     const expr = handlerExpression({
@@ -4428,6 +4491,7 @@ export const Rack3dStage = Html.component({
       programId: props.programId,
       budgetLimit: props.budgetLimit,
       samples: props.samples,
+      branchMode: props.branchMode,
       singleBias: props.singleBias,
       stepDepth: props.stepChoices.length,
       traceScope: props.traceScope,
@@ -4449,6 +4513,7 @@ export const Rack3dStage = Html.component({
         id: "rack-3d-stage",
         "data-layout": props.layoutMode,
         "data-mode": isPatched ? resolved.handler : "standby",
+        "data-branch-mode": props.branchMode,
         "data-middleware": isPatched ? resolved.middleware : "none",
       })
       .children(
@@ -4476,6 +4541,7 @@ export const Rack3dStage = Html.component({
               wiring: props.wiring,
               budgetLimit: props.budgetLimit,
               samples: props.samples,
+              branchMode: props.branchMode,
               singleBias: props.singleBias,
               stepChoices: props.stepChoices,
               traceScope: props.traceScope,
@@ -4587,6 +4653,18 @@ export const Rack3dStage = Html.component({
             })
             .attr("disabled", mcActive ? undefined : "")
             .on("click", Rack3dStageMessage.ClickedReseed()),
+          ...branchModes.map((mode) =>
+            h.button
+              .key(`branch-${mode}`)
+              .class("rack3d-hit", "rack3d-hit-btn", "rack3d-branch-mode")
+              .attrs({
+                type: "button",
+                id: `branch-${mode}`,
+                "aria-pressed": ariaBool(props.branchMode === mode),
+                "aria-label": branchModeDescription(mode),
+              })
+              .on("click", Rack3dStageMessage.ClickedBranchMode({ mode }))
+          ),
           h.button
             .key("bias-low")
             .class("rack3d-hit", "rack3d-hit-btn")

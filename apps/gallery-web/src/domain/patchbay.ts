@@ -267,6 +267,22 @@ export const HandlerKindSchema = Schema.Literals(["branchAll", "monteCarlo", "si
 
 export type HandlerKind = typeof HandlerKindSchema.Type
 
+export const BranchModeSchema = Schema.Literals(["all", "astar"])
+
+export type BranchMode = typeof BranchModeSchema.Type
+
+export const branchModes: readonly BranchMode[] = ["all", "astar"]
+
+export const branchModeLabel = (mode: BranchMode): string => (mode === "astar" ? "A*" : "ALL")
+
+export const branchModeDescription = (mode: BranchMode): string =>
+  mode === "astar" ? "Branch A* search, stop at the first goal" : "Branch All, explore every path"
+
+export const isAStar = (request: {
+  readonly handler: HandlerKind
+  readonly branchMode?: BranchMode | undefined
+}): boolean => request.handler === "branchAll" && request.branchMode === "astar"
+
 export const MiddlewareKindSchema = Schema.Literals(["none", "budgetCap"])
 
 export type MiddlewareKind = typeof MiddlewareKindSchema.Type
@@ -520,6 +536,7 @@ export interface HandlerExpressionInput {
   readonly programId: ProgramId
   readonly budgetLimit: number
   readonly samples: number
+  readonly branchMode?: BranchMode | undefined
   readonly singleBias?: SingleBias
   readonly stepDepth?: number
   readonly traceScope?: boolean
@@ -533,16 +550,19 @@ const singleHandlerCall = (singleBias: SingleBias, stepDepth: number): string =>
   return `singleRun("${singlePolicyArg(singleBias)}")`
 }
 
-const handlerCallName = (handler: HandlerKind, samples: number, singleBias: SingleBias, stepDepth = 0): string => {
+const handlerCallName = (
+  handler: HandlerKind,
+  options: Pick<HandlerExpressionInput, "samples" | "branchMode" | "singleBias" | "stepDepth">
+): string => {
   if (handler === "branchAll") {
-    return "branchAll"
+    return options.branchMode === "astar" ? "aStar" : "branchAll"
   }
 
   if (handler === "monteCarlo") {
-    return `monteCarlo(${samples})`
+    return `monteCarlo(${options.samples})`
   }
 
-  return singleHandlerCall(singleBias, stepDepth)
+  return singleHandlerCall(options.singleBias ?? "step", options.stepDepth ?? 0)
 }
 
 export const handlerExpression = (input: HandlerExpressionInput): string => {
@@ -557,7 +577,7 @@ export const handlerExpression = (input: HandlerExpressionInput): string => {
     return `Fx.use(budgetCap(${input.budgetLimit})) — patch THRU to a handler`
   }
 
-  const handlerCall = handlerCallName(resolved.handler, input.samples, input.singleBias ?? "step", input.stepDepth ?? 0)
+  const handlerCall = handlerCallName(resolved.handler, input)
   const capSegment = resolved.middleware === "budgetCap" ? `.use(budgetCap(${input.budgetLimit}))` : ""
   const scopeSegment = input.traceScope === true ? ".use(trace())" : ""
 
@@ -602,6 +622,7 @@ export type ScopeFrame = typeof ScopeFrameSchema.Type
 export const PatchRunRequestSchema = Schema.Struct({
   programId: ProgramIdSchema,
   handler: HandlerKindSchema,
+  branchMode: Schema.optional(BranchModeSchema),
   middleware: MiddlewareKindSchema,
   budgetLimit: Schema.Int.check(Schema.isBetween({ minimum: MinBudgetLimit, maximum: MaxBudgetLimit })),
   samples: Schema.Int.check(Schema.isBetween({ minimum: MinSamples, maximum: MaxSamples })),
@@ -636,6 +657,7 @@ export const PatchRunResultSchema = Schema.Struct({
   middleware: MiddlewareKindSchema,
   setupRuns: Schema.Int,
   forks: Schema.Int,
+  expansions: Schema.Int,
   clippedCount: Schema.Int,
   settledCount: Schema.Int,
   cleanupRuns: Schema.Int,
@@ -745,8 +767,8 @@ export const oddsRollCategory = (trace: PatchTrace): "fumble" | "miss" | "hit" |
   return first === "HIT" ? "hit" : "miss"
 }
 
-export const oddsTraceWeight = (trace: PatchTrace, handler: HandlerKind): number => {
-  if (handler !== "branchAll") {
+export const oddsTraceWeight = (trace: PatchTrace, handler: HandlerKind, branchMode: BranchMode = "all"): number => {
+  if (handler !== "branchAll" || branchMode === "astar") {
     return 1
   }
 
@@ -789,7 +811,11 @@ export const formatOddsRoll = (trace: PatchTrace): string => {
   return `d20=${atk} MISS`
 }
 
-export const summarizeOdds = (traces: readonly PatchTrace[], handler: HandlerKind): OddsSummary => {
+export const summarizeOdds = (
+  traces: readonly PatchTrace[],
+  handler: HandlerKind,
+  branchMode: BranchMode = "all"
+): OddsSummary => {
   let winUnits = 0
   let koUnits = 0
   let timeUpUnits = 0
@@ -800,7 +826,7 @@ export const summarizeOdds = (traces: readonly PatchTrace[], handler: HandlerKin
   let fumbleUnits = 0
 
   for (const trace of traces) {
-    const weight = oddsTraceWeight(trace, handler)
+    const weight = oddsTraceWeight(trace, handler, branchMode)
     const category = oddsRollCategory(trace)
 
     if (category === "crit") {
@@ -827,7 +853,7 @@ export const summarizeOdds = (traces: readonly PatchTrace[], handler: HandlerKin
   }
 
   const lossUnits = koUnits + timeUpUnits
-  const totalUnits = handler === "branchAll" ? OddsTotalBranchUnits : traces.length
+  const totalUnits = handler === "branchAll" && branchMode === "all" ? OddsTotalBranchUnits : traces.length
   const winRate = totalUnits === 0 ? 0 : (winUnits / totalUnits) * 100
 
   return {
@@ -956,6 +982,36 @@ export const formatBudgetValue = (programId: ProgramId, value: number): string =
   return `${value} ${unit}`
 }
 
+export const expansionLabel = (expansions: number): string =>
+  `${expansions} ${expansions === 1 ? "EXPANSION" : "EXPANSIONS"}`
+
+export const searchCounts = (run: PatchRun): string => {
+  const { forks, expansions } = run.result
+
+  return `${forks} ${forks === 1 ? "FORK" : "FORKS"} · ${expansionLabel(expansions)}`
+}
+
+export const searchOutcome = (run: PatchRun): string => {
+  const { programId } = run.request
+  const last = run.result.traces.at(-1)
+
+  if (programId === "race") {
+    if (last === undefined || !isRaceOversell(last)) {
+      return "NO DOUBLE-SPEND"
+    }
+
+    const status = last.status === "clipped" ? "CLIPPED" : "DOUBLE-SPEND"
+
+    return `${status} ${formatBudgetValue(programId, last.balance)}`
+  }
+
+  if (last === undefined || last.status !== "settled" || last.balance <= 0) {
+    return "NO GOAL"
+  }
+
+  return `${programId === "odds" ? "SLAIN" : "BEST"} ${formatBudgetValue(programId, last.balance)}`
+}
+
 export const formatTracePath = (log: readonly string[]): string => (log.length === 0 ? "—" : log.join(" → "))
 
 const singleBiasLabels: Readonly<Record<ProgramId, Readonly<Record<SingleBias, string>>>> = {
@@ -972,6 +1028,13 @@ const branchModeLabels: Readonly<Record<ProgramId, string>> = {
   race: "Every Sched.next interleaving",
   odds: "Every 5e / d20 + d6 encounter",
   color: "Every Color.pick register assignment",
+}
+
+const searchModeLabels: Readonly<Record<ProgramId, string>> = {
+  maze: "A* · least energy spent",
+  race: "Best-first · double-spend",
+  odds: "Best-first · highest rolls",
+  color: "A* · lowest register cost",
 }
 
 const monteModeLabels: Readonly<Record<ProgramId, string>> = {
@@ -991,11 +1054,12 @@ const singleModeLabels: Readonly<Record<ProgramId, string>> = {
 export const handlerModeSummary = (options: {
   readonly programId: ProgramId
   readonly handler: HandlerKind
+  readonly branchMode?: BranchMode | undefined
   readonly samples: number
   readonly singleBias: SingleBias
 }): string => {
   if (options.handler === "branchAll") {
-    return branchModeLabels[options.programId]
+    return options.branchMode === "astar" ? searchModeLabels[options.programId] : branchModeLabels[options.programId]
   }
 
   if (options.handler === "monteCarlo") {
@@ -1029,6 +1093,7 @@ const formatCapHandlerSnippet = (
   options: {
     readonly budgetLimit: number
     readonly samples: number
+    readonly branchMode?: BranchMode | undefined
     readonly singleBias: SingleBias
     readonly stepDepth: number
     readonly capActive: boolean
@@ -1068,13 +1133,7 @@ const formatCapHandlerSnippet = (
     return [...body, standbyCall].join("\n")
   }
 
-  let handlerExpr = "branchAll"
-
-  if (options.activeHandler === "monteCarlo") {
-    handlerExpr = `monteCarlo(${options.samples})`
-  } else if (options.activeHandler === "singleRun") {
-    handlerExpr = singleHandlerCall(options.singleBias, options.stepDepth)
-  }
+  const handlerExpr = handlerCallName(options.activeHandler ?? "branchAll", options)
 
   return [
     ...body,
@@ -1085,6 +1144,60 @@ const formatCapHandlerSnippet = (
       capActive: options.capActive,
       traceScope: options.traceScope,
     }),
+  ].join("\n")
+}
+
+const searchScoringLines: Readonly<Record<ProgramId, readonly string[]>> = {
+  maze: ["    const g = spent() + choice.cost", '    const h = manhattan(choice.to, "D4") * 5', "    const f = g + h"],
+  color: ["    const g = spent() + regCost[choice]", "    const h = remainingNodes() * 3", "    const f = g + h"],
+  race: [
+    "    const op = nextTxOp(choice)",
+    "    const rank = { read: 0, check: 1, write: 2 }",
+    "    const f = rank[op] - state.log.length * 3",
+  ],
+  odds: ["    const f = choices.length - choice"],
+}
+
+export const formatAStarHandlerSnippet = (
+  spec: ProgramSpec,
+  budgetLimit: number,
+  capActive: boolean,
+  traceScope: boolean
+): string => {
+  const forks =
+    spec.id === "odds"
+      ? ["  d20: (k) => enqueue(d20Sides, k),", "  d6: (k) => enqueue(d6Sides, k),"]
+      : [`  ${spec.forkMethod}: enqueue,`]
+
+  const observer = spec.id === "color" ? "observePaint" : "primaryObserve"
+  const cap = capActive ? `  .use(budgetCap(${budgetLimit}))` : ""
+  const trace = traceScope ? ".use(trace())" : ""
+
+  return [
+    "const frontier = Fx.shared([])",
+    "function enqueue(choices, k) {",
+    "  const state = save()",
+    "  for (const choice of choices) {",
+    ...searchScoringLines[spec.id],
+    "    pushCandidate({ f, k, choice, state })",
+    "  }",
+    "  return []",
+    "}",
+    `const aStar = Fx.handler(${spec.effectName}, {`,
+    "  return: (result) => [toTrace(result)],",
+    ...forks,
+    `  ${spec.recordMethod}: ${observer},`,
+    "})",
+    "const traces = Fx.use(aStar)",
+    ...(capActive ? [cap + trace] : []),
+    `  ${capActive ? "" : trace}.run(${spec.fnName})`,
+    "while (frontier.value.length) {",
+    "  const { k, choice, state } = popMin()",
+    "  restore(state, choice)",
+    "  const [trace] = k.resume(choice)",
+    "  if (trace) traces.push(trace)",
+    "  if (trace && isGoal(trace)) break",
+    "}",
   ].join("\n")
 }
 
@@ -1374,6 +1487,7 @@ export const formatHandlerSnippet = (
     readonly programId: ProgramId
     readonly budgetLimit: number
     readonly samples: number
+    readonly branchMode?: BranchMode | undefined
     readonly singleBias: SingleBias
     readonly stepDepth?: number
     readonly capActive?: boolean
@@ -1391,6 +1505,7 @@ export const formatHandlerSnippet = (
     return formatCapHandlerSnippet(spec, {
       budgetLimit: options.budgetLimit,
       samples: options.samples,
+      branchMode: options.branchMode,
       singleBias: options.singleBias,
       stepDepth,
       capActive,
@@ -1401,6 +1516,10 @@ export const formatHandlerSnippet = (
   }
 
   if (tab === "branch") {
+    if (options.branchMode === "astar") {
+      return formatAStarHandlerSnippet(spec, options.budgetLimit, capActive, traceScope)
+    }
+
     return formatBranchHandlerSnippet(spec, options.budgetLimit, capActive, traceScope)
   }
 
