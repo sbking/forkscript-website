@@ -1,86 +1,27 @@
-import { parse } from "acorn"
-import type { ExportDefaultDeclaration, ExportNamedDeclaration, Identifier, Literal, Node, Program } from "acorn"
-import { Context, Effect, Layer, Option, Predicate, Schema } from "effect"
+import type { ExportDefaultDeclaration, ExportNamedDeclaration, Program } from "acorn"
+import { Context, Effect, Layer } from "effect"
 import { transform } from "sucrase"
 
 import { CallSiteInsertion } from "./call-site-insertion.ts"
 import { callSiteEdits, firstParameterName, isFunctionNode, topLevelFunctions } from "./call-site-instrumentation.ts"
-import type { CallSiteHook, Edit, FunctionNode } from "./call-site-instrumentation.ts"
+import type { CallSiteEdit, CallSiteHook, Edit, FunctionNode } from "./call-site-instrumentation.ts"
 import type { ModelCompileError } from "./errors.ts"
 import { MissingModelExportError } from "./missing-model-export-error.ts"
 import { ModelFactory } from "./model-factory.ts"
-import { ModelSyntaxError } from "./model-syntax-error.ts"
-import { SourceLocation } from "./source-location.ts"
-import { strippedColumnsOf } from "./source-map-columns.ts"
-import { strippedToOriginal } from "./stripped-column.ts"
-import type { StrippedColumn } from "./stripped-column.ts"
-import { UnsupportedImportError } from "./unsupported-import-error.ts"
+import { applyEdits, blank, exportedName, locationOf, parseModelModule, syntaxError } from "./model-module.ts"
+import type { ModelModule, ModelModules } from "./model-module.ts"
+import type { ModelSyntaxError } from "./model-syntax-error.ts"
+import { bundleModules } from "./module-bundle.ts"
 
 export type { CallSiteHook } from "./call-site-instrumentation.ts"
 
 export interface ModelFactoryOptions {
+  readonly modules?: ModelModules | undefined
   readonly callSiteHook?: CallSiteHook | undefined
-}
-
-const LocatedError = Schema.Struct({ loc: SourceLocation })
-
-const decodeLocatedError = Schema.decodeUnknownOption(LocatedError)
-
-const syntaxError = (cause: unknown, segments: readonly StrippedColumn[] = []): ModelSyntaxError => {
-  const message = Predicate.isError(cause) ? cause.message : String(cause)
-
-  return Option.match(decodeLocatedError(cause), {
-    onNone: () => new ModelSyntaxError({ message }),
-    onSome: ({ loc }) =>
-      new ModelSyntaxError({
-        message,
-        location: { line: loc.line, column: strippedToOriginal(segments, loc.line, loc.column) },
-      }),
-  })
-}
-
-const locationOf = (node: Node, segments: readonly StrippedColumn[]): SourceLocation => {
-  const line = node.loc?.start.line ?? 1
-
-  return { line, column: strippedToOriginal(segments, line, node.loc?.start.column ?? 0) }
 }
 
 const stripSync = (source: string): string =>
   transform(source, { transforms: ["typescript"], disableESTransforms: true }).code
-
-const stripModelSync = (source: string) => {
-  const result = transform(source, {
-    transforms: ["typescript"],
-    disableESTransforms: true,
-    filePath: "model.ts",
-    sourceMapOptions: { compiledFilename: "model.js" },
-  })
-
-  return { js: result.code, strippedColumns: strippedColumnsOf(result.sourceMap?.mappings ?? "", result.code, source) }
-}
-
-const parseModule = (js: string): Program =>
-  parse(js, { ecmaVersion: "latest", sourceType: "module", locations: true, allowHashBang: true })
-
-const applyEdits = (js: string, edits: readonly Edit[]): string => {
-  let out = ""
-  let cursor = 0
-
-  for (const edit of edits.toSorted((left, right) => left.start - right.start || left.end - right.end)) {
-    out += `${js.slice(cursor, edit.start)}${edit.text}`
-    cursor = edit.end
-  }
-
-  return `${out}${js.slice(cursor)}`
-}
-
-const LINE_CONTENT = /[^\n\r\u2028\u2029]/gu
-
-const blank = (js: string, start: number, end: number): Edit => ({
-  start,
-  end,
-  text: js.slice(start, end).replaceAll(LINE_CONTENT, " "),
-})
 
 const EXPORT_DEFAULT_KEYWORDS = /^export(?:\s|\/\*[\s\S]*?\*\/|\/\/[^\n\r\u2028\u2029]*)*default/u
 
@@ -91,9 +32,6 @@ const defaultKeywordEnd = (js: string, start: number): number => {
 }
 
 const ENDS_WITH_SEMICOLON = /;\s*$/u
-
-const exportedName = (node: Identifier | Literal): string =>
-  node.type === "Identifier" ? node.name : String(node.value)
 
 const freshBinding = (js: string): string => {
   let binding = "__forkcheckModel"
@@ -124,37 +62,6 @@ interface ModelRewrite {
   modelEntry: string | undefined
   defaultFunction: FunctionNode | undefined
   defaultReference: string | undefined
-}
-
-const unsupportedImportOf = (
-  node: Program["body"][number],
-  strippedColumns: readonly StrippedColumn[]
-): Option.Option<UnsupportedImportError> => {
-  if (node.type === "ImportDeclaration" || node.type === "ExportAllDeclaration") {
-    const specifier = String(node.source.value)
-
-    return Option.some(
-      new UnsupportedImportError({
-        message: `Guest models may only import types (\`import type { CheckAPI } from "..."\`); found a runtime import of "${specifier}"`,
-        specifier,
-        location: locationOf(node, strippedColumns),
-      })
-    )
-  }
-
-  if (node.type === "ExportNamedDeclaration" && node.source !== null && node.source !== undefined) {
-    const specifier = String(node.source.value)
-
-    return Option.some(
-      new UnsupportedImportError({
-        message: `Guest models can't re-export from other modules; found a re-export of "${specifier}"`,
-        specifier,
-        location: locationOf(node, strippedColumns),
-      })
-    )
-  }
-
-  return Option.none()
 }
 
 const rewriteNamedExport = (rewrite: ModelRewrite, node: ExportNamedDeclaration) => {
@@ -236,49 +143,24 @@ const entryFunctionOf = (rewrite: ModelRewrite, program: Program, entryName: str
     : topLevelFunctions(program).get(rewrite.defaultReference)
 }
 
-const instrumentEntry = (rewrite: ModelRewrite, program: Program, entryName: string, hook: CallSiteHook) => {
-  const entry = entryFunctionOf(rewrite, program, entryName)
-  const receiver = entry === undefined ? undefined : firstParameterName(entry)
-
-  if (entry === undefined || receiver === undefined) {
-    return
+const instrumentEntry = (entry: FunctionNode | undefined, hook: CallSiteHook | undefined): CallSiteEdit[] => {
+  if (entry === undefined || hook === undefined) {
+    return []
   }
 
-  for (const edit of callSiteEdits(entry, receiver, hook)) {
-    rewrite.edits.push(edit)
-    rewrite.insertions.push(new CallSiteInsertion({ line: edit.line, column: edit.column, length: edit.text.length }))
-  }
+  const receiver = firstParameterName(entry)
+
+  return receiver === undefined ? [] : callSiteEdits(entry, receiver, hook)
 }
 
-const modelFactoryOf = (
-  rewrite: ModelRewrite,
-  entryName: string,
-  strippedColumns: readonly StrippedColumn[],
-  options: ModelFactoryOptions
-): ModelFactory => {
-  const insertions = rewrite.insertions.toSorted((left, right) => left.line - right.line || left.column - right.column)
-
-  const required = {
-    source: `function() {\n${applyEdits(rewrite.js, rewrite.edits)}\n;return ${entryName};\n}`,
-    entryName,
-    lineOffset: 1,
-  }
-
-  const withInsertions =
-    insertions.length === 0 && options.callSiteHook === undefined ? required : { ...required, insertions }
-
-  return new ModelFactory(strippedColumns.length === 0 ? withInsertions : { ...withInsertions, strippedColumns })
-}
-
-const rewriteModel = Effect.fnUntraced(function* rewriteModel(
-  js: string,
-  strippedColumns: readonly StrippedColumn[],
-  options: ModelFactoryOptions
-) {
-  const program = yield* Effect.try({
-    try: () => parseModule(js),
-    catch: (cause) => syntaxError(cause, strippedColumns),
+const missingEntry = (module: ModelModule) =>
+  new MissingModelExportError({
+    message: "Export a synchronous model as default or as a named `model` function.",
+    location: locationOf(module.program.body[0] ?? module.program, module),
   })
+
+const rewriteModel = Effect.fnUntraced(function* rewriteModel(module: ModelModule, options: ModelFactoryOptions) {
+  const { js, program, strippedColumns } = module
 
   const rewrite: ModelRewrite = {
     js,
@@ -292,12 +174,6 @@ const rewriteModel = Effect.fnUntraced(function* rewriteModel(
   }
 
   for (const node of program.body) {
-    const unsupported = unsupportedImportOf(node, strippedColumns)
-
-    if (Option.isSome(unsupported)) {
-      return yield* unsupported.value
-    }
-
     if (node.type === "ExportNamedDeclaration") {
       rewriteNamedExport(rewrite, node)
     } else if (node.type === "ExportDefaultDeclaration") {
@@ -305,19 +181,50 @@ const rewriteModel = Effect.fnUntraced(function* rewriteModel(
     }
   }
 
-  const entryName = rewrite.defaultEntry ?? rewrite.modelEntry
+  const entryName = rewrite.defaultEntry ?? rewrite.modelEntry ?? "model"
+  const entry = entryFunctionOf(rewrite, program, entryName)
+  const entryLocation = locationOf(entry ?? program.body[0] ?? program, module)
+  const modules = module.requests.length === 0 ? undefined : options.modules
+  const edits = instrumentEntry(entry, options.callSiteHook)
+  const callSites = edits.map(({ line, column, text }) => new CallSiteInsertion({ line, column, length: text.length }))
 
-  if (entryName === undefined) {
-    return yield* new MissingModelExportError({
-      message: "A model needs a default export or `export function model(m) { ... }`",
+  if (modules !== undefined) {
+    const result = yield* bundleModules({ ...module, js: applyEdits(js, edits) }, modules)
+
+    if (!result.hasEntry) {
+      return yield* missingEntry(module)
+    }
+
+    return new ModelFactory({
+      source: result.source,
+      lineOffset: result.lineOffset,
+      modules: result.modules,
+      entryName,
+      entryLocation,
+      insertions: callSites,
+      strippedColumns,
     })
   }
 
-  if (options.callSiteHook !== undefined) {
-    instrumentEntry(rewrite, program, entryName, options.callSiteHook)
+  if (rewrite.defaultEntry === undefined && !module.exports.has("model")) {
+    return yield* missingEntry(module)
   }
 
-  return modelFactoryOf(rewrite, entryName, strippedColumns, options)
+  const insertions = [...rewrite.insertions, ...callSites].toSorted(
+    (left, right) => left.line - right.line || left.column - right.column
+  )
+
+  const required = {
+    source: `function() {\n${applyEdits(js, [...rewrite.edits, ...edits])}\n;return ${entryName};\n}`,
+    entryName,
+    entryLocation,
+    lineOffset: 1,
+  }
+
+  const withInsertions =
+    insertions.length === 0 && options.callSiteHook === undefined ? required : { ...required, insertions }
+
+  return new ModelFactory(strippedColumns.length === 0 ? withInsertions : { ...withInsertions, strippedColumns })
 })
 
 export class TypeScriptStripper extends Context.Service<
@@ -329,16 +236,16 @@ export class TypeScriptStripper extends Context.Service<
       options?: ModelFactoryOptions
     ) => Effect.Effect<ModelFactory, ModelCompileError>
   }
->()("@forkscript-website/forkscript-runtime/TypeScriptStripper") {
+>()("forkscript/runtime/TypeScriptStripper") {
   static readonly layer: Layer.Layer<TypeScriptStripper> = Layer.succeed(TypeScriptStripper, {
     strip: (source) => Effect.try({ try: () => stripSync(source), catch: (cause) => syntaxError(cause) }),
     modelFactory: Effect.fn("TypeScriptStripper.modelFactory")(function* compileModelFactory(
       source: string,
       options: ModelFactoryOptions = {}
     ) {
-      const { js, strippedColumns } = yield* Effect.try({ try: () => stripModelSync(source), catch: syntaxError })
+      const module = yield* parseModelModule(source, options.modules?.entry)
 
-      return yield* rewriteModel(js, strippedColumns, options)
+      return yield* rewriteModel(module, options)
     }),
   })
 }

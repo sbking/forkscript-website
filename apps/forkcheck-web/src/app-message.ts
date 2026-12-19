@@ -2,6 +2,7 @@ import { UiSchema } from "@effect/ui"
 import { ExpansionNode, PrefixStats, SpineData } from "@forkscript-website/forkcheck-core"
 import { Schema } from "effect"
 
+import { CopyTarget, GuideSection } from "#domain/guide-content"
 import { Strategy, StudioRun, Tab, TreeMode, Variant } from "#domain/studio-state"
 
 import { AppRoute } from "./routes.ts"
@@ -31,11 +32,11 @@ export const Messages = UiSchema.TaggedEnum({
   FailedSlice: { request: Schema.Int, message: Schema.String },
   Zoomed: { scale: Schema.Finite, fit: Schema.optionalKey(Schema.Boolean) },
   RequestedLine: { line: Schema.Int },
-  RequestedCopy: {},
-  Copied: { decisions: Schema.String },
-  CopyFailed: { message: Schema.String },
+  RequestedCopy: { target: CopyTarget },
+  Copied: { target: CopyTarget, text: Schema.String },
+  CopyFailed: { target: CopyTarget, message: Schema.String },
   ClearedCopy: {},
-  ToggledGuide: {},
+  SelectedGuide: { section: Schema.NullOr(GuideSection) },
   ToggledSound: {},
   LoadedSound: { enabled: Schema.Boolean },
 })

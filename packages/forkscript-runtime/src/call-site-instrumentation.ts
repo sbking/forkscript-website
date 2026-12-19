@@ -52,7 +52,7 @@ const isAcornNode = (value: unknown): value is AnyNode =>
 export const isFunctionNode = (node: AnyNode): node is FunctionNode =>
   node.type === "FunctionDeclaration" || node.type === "FunctionExpression" || node.type === "ArrowFunctionExpression"
 
-const childrenOf = (node: AnyNode): AnyNode[] => {
+export const childrenOf = (node: AnyNode): AnyNode[] => {
   const fields: [string, unknown][] = Object.entries(node)
 
   return fields
@@ -70,7 +70,7 @@ const childrenOf = (node: AnyNode): AnyNode[] => {
     .toSorted((left, right) => left.start - right.start)
 }
 
-const patternNames = (pattern: Pattern | null | undefined): string[] => {
+export const patternNames = (pattern: Pattern | null | undefined): string[] => {
   if (pattern === null || pattern === undefined) {
     return []
   }

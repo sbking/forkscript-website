@@ -25,7 +25,7 @@
 | App | Description |
 | --- | --- |
 | **[Eurorack Patchbay](https://forkscript.com/)**<br>[source](apps/gallery-web) | 3D WebGPU/WebGL2 effect patchbay wiring `Branch All`, `Budget Cap`, `Monte Carlo`, and `Trace` handlers live onto one unchanged loop, with cartridges launching each app below. |
-| **[ForkCheck](https://forkscript.com/forkcheck/web/)**<br>[source](apps/forkcheck-web) | Deterministic concurrency and fault-injection checker for imperative TypeScript actors, exploring interleavings in BFS order to find minimal counterexamples. |
+| **[ForkCheck](https://forkscript.com/forkcheck/web/)**<br>[web source](apps/forkcheck-web) · [CLI source](https://github.com/sbking/forkcheck) | Deterministic concurrency and fault-injection checker for imperative TypeScript actors, exploring interleavings in BFS order to find minimal counterexamples. |
 | **[ForkGame](https://forkscript.com/forkgame/)**<br>[source](apps/forkgame-web) | Turn-based puzzle game backed by live VM snapshots: branch timelines, run lookahead search over future moves, and serialize a paused turn into a URL. |
 | **[ForkRace](https://forkscript.com/forkrace/)**<br>[source](apps/forkrace-web) | Async race-condition lab inspecting four realistic pull requests across every legal Promise microtask interleaving. |
 | **[ForkProb](https://forkscript.com/forkprob/)**<br>[source](apps/forkprob-web) | Probabilistic programming workbench (Wordle, sonar tracking, Bayes/Monty Hall, TrueSkill) solved via exact search, importance sampling, and particle filtering. |
@@ -36,14 +36,33 @@
 | **[ForkParse](https://forkscript.com/forkparse/)**<br>[source](apps/forkparse-web) | Ambiguous grammar and catastrophic regex backtracking explorer using recursive-descent parsers and a backtracking matcher on the VM. |
 | **[ForkSim](https://forkscript.com/forksim/)**<br>[source](apps/forksim-web) | Speculative policy simulator that evaluates editable TypeScript rules across isolated forks and searches for safe parameter settings. |
 
+## ForkCheck CLI & Coding Agents (60-second quickstart)
+
+With Node.js 22 or newer, run each command separately. The fencing-lock example deliberately finds a stale write (exit 1). Copy the printed replay command and prefix it with `npx` to see the same failure again.
+
+```sh
+npx forkcheck scenario fencing-lock
+npx forkcheck init --skill
+npx forkcheck model.ts
+```
+
+`init --skill` creates `example.forkcheck.ts` and installs the skill in `.agents/skills/forkcheck/`. Use your own model for the last command, or run `npx forkcheck example.forkcheck.ts` to check the starter.
+
+To install just the [ForkCheck skill](https://github.com/sbking/forkcheck), run `npx skills add sbking/forkcheck --skill forkcheck`.
+
+Paste this prompt into a coding agent that can read the [ForkCheck guide](https://forkscript.com/forkcheck/llms.txt).
+
+> Read https://forkscript.com/forkcheck/llms.txt, then use ForkCheck to model-check the concurrent TypeScript flows in this repo. Show me each failing schedule with its replay command, and ask before changing code.
+
 ## Workspace Structure
 
 ```text
 apps/                   11 web apps (gallery-web + 10 standalone showcase apps)
 packages/
   forkscript-runtime/   Browser/worker VM bridge, TypeScript stripping, guest bundler
-  forkcheck-core/       Shared concurrency model checker engine and models
-forkcheck/              Standalone CLI, models, and optional native Rust runner
+  forkcheck-core/       Shared concurrency model checker engine, CLI, and models
+forkcheck/              Original CLI, models, and optional native Rust runner
+skills/forkcheck/       Coding agent skill served by the site and embedded in the CLI
 scripts/
   gateway/              Node HTTP adapter, route manifest, SSR mounts and cache policy
   serve-ssr.mjs         Local SSR entry point

@@ -7,7 +7,7 @@ import type { DefaultTreeAdapterTypes } from "parse5"
 
 import { defaultOrigin } from "./gateway/config.ts"
 import type { Route } from "./gateway/routes.ts"
-import { routes } from "./gateway/routes.ts"
+import { agentDocuments, routes } from "./gateway/routes.ts"
 
 const decodeState = Schema.decodeUnknownOption(
   Schema.fromJsonString(Schema.Struct({ "~static": Schema.Literal(true) }))
@@ -175,6 +175,14 @@ export const checkStatic = Effect.fn("Static.check")(function* checkStatic(direc
       assert.ok(info.type === "File" && info.size > 0n, `${route.base} missing or empty ${file}`)
       files.add(file)
     }
+  }
+
+  for (const doc of agentDocuments) {
+    const source = yield* fs.readFile(path.resolve(import.meta.dirname, "..", doc.source))
+    const file = yield* fs.readFile(path.join(output, doc.path))
+    assert.ok(source.byteLength > 0, `${doc.source} is empty`)
+    assert.deepEqual(file, source, `${doc.path} differs from ${doc.source}`)
+    files.add(doc.path)
   }
 
   assert.equal(titles.size, 11)

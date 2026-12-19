@@ -1,5 +1,5 @@
 // @effect-diagnostics nodeBuiltinImport:off -- Loopback integration tests exercise real files, socket shutdown and compressed wire bytes.
-import { mkdir, mkdtemp, rm, symlink, writeFile } from "node:fs/promises"
+import { mkdir, mkdtemp, readFile, rm, symlink, writeFile } from "node:fs/promises"
 import { tmpdir } from "node:os"
 import path from "node:path"
 import { brotliDecompressSync, gunzipSync } from "node:zlib"
@@ -69,6 +69,59 @@ const testSite = Effect.fnUntraced(function* testSite(options: Partial<GatewayCo
 })
 
 describe("HTTP gateway", () => {
+  it.effect("serves only the three agent documents from their canonical sources without invoking SSR", () =>
+    Effect.gen(function* agentDocs() {
+      const { url, seen } = yield* testSite()
+
+      for (const [pathname, source, type] of [
+        ["/llms.txt", "scripts/agent-docs/llms.txt", "text/plain"],
+        ["/forkcheck/llms.txt", "scripts/agent-docs/forkcheck/llms.txt", "text/plain"],
+        ["/forkcheck/SKILL.md", "skills/forkcheck/SKILL.md", "text/markdown"],
+      ] as const) {
+        const expected = yield* Effect.promise(() => readFile(new URL(`../../${source}`, import.meta.url)))
+        const head = yield* probe(url, pathname, { method: "HEAD" })
+        const get = yield* probe(url, pathname)
+
+        for (const reply of [head, get]) {
+          assert.strictEqual(reply.status, 200, pathname)
+          assert.strictEqual(reply.headers.get("content-type"), `${type}; charset=utf-8`, pathname)
+          assert.strictEqual(reply.headers.get("content-length"), String(expected.length), pathname)
+          assert.strictEqual(reply.headers.get("cache-control"), "public, max-age=86400", pathname)
+          assert.strictEqual(reply.headers.get("x-content-type-options"), "nosniff", pathname)
+          assert.strictEqual(reply.headers.get("referrer-policy"), "strict-origin-when-cross-origin", pathname)
+        }
+
+        assert.isEmpty(head.body)
+        assert.deepStrictEqual(get.body, expected)
+        assert.strictEqual(head.headers.get("etag"), get.headers.get("etag"))
+
+        const queried = yield* probe(url, `${pathname}?v=1`)
+        assert.strictEqual(queried.headers.get("cache-control"), "no-store")
+        assert.deepStrictEqual(queried.body, expected)
+
+        const denied = yield* probe(url, pathname, { method: "POST" })
+        assert.strictEqual(denied.status, 405)
+        assert.strictEqual(denied.headers.get("allow"), "GET, HEAD")
+      }
+
+      assert.isEmpty(seen)
+    })
+  )
+
+  it.effect("points agents to the standalone ForkCheck repository and skill installer", () =>
+    Effect.gen(function* forkCheckLinks() {
+      const { url } = yield* testSite()
+      const site = yield* probe(url, "/llms.txt")
+      const guide = yield* probe(url, "/forkcheck/llms.txt")
+
+      for (const { body } of [site, guide]) {
+        assert.include(body.toString(), "(https://github.com/sbking/forkcheck)")
+      }
+
+      assert.include(guide.body.toString(), "npx skills add sbking/forkcheck --skill forkcheck")
+    })
+  )
+
   it.effect("cold HEAD then GET serves the complete representation on all eleven mounts", () =>
     Effect.gen(function* coldHead() {
       const { url, seen } = yield* testSite()
@@ -218,9 +271,13 @@ describe("HTTP gateway", () => {
   it.effect("preserves ForkCheck redirect queries, long save links and ForkSim's explicit fallback", () =>
     Effect.gen(function* compatibility() {
       const { url, seen } = yield* testSite()
-      const redirect = yield* probe(url, "/forkcheck?case=one%2Ftwo&key=a+b")
-      assert.strictEqual(redirect.status, 302)
-      assert.strictEqual(redirect.headers.get("location"), "/forkcheck/web/?case=one%2Ftwo&key=a+b")
+
+      for (const from of ["/forkcheck", "/forkcheck/", "/forkcheck/web"]) {
+        const redirect = yield* probe(url, `${from}?case=one%2Ftwo&key=a+b`)
+        assert.strictEqual(redirect.status, 302)
+        assert.strictEqual(redirect.headers.get("location"), "/forkcheck/web/?case=one%2Ftwo&key=a+b")
+      }
+
       const save = yield* probe(url, `/forkflow/?save=${"a".repeat(40_000)}`)
       assert.strictEqual(save.status, 200)
       assert.strictEqual(save.headers.get("cache-control"), "no-store")

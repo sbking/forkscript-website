@@ -3,6 +3,7 @@ import { Html } from "@effect/ui/html"
 import { Cause, Option, Schema } from "effect"
 import { AsyncResult } from "effect/reactivity"
 
+import { CopyTarget, GuideSection } from "#domain/guide-content"
 import { Cue } from "#domain/sound-patches"
 import {
   bundledSource,
@@ -37,10 +38,10 @@ const Model = Schema.Struct({
   pending: Schema.NullOr(Schema.String),
   playing: Schema.Boolean,
   tick: Schema.Int,
-  copied: Schema.Boolean,
+  copy: Schema.NullOr(Schema.Struct({ target: CopyTarget, success: Schema.Boolean })),
   notice: Schema.NullOr(Schema.String),
   reveal: Schema.Struct({ line: Schema.Int, request: Schema.Int }),
-  guide: Schema.Boolean,
+  guide: Schema.NullOr(GuideSection),
   sound: Schema.Boolean,
   audio: Schema.Struct({ cue: Cue, seq: Schema.Int }),
 })
@@ -67,10 +68,10 @@ export const start = (route: StudioRoute): AppModel => {
     pending: null,
     playing: false,
     tick: 0,
-    copied: false,
+    copy: null,
     notice: null,
     reveal: { line: 0, request: 0 },
-    guide: false,
+    guide: null,
     sound: true,
     audio: { cue: "step", seq: 0 },
   }
@@ -93,8 +94,8 @@ export const AppDef = Html.component({
       playing: false,
       checking: false,
       pending: null,
-      guide: false,
-      copied: false,
+      guide: null,
+      copy: null,
       notice: null,
     }),
 })

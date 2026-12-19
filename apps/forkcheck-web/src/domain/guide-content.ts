@@ -1,4 +1,15 @@
 import type { Strategy, TraceEvent } from "@forkscript-website/forkcheck-core"
+import { Schema } from "effect"
+
+export const GuideSection = Schema.Literals(["schedule", "quickstart"])
+
+export const CopyTarget = Schema.Literals(["replay", "commands", "prompt"])
+
+export const quickstart = {
+  commands: ["npx forkcheck scenario fencing-lock", "npx forkcheck init --skill", "npx forkcheck model.ts"].join("\n"),
+  prompt:
+    "Read https://forkscript.com/forkcheck/llms.txt, then use ForkCheck to model-check the concurrent TypeScript flows in this repo. Show me each failing schedule with its replay command, and ask before changing code.",
+}
 
 export interface ScenarioWalkthrough {
   readonly id: string

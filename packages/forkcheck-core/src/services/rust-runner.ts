@@ -29,23 +29,41 @@ const resolveBinary = Effect.gen(function* resolveBinary() {
     return path.resolve(explicit.value)
   }
 
-  const targetDir = yield* Config.option(Config.String("CARGO_TARGET_DIR"))
+  const fs = yield* FileSystem.FileSystem
+  const target = yield* Config.option(Config.String("CARGO_TARGET_DIR"))
+  const paths = yield* Config.option(Config.String("PATH"))
 
-  const target = Option.isSome(targetDir)
-    ? path.resolve(targetDir.value)
-    : yield* path.fromFileUrl(new URL(import.meta.url)).pipe(
-        Effect.map((file) => path.resolve(path.dirname(file), "../../../../forkcheck/rust-runner/target")),
-        Effect.mapError(
-          (cause) =>
-            new RustRunnerError({
-              reason: "UnreadableBinary",
-              message: `Can't locate the Rust runner: ${cause.message}`,
-              cause,
-            })
-        )
-      )
+  const file = yield* path.fromFileUrl(new URL(import.meta.url)).pipe(
+    Effect.mapError(
+      (cause) =>
+        new RustRunnerError({
+          reason: "UnreadableBinary",
+          message: `Can't locate the Rust runner: ${cause.message}`,
+          cause,
+        })
+    )
+  )
 
-  return path.join(target, "release", binaryName)
+  const executable = path.sep === "\\" ? `${binaryName}.exe` : binaryName
+  const workspace = path.resolve(path.dirname(file), "../../../../forkcheck/rust-runner/target/release", executable)
+
+  const directories = Option.getOrElse(paths, () => "").split(path.sep === "\\" ? ";" : ":")
+  const searchPath = directories.flatMap((dir) => (dir === "" ? [] : [path.resolve(dir, executable)]))
+  const cargo = target.pipe(Option.map((directory) => path.resolve(directory, "release", executable)))
+
+  for (const binary of [workspace, ...searchPath, ...Option.toArray(cargo)]) {
+    const info = yield* fs.stat(binary).pipe(Effect.option)
+
+    if (
+      Option.isSome(info) &&
+      info.value.type === "File" &&
+      (path.sep === "\\" || /[1357]/u.test(info.value.mode.toString(8).slice(-3)))
+    ) {
+      return binary
+    }
+  }
+
+  return workspace
 })
 
 const unreadableBinary = (binary: string, cause: Error) =>
@@ -64,8 +82,9 @@ const checkBinary = Effect.fn("RustRunner.checkBinary")(function* checkBinary(
             new RustRunnerError({
               reason: "MissingBinary",
               message:
-                `Rust runner not built: ${binary}. Run \`pnpm build:rust\` from the workspace root ` +
-                "(cargo build --release --locked in forkcheck/rust-runner), or set FORKCHECK_RUST_RUNNER.",
+                `Rust runner not found at ${binary}. The default --vm ts works out of the box. ` +
+                "For --vm rust, build forkcheck/rust-runner with `pnpm build:rust:forkcheck` in the ForkCheck workspace, " +
+                "then put forkcheck-rust-runner on PATH or set FORKCHECK_RUST_RUNNER to its executable path.",
               cause,
             })
         ),
@@ -129,7 +148,7 @@ export class RustRunner extends Context.Service<
       options: RustExecuteOptions
     ) => Effect.Effect<unknown, VmError | RustRunnerError>
   }
->()("@forkscript-website/forkcheck-core/RustRunner") {
+>()("forkcheck/RustRunner") {
   static readonly layer: Layer.Layer<
     RustRunner,
     Config.ConfigError | RustRunnerError,

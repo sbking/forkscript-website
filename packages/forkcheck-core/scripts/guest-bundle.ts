@@ -11,6 +11,7 @@ export const guestModuleUrl = (name: GuestEngineModule): URL =>
   new URL(`../src/guest/search/${name}.ts`, import.meta.url)
 
 export const modelSourceFiles = [
+  ["exampleSource", "example.forkcheck"],
   ["fencingLockBuggySource", "fencing-lock.buggy"],
   ["fencingLockFixedSource", "fencing-lock.fixed"],
   ["tokenRefreshBuggySource", "token-refresh.buggy"],
@@ -152,5 +153,10 @@ export const expectedGuestBundle = Effect.gen(function* expectedGuestBundle() {
   const compiled = yield* compileGuestProgram()
   const models = yield* readModelSources()
 
-  return renderGuestBundle(compiled, models)
+  const path = yield* Path.Path
+  const fs = yield* FileSystem.FileSystem
+  const guideFile = yield* path.fromFileUrl(new URL("../../../skills/forkcheck/SKILL.md", import.meta.url))
+  const guide = yield* fs.readFileString(guideFile)
+
+  return `${renderGuestBundle(compiled, models)}\nexport const agentGuide: string = ${JSON.stringify(guide)}\n`
 })

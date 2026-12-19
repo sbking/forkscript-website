@@ -1,6 +1,6 @@
 import { Data, Effect, Semaphore, Stream } from "effect"
 
-import { readAsset } from "./assets.ts"
+import { readAgentDocument, readAsset } from "./assets.ts"
 import type { GatewayConfig } from "./config.ts"
 import type { Mounts } from "./mounts.ts"
 import { isAsset, isHtml, isPublicResponse, isPublicRoot, publicHtml, rewriteHead } from "./policy.ts"
@@ -102,15 +102,14 @@ export const createGateway = (config: GatewayConfig, mounts: Mounts, read = read
   const serveAsset = Effect.fn("Gateway.asset")(function* serveAsset(
     request: Request,
     url: URL,
-    route: Route,
-    relative: string
+    load: ReturnType<typeof readAsset>
   ) {
     if (!getOrHead(request.method)) {
       return methodDenied("GET, HEAD")
     }
 
     if (url.search !== "") {
-      const reply = yield* read(route.name, relative)
+      const reply = yield* load
       reply.headers.set("cache-control", "no-store")
 
       return yield* assets.serve(request, reply)
@@ -123,7 +122,7 @@ export const createGateway = (config: GatewayConfig, mounts: Mounts, read = read
       return yield* assets.serve(request, cached, key)
     }
 
-    const reply = yield* read(route.name, relative)
+    const reply = yield* load
     assets.store(key, reply)
 
     return yield* assets.serve(request, reply, key)
@@ -176,7 +175,7 @@ export const createGateway = (config: GatewayConfig, mounts: Mounts, read = read
       return method === "POST" ? json(503, { error: "rust runner unavailable on gateway" }) : methodDenied("POST")
     }
 
-    const { route, relative, redirect } = resolveRoute(url)
+    const { route, relative, redirect, document } = resolveRoute(url)
 
     if (redirect !== undefined) {
       const reply = plain(302, "")
@@ -185,8 +184,10 @@ export const createGateway = (config: GatewayConfig, mounts: Mounts, read = read
       return reply
     }
 
-    if (isAsset(relative)) {
-      return yield* serveAsset(input, url, route, relative).pipe(
+    if (document || isAsset(relative)) {
+      const load = document ? readAgentDocument(document) : read(route.name, relative)
+
+      return yield* serveAsset(input, url, load).pipe(
         Effect.catchTag("AssetReadError", (error) =>
           error.reason === "Missing" ? Effect.succeed(plain(404, "Asset not found")) : Effect.fail(error)
         )

@@ -6,7 +6,7 @@ import { after, test } from "node:test"
 import { Predicate } from "effect"
 import { Miniflare } from "miniflare"
 
-import { routes } from "../../scripts/gateway/routes.ts"
+import { agentDocuments, routes } from "../../scripts/gateway/routes.ts"
 import { workerProps } from "../alchemy.run.ts"
 import { indexRequest } from "../src/routing.ts"
 import { bundleWorker } from "./bundle.ts"
@@ -173,6 +173,33 @@ void test("unversioned site metadata has a short cache lifetime", async () => {
   assert.equal(response.headers.get("cache-control"), "public, max-age=86400")
   assert.equal(await response.text(), await readFile(nodePath.join(assets.directory, "site.webmanifest"), "utf-8"))
 })
+
+for (const doc of agentDocuments) {
+  void test(`${doc.path} serves the exact agent document with the correct media type on GET and HEAD`, async () => {
+    const source = new Uint8Array(await readFile(nodePath.resolve(import.meta.dirname, "../..", doc.source)))
+    const type = doc.path.endsWith(".md") ? "text/markdown" : "text/plain"
+    assert.ok(Object.hasOwn(assets.manifest, doc.path))
+    const head = await send(doc.path, "HEAD")
+    const get = await send(doc.path)
+
+    for (const response of [head, get]) {
+      assert.equal(response.status, 200)
+      assert.equal(response.headers.get("cache-control"), "public, max-age=86400")
+      assert.equal(response.headers.get("content-type"), `${type}; charset=utf-8`)
+    }
+
+    assert.equal(await head.text(), "")
+    assert.deepEqual(new Uint8Array(await get.arrayBuffer()), source)
+
+    const queried = await send(doc.path + query)
+    assert.equal(queried.headers.get("cache-control"), "no-store")
+    assert.deepEqual(new Uint8Array(await queried.arrayBuffer()), source)
+
+    const denied = await send(doc.path, "POST")
+    assert.equal(denied.status, 405)
+    assert.equal(denied.headers.get("allow"), "GET, HEAD")
+  })
+}
 
 for (const [path, expected] of [
   ["/readyz", { ok: true, mounts: 11 }],

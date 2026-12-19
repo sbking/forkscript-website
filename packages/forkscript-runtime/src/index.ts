@@ -56,6 +56,8 @@ export { MissingModelExportError } from "./missing-model-export-error.ts"
 
 export { ModelFactory } from "./model-factory.ts"
 
+export type { ModelModules, ModuleFile, ModuleRequest } from "./model-module.ts"
+
 export { ModelSyntaxError } from "./model-syntax-error.ts"
 
 export { SourceLocation } from "./source-location.ts"

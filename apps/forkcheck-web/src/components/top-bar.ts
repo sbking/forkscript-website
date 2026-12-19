@@ -108,6 +108,15 @@ export const TopBar = (h: H, studio: Studio) => {
         .on("click", Messages.SelectedView({ tab: search.tab, code: !search.code }))
         .children(glyph(h, "code"), "Code"),
       h.button
+        .class("quickstart-toggle", "tool")
+        .attrs({
+          type: "button",
+          "aria-haspopup": "dialog",
+          "aria-expanded": model.guide === "quickstart" ? "true" : "false",
+        })
+        .on("click", Messages.SelectedGuide({ section: "quickstart" }))
+        .children("CLI & Agents"),
+      h.button
         .class("icon-button", "sound")
         .attrs({
           type: "button",
@@ -123,9 +132,10 @@ export const TopBar = (h: H, studio: Studio) => {
           type: "button",
           "aria-label": "How ForkCheck works",
           "aria-haspopup": "dialog",
-          "aria-expanded": model.guide ? "true" : "false",
+          "aria-expanded": model.guide === "schedule" ? "true" : "false",
+          title: "How ForkCheck works · CLI & Agents",
         })
-        .on("click", Messages.ToggledGuide())
+        .on("click", Messages.SelectedGuide({ section: "schedule" }))
         .children("?")
     )
   )

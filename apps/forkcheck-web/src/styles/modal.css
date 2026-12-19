@@ -25,13 +25,18 @@
   background: var(--deck);
   border-bottom: 1px solid var(--divider);
 }
-.manual-head h2 {
+.manual h2 {
   font-size: 20px;
   letter-spacing: -0.03em;
   white-space: normal;
+  text-wrap: balance;
+  margin-bottom: 12px;
 }
 .manual-head button {
   flex: none;
+}
+.manual-head .segments button {
+  height: 30px;
 }
 .manual-body {
   padding: 20px 24px 24px;
@@ -42,15 +47,84 @@
   font-size: 14px;
   max-width: 100ch;
 }
-.lead a {
+.lead a,
+.quickstart-links a {
   color: #a6ccff;
   text-decoration: underline;
+  text-underline-offset: 3px;
 }
 .manual-columns {
   margin-top: 20px;
   display: grid;
   grid-template-columns: minmax(0, 1fr) minmax(0, 1.18fr);
   gap: 24px;
+}
+.quickstart-block {
+  display: grid;
+  grid-template-rows: subgrid;
+  grid-row: span 3;
+  gap: 12px;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+.quickstart-block header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+.quickstart-block h3 {
+  font-size: 15px;
+}
+.quickstart-copy {
+  min-width: 88px;
+  height: 32px;
+}
+.quickstart-copy.copied {
+  color: var(--pass);
+}
+.copy-status {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+}
+.quickstart-block pre,
+.agent-prompt {
+  border-radius: var(--radius);
+  padding: 14px;
+  background: var(--well);
+  border: 1px solid var(--divider);
+  user-select: all;
+  white-space: pre-wrap;
+}
+.quickstart-block pre {
+  color: var(--cyan);
+  line-height: 1.85;
+}
+.agent-prompt {
+  font-size: 14px;
+}
+.quickstart-hint {
+  color: var(--secondary);
+}
+.quickstart-hint code {
+  color: var(--ink);
+  font-size: 12px;
+}
+.quickstart-links {
+  display: flex;
+  align-items: center;
+  gap: 18px;
+  font: 13px/2 var(--mono);
+}
+.quickstart-links a:hover {
+  color: var(--ink);
+}
+.copy-error {
+  color: var(--fault);
+  margin-bottom: 8px;
 }
 .walkthrough h3 {
   margin-bottom: 10px;

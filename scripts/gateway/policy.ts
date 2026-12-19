@@ -97,7 +97,7 @@ export const isPublicResponse = (response: Response) => {
 export const isHtml = (headers: Headers) => /^text\/html(?:;|$)/iu.test(headers.get("content-type") ?? "")
 
 export const isCompressible = (headers: Headers) =>
-  /^(?:text\/(?:html|plain|css)|application\/(?:javascript|json|manifest\+json)|image\/svg\+xml)(?:;|$)/iu.test(
+  /^(?:text\/(?:html|plain|markdown|css)|application\/(?:javascript|json|manifest\+json)|image\/svg\+xml)(?:;|$)/iu.test(
     headers.get("content-type") ?? ""
   )
 

@@ -2,10 +2,11 @@ import assert from "node:assert/strict"
 
 import { Effect } from "effect"
 
+import { readAgentDocument } from "./gateway/assets.ts"
 import { gatewayConfig } from "./gateway/config.ts"
 import { createGateway } from "./gateway/gateway.ts"
 import { acquireMounts } from "./gateway/mounts.ts"
-import { readyPath, routes } from "./gateway/routes.ts"
+import { agentDocuments, readyPath, routes } from "./gateway/routes.ts"
 import { listen } from "./gateway/server.ts"
 import { loopback, probe } from "./probe.ts"
 
@@ -58,10 +59,31 @@ const smoke = Effect.gen(function* smoke() {
     yield* Effect.logInfo(`HEAD → GET → 304 ${base} ${get.body.length} bytes · ${title}`)
   }
 
+  for (const doc of agentDocuments) {
+    const source = yield* readAgentDocument(doc)
+
+    for (const method of ["HEAD", "GET"]) {
+      const reply = yield* probe(url, doc.path, { method })
+      assert.equal(reply.status, 200, doc.path)
+      assert.equal(reply.headers.get("content-type"), doc.contentType, doc.path)
+      assert.equal(reply.headers.get("cache-control"), "public, max-age=86400", doc.path)
+      assert.equal(reply.headers.get("x-content-type-options"), "nosniff", doc.path)
+      assert.equal(reply.headers.get("referrer-policy"), "strict-origin-when-cross-origin", doc.path)
+      assert.equal(reply.headers.get("content-length"), String(source.body.length), doc.path)
+      assert.deepEqual(reply.body, method === "HEAD" ? Buffer.alloc(0) : source.body, doc.path)
+    }
+
+    yield* Effect.logInfo(`HEAD → GET ${doc.path} ${source.body.length} bytes`)
+  }
+
   const query = "?case=one%2Ftwo&key=a+b"
-  const check = yield* probe(url, `/forkcheck${query}`)
-  assert.equal(check.status, 302)
-  assert.equal(check.headers.get("location"), `/forkcheck/web/${query}`)
+
+  for (const from of ["/forkcheck", "/forkcheck/", "/forkcheck/web"]) {
+    const check = yield* probe(url, from + query)
+    assert.equal(check.status, 302)
+    assert.equal(check.headers.get("location"), `/forkcheck/web/${query}`)
+  }
+
   const bypass = yield* probe(url, `/${query}`)
   assert.equal(bypass.headers.get("cache-control"), "no-store")
   assert.ok(bypass.body.includes('id="state"'))

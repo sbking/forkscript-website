@@ -5,8 +5,13 @@ const htmlCache = "public, max-age=60, s-maxage=3600, stale-while-revalidate=864
 
 const assetCache = "public, max-age=31536000, immutable"
 
-const respond = (request: Request, response: Response, cache = "no-store") => {
+const respond = (request: Request, response: Response, cache = "no-store", contentType?: string) => {
   const headers = new Headers(response.headers)
+
+  if (contentType !== undefined && (response.ok || response.status === 304)) {
+    headers.set("content-type", contentType)
+  }
+
   headers.set("cache-control", cache)
   headers.set("x-content-type-options", "nosniff")
   headers.set("referrer-policy", "strict-origin-when-cross-origin")
@@ -61,7 +66,7 @@ export default {
       return respond(request, Response.json({ ok: true, rustAvailable: false }))
     }
 
-    const { route, relative, redirect: target } = resolveRoute(url)
+    const { route, relative, redirect: target, document } = resolveRoute(url)
 
     if (target !== undefined) {
       return respond(request, redirect(target, 302))
@@ -73,6 +78,6 @@ export default {
     const cache =
       search === "" && (response.ok || response.status === 304) ? cachePolicy(request, page, relative) : "no-store"
 
-    return respond(request, response, cache)
+    return respond(request, response, cache, document?.contentType)
   },
 } satisfies ExportedHandler<{ readonly ASSETS: Fetcher }>

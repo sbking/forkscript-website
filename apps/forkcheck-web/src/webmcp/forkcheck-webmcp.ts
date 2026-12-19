@@ -101,7 +101,7 @@ export const snapshotOf = (studio: Studio): Snapshot => {
     live: model.live,
     source: model.source,
     edited,
-    guide: model.guide,
+    guide: model.guide !== null,
     checkId: model.checkId,
     check: checkOf(studio),
     counterexample:
@@ -238,7 +238,9 @@ const toolsOf = ({ read, send }: Bridge): readonly WebMcpEffectToolDefinition[] 
           return describe(state)
         }
 
-        return describe(yield* send(Messages.ToggledGuide(), (s) => s.guide !== state.guide))
+        const section = state.guide ? null : "schedule"
+
+        return describe(yield* send(Messages.SelectedGuide({ section }), (s) => s.guide !== state.guide))
       }),
   }),
 ]

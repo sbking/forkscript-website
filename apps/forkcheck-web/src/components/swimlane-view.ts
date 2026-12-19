@@ -15,6 +15,7 @@ type H = Html.H<AppMessage>
 const controls = (h: H, { trace, model }: Studio) => {
   const total = trace.trace.length
   const { index } = trace
+  const copied = model.copy?.target === "replay" && model.copy.success
 
   return h.div.class("pane-head", "swim-head").children(
     h.h2.children(glyph(h, "wave", 18), "ACTOR SWIMLANE"),
@@ -41,10 +42,10 @@ const controls = (h: H, { trace, model }: Studio) => {
     ),
     h.button
       .class("copy", "tool")
-      .attrs({ type: "button", "aria-label": model.copied ? "Copied" : "Copy Replay" })
+      .attrs({ type: "button", "aria-label": copied ? "Copied" : "Copy Replay" })
       .disabled(trace.spine === null && total === 0)
-      .on("click", Messages.RequestedCopy())
-      .children(glyph(h, model.copied ? "pass" : "copy"), h.span(model.copied ? "Copied" : "Copy Replay"))
+      .on("click", Messages.RequestedCopy({ target: "replay" }))
+      .children(glyph(h, copied ? "pass" : "copy"), h.span(copied ? "Copied" : "Copy Replay"))
   )
 }
 

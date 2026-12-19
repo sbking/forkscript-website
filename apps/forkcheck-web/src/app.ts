@@ -41,7 +41,7 @@ const view = AppDef.view((h, model) => {
         .class("stage")
         .children(SwimlaneView(h, studio), search.code ? CodeView(h, studio) : DecisionTreeView(h, studio)),
       StateDock(h, studio),
-      model.guide && GuideModal(h, studio),
+      model.guide !== null && GuideModal(h, studio),
       model.notice !== null && h.div.class("notice").attr("role", "alert").children(model.notice)
     )
 })
@@ -55,7 +55,7 @@ export const AppNoDeps = AppDef.make({
       "keydown",
       (event) => {
         const blocked =
-          model.guide ||
+          model.guide !== null ||
           event.modal ||
           event.editable ||
           event.composing ||

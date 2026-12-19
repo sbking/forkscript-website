@@ -15,7 +15,7 @@ export class ForkScriptVm extends Context.Service<
   {
     readonly execute: (program: string, options?: ExecuteOptions) => Effect.Effect<unknown, VmError>
   }
->()("@forkscript-website/forkscript-runtime/ForkScriptVm") {
+>()("forkscript/runtime/ForkScriptVm") {
   static readonly layer: Layer.Layer<ForkScriptVm> = Layer.succeed(
     ForkScriptVm,
     ForkScriptVm.of({

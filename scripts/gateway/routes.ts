@@ -29,6 +29,16 @@ export const routes: readonly Route[] = [
 
 export const readyPath = "/readyz"
 
+const plainText = "text/plain; charset=utf-8"
+
+export const agentDocuments = [
+  { path: "/llms.txt", source: "scripts/agent-docs/llms.txt", contentType: plainText },
+  { path: "/forkcheck/llms.txt", source: "scripts/agent-docs/forkcheck/llms.txt", contentType: plainText },
+  { path: "/forkcheck/SKILL.md", source: "skills/forkcheck/SKILL.md", contentType: "text/markdown; charset=utf-8" },
+] as const
+
+export type AgentDocument = (typeof agentDocuments)[number]
+
 export const resolveRoute = (url: URL) => {
   const { pathname, search } = url
 
@@ -37,6 +47,7 @@ export const resolveRoute = (url: URL) => {
 
   return {
     route,
+    document: agentDocuments.find((entry) => entry.path === pathname),
     relative: pathname.slice(route.base.length),
     redirect: route.redirects.includes(pathname) ? route.base + search : undefined,
   }

@@ -1,0 +1,27 @@
+# ForkCheck
+
+> ForkCheck is a bounded concurrency and fault-injection model checker for imperative TypeScript actors and real `async/await` on the ForkScript VM.
+
+## Quickstart
+
+Use Node.js 22 or newer. Run these commands separately with no global install.
+
+- `npx forkcheck scenario fencing-lock` finds a stale write by design (exit 1). Add `--variant fixed` to check the fix.
+- `npx forkcheck guide` prints the [ForkCheck skill](https://forkscript.com/forkcheck/SKILL.md) without writing files.
+- `npx skills add sbking/forkcheck --skill forkcheck` installs just the skill.
+- `npx forkcheck init --skill` creates `example.forkcheck.ts` and installs the skill in `.agents/skills/forkcheck/`.
+- `npx forkcheck <file.ts>` checks a model. Try `npx forkcheck example.forkcheck.ts` after initialization.
+
+## Find and replay a failure
+
+Read the code and tests first. Name the invariant and model shared state in a synchronous default export. Use `check.spawn` and `check.yield` for actors, `check.exploreAsync` for Promise schedules, and `check.maybe` or `check.choose` for faults. Check the invariant with `check.assert` or the async verdict.
+
+Run the printed replay command against the same model, prefixing it with `npx` if needed. With `--json`, use the full `counterexamples[0].decisions` list for replay. Report the failing schedule, assumptions, and bounds. After a fix, rerun without `--replay` and keep the original assertion.
+
+## Limits
+
+The VM runs pure JavaScript and erasable TypeScript. File models can import relative JS and TS helpers. Model I/O, timers, and process failures explicitly. A pass (exit 0) covers only the modeled choices and bounds. Check that branches completed. A truncated search (exit 2) is inconclusive. Exit 3 indicates an error.
+
+- [Interactive schedule oscilloscope](https://forkscript.com/forkcheck/web/)
+- [CLI and API reference](https://www.npmjs.com/package/forkcheck)
+- [Source](https://github.com/sbking/forkcheck)

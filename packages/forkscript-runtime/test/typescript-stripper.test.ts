@@ -81,6 +81,41 @@ layer(TypeScriptStripper.layer)("TypeScriptStripper", (it) => {
     })
   )
 
+  it.effect("erases annotated type-only bindings but keeps empty and side-effect imports as runtime requests", () =>
+    Effect.gen(function* inlineTypes() {
+      const stripper = yield* TypeScriptStripper
+
+      const factory = yield* stripper.modelFactory(
+        [
+          'import { /* types only */ type CheckAPI } from "forkcheck"',
+          "export {",
+          "  type Token",
+          '} from "types"',
+          'const namespace = "module"',
+          "export default function model(check: CheckAPI) { return namespace }",
+        ].join("\n")
+      )
+
+      assert.notInclude(factory.source, 'forkcheck"')
+      assert.notInclude(factory.source, "from")
+      assert.strictEqual(factory.entryName, "model")
+
+      for (const request of [
+        'import "node:fs"',
+        'import {} from "zod"',
+        'import module from "postgres"',
+        'export * from "lodash"',
+        'const later = () => import("./async.ts")',
+        'const req = require("node:fs")',
+      ]) {
+        const denied = yield* failureOf(stripper.modelFactory(`${request}\nexport default () => 1`))
+        assert.strictEqual(denied._tag, "UnsupportedImportError", request)
+        assert.include(denied.message, "static relative imports", request)
+        assert.include(denied.message, "check.maybe()", request)
+      }
+    })
+  )
+
   it.effect("requires a default export or export function model", () =>
     Effect.gen(function* requiresADefaultExport() {
       const stripper = yield* TypeScriptStripper

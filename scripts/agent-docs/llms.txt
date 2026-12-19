@@ -1,0 +1,19 @@
+# ForkScript
+
+> ForkScript is a JavaScript VM that can pause a running program and fork its state to explore alternative outcomes. ForkCheck uses those forks to find and replay concurrency bugs.
+
+## ForkCheck
+
+Run `npx forkcheck scenario fencing-lock` with Node.js 22 or newer. The example finds a stale write and prints a replay command.
+
+- [ForkCheck for coding agents](https://forkscript.com/forkcheck/llms.txt) — CLI commands, model boundaries, and verdicts.
+- [ForkCheck skill](https://forkscript.com/forkcheck/SKILL.md) — workflow and runnable TypeScript examples.
+- [Schedule oscilloscope](https://forkscript.com/forkcheck/web/) — step through a failure and compare the fix in your browser.
+- [ForkCheck on npm](https://www.npmjs.com/package/forkcheck)
+- [ForkCheck source](https://github.com/sbking/forkcheck)
+
+## ForkScript
+
+- [VM source and documentation](https://github.com/sbking/forkscript)
+- [ForkScript on npm](https://www.npmjs.com/package/forkscript)
+- [Interactive examples](https://forkscript.com/)

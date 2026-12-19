@@ -1,7 +1,7 @@
 import type { Option } from "effect"
 import { Array as Arr } from "effect"
 
-import type { Scenario, Variant } from "../domain/model.ts"
+import type { Scenario, ScenarioVariant, Variant } from "../domain/model.ts"
 import { bankTransfer } from "./bank-transfer.ts"
 import { cacheStampede } from "./cache-stampede.ts"
 import { childCancel } from "./child-cancel.ts"
@@ -25,7 +25,7 @@ export const scenarios: readonly Scenario[] = [
 export const findScenario = (id: string): Option.Option<Scenario> =>
   Arr.findFirst(scenarios, (scenario) => scenario.meta.id === id)
 
-export const variantOf = (scenario: Scenario, variant: Variant) =>
+export const variantOf = (scenario: Scenario, variant: Variant): ScenarioVariant =>
   variant === "buggy" ? scenario.buggy : scenario.fixed
 
 export { defineScenario, diffVariants } from "./scenario.ts"

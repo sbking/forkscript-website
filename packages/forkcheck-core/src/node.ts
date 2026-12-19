@@ -1,4 +1,4 @@
-import { NodeServices } from "@effect/platform-node"
+import * as NodeServices from "@effect/platform-node/NodeServices"
 import { ForkScriptVm, TypeScriptStripper } from "@forkscript-website/forkscript-runtime"
 import { Layer } from "effect"
 

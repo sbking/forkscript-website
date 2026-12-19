@@ -7,7 +7,7 @@ import type {
   VmBudgetExceededError,
   VmError,
 } from "@forkscript-website/forkscript-runtime"
-import { Context, Duration, Effect, Layer, Match, Option, pipe, Schema } from "effect"
+import { Context, Duration, Effect, Layer, Match, Option, pipe, Predicate, Schema } from "effect"
 
 import { annotateCounterexample, annotateSpine, annotateTrace, buildPrefixStats } from "../domain/annotate.ts"
 import { CheckConfigError } from "../domain/errors/check-config-error.ts"
@@ -86,22 +86,37 @@ const statusOf = (counterexamples: number, reasons: readonly TruncationReason[])
   return reasons.length > 0 ? "TRUNCATED" : "PASS"
 }
 
-const modelLocationOf = (location: SourceLocation | undefined, factory: ModelFactory) =>
-  Option.fromUndefinedOr(location).pipe(
-    Option.map((guestLocation) => {
-      const line = guestLocation.line - guestLineCount - factory.lineOffset
+const programFrame = /<program>:(?<line>\d+):(?<column>\d+)/gu
 
-      return { line, column: factory.originalColumn(line, Math.max(0, guestLocation.column - 1)) }
-    }),
-    Option.filter((modelLocation) => modelLocation.line >= 1)
-  )
+const modelLocationOf = (location: SourceLocation | undefined, factory: ModelFactory, message: string) => {
+  const original = (line: number, column: number) =>
+    factory.originalLocation(line - guestLineCount, Math.max(0, column - 1))
+
+  if (location !== undefined) {
+    const direct = original(location.line, location.column)
+
+    if (direct !== undefined) {
+      return Option.some(direct)
+    }
+  }
+
+  for (const match of message.matchAll(programFrame)) {
+    const frame = original(Number(match.groups?.line), Number(match.groups?.column))
+
+    if (frame !== undefined) {
+      return Option.some(frame)
+    }
+  }
+
+  return Option.fromUndefinedOr(factory.entryLocation)
+}
 
 const toGuestError = (failure: VmError | RustRunnerError, factory: ModelFactory) =>
   Match.valueTags(failure, {
     VmBudgetExceededError: (budgetExceeded) => budgetExceeded,
     RustRunnerError: (runnerFailure) => runnerFailure,
     VmExecutionError: ({ kind, location, message }) => {
-      const fields = Option.match(modelLocationOf(location, factory), {
+      const fields = Option.match(modelLocationOf(location, factory, message), {
         onNone: () => ({ kind, message }),
         onSome: (modelLocation) => ({ kind, message, modelLocation }),
       })
@@ -125,15 +140,15 @@ const explorationResult = (
   statOverflow: report.statOverflow,
 })
 
-export interface SourceChecks {
-  readonly checkSource: (source: string, options?: CheckOptionsInput) => Effect.Effect<CheckResult, CheckError>
+export interface SourceChecks<Source = string> {
+  readonly checkSource: (source: Source, options?: CheckOptionsInput) => Effect.Effect<CheckResult, CheckError>
   readonly checkModelById: (
     id: string,
     variant: Variant,
     options?: CheckOptionsInput
   ) => Effect.Effect<CheckResult, CheckError | UnknownModelError>
   readonly replay: (
-    source: string,
+    source: Source,
     decisions: readonly number[],
     options?: { readonly vm?: VmKind }
   ) => Effect.Effect<CheckResult, CheckError>
@@ -161,7 +176,7 @@ type ExecuteRust = (
 
 export const sourceCheckOperations = (
   executeRust: ExecuteRust = () => Effect.fail(RustRunnerError.unavailable())
-): Effect.Effect<SourceChecks, never, TypeScriptStripper | ForkScriptVm> =>
+): Effect.Effect<SourceChecks<string | ModelFactory>, never, TypeScriptStripper | ForkScriptVm> =>
   Effect.gen(function* buildSourceChecks() {
     const stripper = yield* TypeScriptStripper
     const tsVm = yield* ForkScriptVm
@@ -189,11 +204,13 @@ export const sourceCheckOperations = (
     }
 
     const explore = Effect.fnUntraced(function* explore(
-      source: string,
+      source: string | ModelFactory,
       options: CheckOptions,
       overrides: { readonly replayDecisions: number[] | null; readonly prefix: number[] }
     ) {
-      const factory = yield* stripper.modelFactory(source, { callSiteHook: modelCallSites })
+      const factory = Predicate.isString(source)
+        ? yield* stripper.modelFactory(source, { callSiteHook: modelCallSites })
+        : source
 
       const config: ExploreConfig = {
         strategy: options.strategy,
@@ -230,7 +247,7 @@ export const sourceCheckOperations = (
     })
 
     const checkSource = Effect.fn("SourceCheckEngine.checkSource")(function* checkSource(
-      source: string,
+      source: string | ModelFactory,
       input: CheckOptionsInput = {}
     ) {
       const {
@@ -248,7 +265,7 @@ export const sourceCheckOperations = (
     })
 
     const replay = Effect.fn("SourceCheckEngine.replay")(function* replay(
-      source: string,
+      source: string | ModelFactory,
       decisions: readonly number[],
       replayOptions: { readonly vm?: VmKind } = {}
     ) {
@@ -368,7 +385,7 @@ export const sourceCheckOperations = (
   })
 
 export class SourceCheckEngine extends Context.Service<SourceCheckEngine, SourceChecks>()(
-  "@forkscript-website/forkcheck-core/SourceCheckEngine"
+  "forkcheck/SourceCheckEngine"
 ) {
   static readonly layer = Layer.effect(SourceCheckEngine, sourceCheckOperations())
 }

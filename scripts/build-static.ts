@@ -10,7 +10,7 @@ import { createGateway } from "./gateway/gateway.ts"
 import { acquireMounts } from "./gateway/mounts.ts"
 import type { LoadApp } from "./gateway/mounts.ts"
 import { isHtml } from "./gateway/policy.ts"
-import { routes } from "./gateway/routes.ts"
+import { agentDocuments, routes } from "./gateway/routes.ts"
 
 process.env.FORKSIM_RUST_RUNNER = "off"
 
@@ -53,6 +53,12 @@ const build = Effect.gen(function* buildStatic() {
 
     yield* fs.copy(path.join(root, "apps", name, "dist/client"), directory, { overwrite: false })
     yield* fs.writeFile(path.join(directory, "index.html"), reply.body)
+  }
+
+  for (const doc of agentDocuments) {
+    const file = path.join(staging, doc.path)
+    yield* fs.makeDirectory(path.dirname(file), { recursive: true })
+    yield* fs.copyFile(path.join(root, doc.source), file)
   }
 
   yield* checkStatic(staging)

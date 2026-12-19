@@ -7,6 +7,7 @@ export class UnsupportedImportError extends Schema.TaggedError<
   { readonly brand: unique symbol }
 >()("UnsupportedImportError", {
   message: Schema.String,
+  cause: Schema.optionalKey(Schema.Defect()),
   specifier: Schema.String,
   location: SourceLocation,
 }) {}

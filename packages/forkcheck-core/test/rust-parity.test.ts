@@ -1,5 +1,5 @@
 import { assert, describe, layer } from "@effect/vitest"
-import { Effect } from "effect"
+import { Effect, FileSystem, Path } from "effect"
 
 import { ForkCheckEngine, GuestExecutionError, scenarios } from "../src/index.ts"
 import type { CheckMetrics, CheckResult, PrefixStat } from "../src/index.ts"
@@ -53,6 +53,35 @@ describe.runIf(rustAvailable)("TypeScript VM ↔ Rust VM parity", () => {
         assert.deepStrictEqual(ts.modelLocation, { line: 3, column: 9 })
         assert.deepStrictEqual(rust.modelLocation, ts.modelLocation)
       })
+    )
+
+    it.effect("checks and replays a linked TS model on both VMs with original line numbers", () =>
+      Effect.gen(function* fileParity() {
+        const fs = yield* FileSystem.FileSystem
+        const path = yield* Path.Path
+        const engine = yield* ForkCheckEngine
+        const dir = yield* fs.makeTempDirectoryScoped()
+        const model = path.join(dir, "transfer.ts")
+        yield* fs.writeFileString(path.join(dir, "fees.ts"), "export default (amount: number) => amount + 1")
+        yield* fs.writeFileString(
+          model,
+          [
+            'import charge from "./fees"',
+            "export default function model(m) {",
+            '  const debit = m.choose("amount", [0, 1])',
+            '  m.assert(charge(debit) < 2, "overdrawn")',
+            "}",
+          ].join("\n")
+        )
+        const ts = yield* engine.checkFile(model)
+        const rust = yield* engine.checkFile(model, { vm: "rust" })
+        assert.deepStrictEqual(untimed(rust), untimed(ts))
+        const [failure] = rust.counterexamples
+        assert.isDefined(failure)
+        assert.strictEqual(failure.trace.at(-1)?.line, 4)
+        const replay = yield* engine.replayFile(model, failure.decisions, { vm: "rust" })
+        assert.deepStrictEqual(replay.counterexamples, [failure])
+      }).pipe(Effect.scoped)
     )
 
     for (const { name, source } of variants) {

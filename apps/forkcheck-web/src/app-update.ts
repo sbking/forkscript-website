@@ -2,6 +2,7 @@ import { Command } from "@effect/ui"
 import { findScenario } from "@forkscript-website/forkcheck-core"
 import { Option } from "effect"
 
+import { quickstart } from "#domain/guide-content"
 import type { Sound } from "#domain/sound-patches"
 import {
   bundledSource,
@@ -16,7 +17,7 @@ import {
 import type { Run, Trace } from "#domain/studio-state"
 
 import {
-  CopyReplay,
+  CopyText,
   ExpandPrefix,
   ExpireCopy,
   InspectPath,
@@ -51,7 +52,7 @@ const stepSound = (view: Trace): Sound => {
   return view.event?.kind === "step" ? "step" : "fork"
 }
 
-const stop = { playing: false, copied: false, notice: null, pending: null }
+const stop = { playing: false, copy: null, notice: null, pending: null }
 
 const check = (debounce = false, replayPath?: readonly number[]) =>
   AppDef.update(($) => {
@@ -111,7 +112,7 @@ const changedRoute = AppDef.update("ChangedRoute", ($, { route }) => {
           run: null,
           selection: openingSelection,
           reveal: { line: 0, request: draft.model.reveal.request },
-          guide: false,
+          guide: null,
         }),
       check(false, replayPath)
     )
@@ -333,23 +334,27 @@ export const update = {
       playing: false,
     }).run(navigate({ ...searchOf($.model.route), code: true }))
   }),
-  RequestedCopy: AppDef.update("RequestedCopy", ($) => {
+  RequestedCopy: AppDef.update("RequestedCopy", ($, { target }) => {
+    const run = currentRun($.model, $.queries.initial)
+    const text = target === "replay" ? decisionsOf(run, traceOf(run, $.model.selection)) : quickstart[target]
+
+    return $.evolve({ copy: null, notice: null }).run(Command.interrupt(ExpireCopy), CopyText.make({ target, text }))
+  }),
+  Copied: AppDef.update("Copied", ($, { target, text }) => {
     const run = currentRun($.model, $.queries.initial)
 
-    return $.evolve({ notice: null }).run(
-      CopyReplay.make({ decisions: decisionsOf(run, traceOf(run, $.model.selection)) })
-    )
-  }),
-  Copied: AppDef.update("Copied", ($, { decisions }) => {
-    const run = currentRun($.model, $.queries.initial)
+    const current =
+      target === "replay" ? text === decisionsOf(run, traceOf(run, $.model.selection)) : $.model.guide === "quickstart"
 
-    return decisions === decisionsOf(run, traceOf(run, $.model.selection))
-      ? $.evolve({ copied: true }).run(ExpireCopy.make())
-      : $.model
+    return current ? $.evolve({ copy: { target, success: true } }).run(ExpireCopy.make()) : $.model
   }),
-  CopyFailed: AppDef.update("CopyFailed", ($, { message }) => $.evolve({ copied: false, notice: message })),
-  ClearedCopy: AppDef.update("ClearedCopy", ($) => $.evolve({ copied: false })),
-  ToggledGuide: AppDef.update("ToggledGuide", ($) => $.evolve({ guide: !$.model.guide, playing: false })),
+  CopyFailed: AppDef.update("CopyFailed", ($, { target, message }) =>
+    target === "replay" ? $.evolve({ copy: null, notice: message }) : $.evolve({ copy: { target, success: false } })
+  ),
+  ClearedCopy: AppDef.update("ClearedCopy", ($) => $.evolve({ copy: null })),
+  SelectedGuide: AppDef.update("SelectedGuide", ($, { section }) =>
+    $.evolve({ guide: section, playing: false, copy: null }).run(Command.interrupt(CopyText))
+  ),
   ToggledSound: AppDef.update("ToggledSound", ($) => $.evolve({ sound: !$.model.sound, audio: cue($.model, "step") })),
   LoadedSound: AppDef.update("LoadedSound", ($, { enabled }) => $.evolve({ sound: enabled })),
 }
