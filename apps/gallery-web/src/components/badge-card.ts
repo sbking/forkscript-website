@@ -82,7 +82,10 @@ const inserts = {
         "Deploy",
         "All 11 apps on forkscript.com deploy to Cloudflare from a single 25-line Effect v4 stack in infra/alchemy.run.ts.",
       ],
-      ["Why Alchemy", "Infrastructure is just typed Effect code, with no Terraform HCL, YAML, or separate deploy scripts."],
+      [
+        "Why Alchemy",
+        "Infrastructure is just typed Effect code, with no Terraform HCL, YAML, or separate deploy scripts.",
+      ],
     ],
     links: [
       ["alchemy.run", "https://alchemy.run"],

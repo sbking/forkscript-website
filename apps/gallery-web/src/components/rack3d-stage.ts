@@ -1820,7 +1820,12 @@ const MountRack3dCanvas = Mount.makeStream(
           const anchors = selectNotePage(renderer.render({ ...sceneStateOf(clock), badgePoses }, dtSec), noteIndex)
           lastAnchors = anchors
 
-          const stepHidden = args.guideOpen || liveSession !== null || args.hoveredCartridge !== null
+          const stepHidden =
+            args.guideOpen ||
+            liveSession !== null ||
+            args.hoveredCartridge !== null ||
+            args.activeBadge !== null ||
+            badgePoses.some((pose) => pose.travel > 0)
 
           if (liveSession !== null && args.layoutMode === "portrait") {
             syncCrtStepOverlay(stage, domCache, anchors, true, true)
