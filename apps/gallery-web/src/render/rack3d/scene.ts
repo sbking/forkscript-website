@@ -356,18 +356,6 @@ const addCartridgeSlotHardware = (mb: MeshBuilder, layout: RackLayoutSpec): void
     })
   }
 
-  for (const rect of badgeRects(layout)) {
-    addBeveledBox(fascia, {
-      ...rect,
-      z0: -0.048,
-      z1: BadgeFaceZ - 0.014,
-      bevel: 0.003,
-      frontMat: MatId.darkAnodized,
-      sideMat: MatId.darkAnodized,
-      color: [0.09, 0.09, 0.1],
-    })
-  }
-
   const dock = cartridgeDockOf(layout)
 
   const roof = (x0: number, x1: number, z0: number, z1: number) => {

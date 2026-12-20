@@ -1,6 +1,9 @@
 import { assert, describe, it } from "@effect/vitest"
 
 import { BadgeIndices, addBadgeSheets, badgeLanding, badgeMaterials } from "../src/render/rack3d/badge-sheet.ts"
+import { createTiltAxis } from "../src/render/rack3d/card-foil.ts"
+import { cardGlsl, foilGlsl, studioGlsl } from "../src/render/rack3d/foil-glsl.ts"
+import { cardWgsl, foilWgsl, studioWgsl } from "../src/render/rack3d/foil-wgsl.ts"
 import { MatId, createMeshBuilder, VertexStrideFloats } from "../src/render/rack3d/geometry.ts"
 import { badgeRects, LandscapeLayout, PortraitLayout, worldToAtlasUvFor } from "../src/render/rack3d/layout.ts"
 import { add3, dot3, norm3, projectWorldPoint, scale3, sub3, vec3 } from "../src/render/rack3d/math3d.ts"
@@ -10,6 +13,39 @@ const vector = (data: Float32Array, offset: number) =>
   vec3(data[offset] ?? 0, data[offset + 1] ?? 0, data[offset + 2] ?? 0)
 
 describe("component sticker sheets", () => {
+  it("uses the rack foil and the same environment sampling in both card pipelines", () => {
+    for (const mobile of [false, true]) {
+      assert.include(cardWgsl(mobile), foilWgsl)
+      assert.include(cardWgsl(mobile), studioWgsl(mobile))
+      assert.include(cardGlsl(mobile), foilGlsl)
+      assert.include(cardGlsl(mobile), studioGlsl(mobile))
+    }
+  })
+
+  it("clamps tilt and stops with the same critical damping across frame rates", () => {
+    const slow = createTiltAxis()
+    const fast = createTiltAxis()
+    slow.aim(1)
+    fast.aim(5)
+
+    for (let i = 0; i < 30; i += 1) {
+      const x = slow.step(1 / 30)
+
+      for (let j = 0; j < 3; j += 1) {
+        fast.step(1 / 120)
+      }
+
+      assert.approximately(fast.step(1 / 120), x, 0.0004)
+      assert.isAtMost(x, 1)
+    }
+
+    assert.isFalse(slow.moving)
+    assert.isFalse(fast.moving)
+    fast.aim(-2)
+    assert.strictEqual(fast.step(1), -1)
+    assert.isFalse(fast.moving)
+  })
+
   for (const layout of [LandscapeLayout, PortraitLayout]) {
     it(`preserves the print and lifts only the selected corner in ${layout.mode}`, () => {
       const flat = createMeshBuilder()
@@ -24,11 +60,17 @@ describe("component sticker sheets", () => {
       const rects = badgeRects(layout)
       const materials = new Set<number>()
       let folded = 0
+      let recessStart = 0
 
       for (let i = 0; i < rest.vertices.length; i += VertexStrideFloats) {
         const id = rest.vertices[i + 8] ?? -1
 
         if (id === MatId.badgeRecess) {
+          if (rest.vertices[i + 6] === 0 && rest.vertices[i + 7] === 0) {
+            recessStart = i
+          }
+
+          assert.deepStrictEqual(vector(rest.vertices, i), vector(rest.vertices, recessStart))
           continue
         }
 

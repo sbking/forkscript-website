@@ -30,7 +30,7 @@ const stepCorner = (corner: Corner, target: number, tilt: number, dt: number, re
   return corner.lift > 0 ? Math.round(corner.tilt * 1000) / 1000 : 0
 }
 
-export const createBadgeMotion = (renderer: Rack3dRenderer) => {
+export const createBadgeMotion = (renderer: Rack3dRenderer, onLanding: () => void) => {
   const corners = BadgeSchema.literals.map((badge) => ({ badge, velocity: 0, lift: 0, tilt: 0 }))
   let poses: readonly BadgePose[] = []
   let moving = false
@@ -102,6 +102,10 @@ export const createBadgeMotion = (renderer: Rack3dRenderer) => {
       const { travel, landing } = reduced
         ? { travel: Number(attached), landing: null }
         : transfer(previous, attached ? dialog : null, dt)
+
+      if (active === null && old > 0 && travel === 0) {
+        onLanding()
+      }
 
       moving ||= corner.lift !== 0 || travel !== 0
 

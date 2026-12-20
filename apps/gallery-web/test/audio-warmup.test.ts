@@ -407,6 +407,29 @@ describe("gallery audio first-sound warmup", () => {
     })
   )
 
+  it.effect("plays sticker sounds without sample decodes, suppresses overlapping triggers and respects mute", () =>
+    Effect.gen(function* stickerCues() {
+      const harness = makeAudioHarness()
+      const synth = yield* prefetchedSynth(harness)
+      synth.unlock()
+      const [ctx] = harness.contexts
+      ctx?.finishResume(0.1)
+      const count = harness.starts.length
+      synth.playSticker("peel")
+      synth.playSticker("peel")
+      synth.playSticker("stick")
+      assert.strictEqual(harness.starts.length, count + 1)
+      ctx?.finishResume(0.6)
+      synth.playSticker("stick")
+      assert.strictEqual(harness.starts.length, count + 2)
+      synth.setEnabled(false)
+      ctx?.finishResume(1)
+      synth.playSticker("peel")
+      assert.strictEqual(harness.starts.length, count + 2)
+      synth.dispose()
+    })
+  )
+
   it.effect("muting before resume cancels the queued first cue", () =>
     Effect.gen(function* muteCancelsQueuedCue() {
       const harness = makeAudioHarness()

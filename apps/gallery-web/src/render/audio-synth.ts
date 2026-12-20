@@ -4,6 +4,8 @@ import { FetchHttpClient, HttpClient } from "effect/http"
 
 import type { AudioCue } from "../app-message.ts"
 import { NotePeelDurationMs } from "../app-message.ts"
+import { renderSticker, seededRandom, stickerSamples, StickerSampleRate } from "./sticker-foley.ts"
+import type { StickerSound } from "./sticker-foley.ts"
 
 export interface AudioSynth {
   readonly unlock: () => void
@@ -23,6 +25,7 @@ export interface AudioSynth {
   readonly playCrtPowerOn: () => void
   readonly playCartridgeEject: () => void
   readonly playCartridgeRest: (index: number) => void
+  readonly playSticker: (sound: StickerSound) => void
   readonly playPaperPeel: () => void
   readonly playPaperHoverRustle: () => void
   readonly playPaperTap: () => void
@@ -103,16 +106,6 @@ export interface PaperPeelFoley {
   readonly whooshEndSec: number
   readonly glideHz: readonly [number, number]
   readonly grains: readonly PaperPeelGrain[]
-}
-
-const seededRandom = (seed: number): (() => number) => {
-  let state = Math.abs(Math.floor(seed)) % 4_294_967_296
-
-  return () => {
-    state = (state * 1_664_525 + 1_013_904_223) % 4_294_967_296
-
-    return state / 4_294_967_296
-  }
 }
 
 export const planPaperPeelFoley = (seed: number): PaperPeelFoley => {
@@ -357,6 +350,8 @@ export const createAudioSynth = (
   let lastPaperPeelAt = -1
   let lastPaperHoverAt = -1
   let paperPeelCount = 0
+  let stickerCount = 0
+  let stickerReadyAt = 0
   let whiteBuffer: AudioBuffer | null = null
   const lastFoleyAt = new Map<string, number>()
   let lastSelectAt = -1
@@ -1075,6 +1070,25 @@ export const createAudioSynth = (
     })
   }
 
+  const playSticker = (sound: StickerSound): void => {
+    scheduleCue(null, (ctx) => {
+      const now = cueTime(ctx)
+
+      if (now < stickerReadyAt) {
+        return
+      }
+
+      stickerCount += 1
+      const buffer = ctx.createBuffer(1, stickerSamples(sound), StickerSampleRate)
+      renderSticker(buffer.getChannelData(0), sound, stickerCount)
+      const src = ctx.createBufferSource()
+      src.buffer = buffer
+      connectWithPan(ctx, src, 0.08)
+      src.start(now)
+      stickerReadyAt = now + (sound === "peel" ? 0.32 : 0.15)
+    })
+  }
+
   const playPaperPeel = (): void => {
     scheduleCue("paper-peel", (ctx) => {
       const now = ctx.currentTime
@@ -1297,6 +1311,7 @@ export const createAudioSynth = (
     playCrtPowerOn,
     playCartridgeEject,
     playCartridgeRest,
+    playSticker,
     playPaperPeel,
     playPaperHoverRustle,
     playPaperTap,

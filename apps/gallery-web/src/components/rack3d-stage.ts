@@ -1326,7 +1326,6 @@ const MountRack3dCanvas = Mount.makeStream(
 
         const runCopy = Effect.runForkWith(yield* Effect.context())
 
-        const badgeMotion = createBadgeMotion(renderer)
         let noteIndex = 0
         let notePeel = 0
         let peeling = false
@@ -1581,6 +1580,10 @@ const MountRack3dCanvas = Mount.makeStream(
         const playFoley = (cue: FoleyCue, workId: WorkId | null): void => {
           Queue.offerUnsafe(queue, Rack3dGesture.PlayedFoley({ cue, workId }))
         }
+
+        const badgeMotion = createBadgeMotion(renderer, () => {
+          playFoley("sticker-stick", null)
+        })
 
         const beginCartridgeLaunch = (workId: WorkId, fromHistoryForward = false): void => {
           const work = workById(workId)

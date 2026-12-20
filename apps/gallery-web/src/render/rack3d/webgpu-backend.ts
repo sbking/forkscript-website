@@ -1,7 +1,8 @@
-import { stars } from "#domain/badges"
-
 import { BadgeIndices } from "./badge-sheet.ts"
+import { CardUniformBytes } from "./card-foil.ts"
+import type { CreateCard } from "./card-foil.ts"
 import type { CrtDirtyRect } from "./crt-texture.ts"
+import { cardWgsl, foilWgsl, studioWgsl } from "./foil-wgsl.ts"
 import type { MeshData } from "./geometry.ts"
 import { DesktopGlassIndices, MatId, MobileGlassIndices, VertexStrideBytes } from "./geometry.ts"
 import {
@@ -38,6 +39,7 @@ export interface RackFrame {
 }
 
 export interface RackGpuBackend {
+  readonly createCard: CreateCard
   readonly kind: "webgpu" | "webgl2"
   readonly resize: (pixelWidth: number, pixelHeight: number) => void
   readonly uploadStickers: (canvas: HTMLCanvasElement, regions: readonly AtlasPixelRect[] | null) => void
@@ -49,142 +51,6 @@ export interface RackGpuBackend {
   readonly renderFrame: (options: RackFrame) => void
   readonly dispose: () => void
 }
-
-const foilOptics = `fn foilLobe(slope: vec2<f32>, axis: vec2<f32>, width: f32) -> f32 {
-  let across = dot(slope, axis) / width;
-  let along = dot(slope, vec2<f32>(-axis.y, axis.x)) / 0.46;
-  let d = 1.0 + across * across + along * along;
-  return 1.0 / (d * d);
-}
-
-fn foilSpectrum(phase: f32) -> vec3<f32> {
-  let waves = 0.5 + 0.5 * cos(phase + vec3<f32>(0.0, 2.28, 4.04));
-  return waves * waves;
-}
-
-fn foilFlakes(grid: vec2<f32>, pixel: f32, halfTS: vec3<f32>, variance: f32) -> vec3<f32> {
-  let cell = floor(grid);
-  let seed = vec2<f32>(timberHash(cell + 11.1), timberHash(cell + 31.7));
-  let d = fract(grid) - 0.5 - 0.39 * (seed - 0.5);
-  let slope = vec2<f32>(timberHash(cell + 63.8), timberHash(cell + 93.2)) - 0.5;
-  let facet = normalize(vec3<f32>(vec2<f32>(0.145, 0.12) + vec2<f32>(0.358, 0.232) * slope, 1.0));
-  let rough = 0.00096 + variance + 0.005 * pixel * pixel;
-  let flash = pow(max(dot(facet, halfTS), 0.0), 1.0 / rough) * (0.00096 / rough);
-  let radius2 = 0.009 + 0.22 * pixel * pixel;
-  let spot = exp(-dot(d, d) / radius2) * (0.009 / radius2);
-  let arms = exp(-min(d.x * d.x, d.y * d.y) / (0.18 * radius2)) * exp(-dot(d, d) * 21.0);
-  let resolved = (1.0 - smoothstep(0.24, 0.48, pixel)) * (1.0 - smoothstep(0.26, 0.30, max(abs(d.x), abs(d.y))));
-  let tint = 0.39 + foilSpectrum(6.28 * seed.x + 17.0 * halfTS.x);
-  return tint * resolved * (spot + 0.39 * arms) * (0.014 + 9.8 * flash);
-}
-
-fn foilStar(d: vec2<f32>, scale: f32, slope: f32, halfTS: vec3<f32>, pixel: f32, variance: f32) -> vec2<f32> {
-  let facet = normalize(vec3<f32>(0.156 + slope, 0.125 + 0.32 * slope, 1.0));
-  let gloss = 0.00032 + variance + 0.044 * pixel * pixel;
-  let flash = pow(max(0.0, dot(facet, halfTS)), 1.0 / gloss) * (0.00032 / gloss);
-  let square = d * d;
-  let r2 = dot(square, vec2<f32>(1.0));
-  let spread = 0.000082 + 0.32 * pixel * pixel;
-  let points = exp(-min(square.x, square.y) / spread - r2 / (0.008 * scale));
-  let center = exp(-r2 / (0.00044 + spread));
-  let halo = exp(-r2 / 0.005);
-  let mask = 1.0 - smoothstep(0.074 * scale, 0.11 * scale, sqrt(r2));
-  return vec2<f32>(mask, flash * (center * 1.9 + 1.33 * points + 0.14 * halo));
-}
-
-fn badgeRecess(uv: vec2<f32>, state: vec3<f32>) -> vec3<f32> {
-  let border = min(uv, 1.0 - uv) * vec2<f32>(state.z, 1.0);
-  let lip = min(border.x, border.y);
-  let adhesive = smoothstep(0.035, 0.063, lip) - 0.8 * smoothstep(0.063, 0.105, lip);
-  let diagonal = dot(1.0 - uv, vec2<f32>(0.8 * state.z, 0.6));
-  let free = state.x * (0.8 * state.z + 0.6) - diagonal;
-  let contact = (1.0 - smoothstep(0.084, 0.315, free)) * (1.0 - smoothstep(0.0, 0.16, state.y));
-  let grain = timberNoise(uv * vec2<f32>(21.0, 39.0));
-  return vec3<f32>(0.042, 0.046, 0.052) * (0.68 + 0.3 * grain + 0.45 * adhesive) * (1.0 - 0.81 * contact);
-}
-
-fn foilSurface(mid: i32, print: vec3<f32>, local: vec3<f32>, normal: vec3<f32>, tangent: vec3<f32>, viewDir: vec3<f32>, key: vec3<f32>, fill: vec3<f32>, pixel: f32, variance: f32, time: f32) -> vec3<f32> {
-  let uv = local.xy;
-  let p = (uv - 0.5) * vec2<f32>(1.8, 1.0);
-  let n = normalize(normal + local.z * (0.34 * tangent - 0.12 * cross(normal, tangent)));
-  let t = normalize(tangent - n * dot(n, tangent));
-  let b = cross(n, t);
-  let h = normalize(key + viewDir);
-  let hFill = normalize(fill + viewDir);
-  let halfTS = vec3<f32>(dot(h, t), dot(h, b), dot(h, n));
-  let halfSlope = halfTS.xy / max(0.4, halfTS.z);
-  let sight = vec2<f32>(dot(viewDir, t), dot(viewDir, b));
-  let nv = clamp(dot(n, viewDir), 0.0, 1.0);
-  let nk = max(0.0, dot(key, n));
-  let nf = max(0.0, dot(fill, n));
-  let drift = 0.004 * sin(time * 0.91);
-  let axis = vec2<f32>(0.92848, -0.37139);
-  let scan = dot(p, axis);
-  let width = sqrt(0.0017 + variance + 0.14 * pixel * pixel);
-  let sweep = foilLobe(halfSlope - axis * (0.081 + scan * 0.32 + drift), axis, width) * nk;
-  let fillSlope = vec2<f32>(dot(hFill, t), dot(hFill, b));
-  let returnLight = foilLobe(fillSlope + axis * (0.36 + scan * 0.27), axis, 2.1 * width) * nf;
-  let satin = foilLobe(halfSlope - axis * (0.07 + scan * 0.25), axis, 0.17) * nk;
-  let brush = sin(116.0 * p.y + 1.7 * sin(31.0 * p.y) + 0.8 * p.x) * (1.0 - smoothstep(0.012, 0.026, pixel));
-  let env = sampleStudioEnv(reflect(-viewDir, n), 0.25 + width);
-  let glint = fresnelSchlick(nv, vec3<f32>(0.04)) * (0.11 * env + 1.35 * sweep + 0.5 * returnLight);
-  let base = toLinear(print);
-  let lum = dot(print, vec3<f32>(0.299, 0.587, 0.114));
-  let ink = base * (0.66 + 0.44 * nk + 0.19 * nf);
-  let phase = 18.0 * sight.x + 10.0 * sight.y + 19.0 * (1.0 - nv) + 24.0 * drift;
-
-  if (mid == ${MatId.foilEffectHolo}) {
-    let wave = 6.3 * scan + 0.74 * sin(4.3 * p.y + 2.7 * p.x) + 1.1 * p.y;
-    let path = phase * 0.74 + wave;
-    let resolved = 1.0 - smoothstep(0.00012, 0.002, variance);
-    let band = smoothstep(0.24, 1.0, cos(0.73 * path - 1.0));
-    let prism = foilSpectrum(path);
-    let gold = pow(max(cos(path + 1.05), 0.0), 10.0);
-    let hue = vec3<f32>(0.09, 0.005, 0.094) * prism.r + vec3<f32>(0.0, 0.107, 0.14) * prism.g
-      + vec3<f32>(0.025, 0.008, 0.21) * prism.b + vec3<f32>(0.12, 0.053, 0.002) * gold;
-    let film = hue * (0.116 + 0.884 * band * band) * resolved;
-    let facetH = normalize(halfTS - vec3<f32>(0.047, 0.23, 0.0) * (1.0 - smoothstep(0.0, 0.27, normal.y)));
-    let flakes = foilFlakes(p * 7.05, pixel * 7.05, facetH, variance) + foilFlakes(p * 16.5 + 8.2, pixel * 16.5, facetH, variance);
-    let spark = ${stars.map(([x, y, scale], i) => `foilStar(p - vec2<f32>(${((x - 90) / 100).toFixed(2)}, ${((50 - y) / 100).toFixed(2)}), ${scale}, ${((((i * 5 + 2) % 7) - 3) * 0.036).toFixed(3)}, facetH, pixel, variance)`).join("\n      + ")};
-    let field = base * 0.53 + film * (0.39 + 0.53 * nk + 0.3 * nf) + flakes * nk + 0.43 * glint;
-    let pigment = ink * (1.0 - 0.92 * spark.x);
-    let flare = vec3<f32>(0.71, 0.94, 1.0) * spark.y * nk;
-    return mix(field, pigment, smoothstep(0.21, 0.70, lum)) + flare;
-  }
-
-  if (mid == ${MatId.foilEffectUiChrome}) {
-    if (uv.y > 0.46) {
-      let anodized = base * (0.53 + 0.56 * satin) + vec3<f32>(0.014, 0.019, 0.027) * (satin + returnLight) + 0.32 * glint;
-      return mix(anodized, ink, smoothstep(0.23, 0.71, lum));
-    }
-    let silver = fresnelSchlick(nv, vec3<f32>(0.92, 0.94, 0.98));
-    let chrome = silver * (0.078 * env + vec3<f32>(0.17, 0.19, 0.22) + 0.16 * satin + 1.25 * sweep + 0.22 * returnLight);
-    return mix(ink * 0.44, chrome * (1.0 + 0.075 * brush), smoothstep(0.17, 0.71, lum));
-  }
-
-  if (mid == ${MatId.foilPsychoCopper}) {
-    let stamp = p + vec2<f32>(0.5, 0.0);
-    let radius = length(stamp);
-    let vinyl = 1.0 - smoothstep(0.27, 0.31, max(abs(stamp.x - 0.105 * stamp.y), abs(stamp.y + 0.105 * stamp.x)));
-    let swirl = smoothstep(0.158, 0.181, radius) * (1.0 - smoothstep(0.218, 0.258, radius));
-    let spectral = foilSpectrum(phase + radius * 28.0 + 14.0 * stamp.y);
-    let copper = fresnelSchlick(nv, vec3<f32>(0.95, 0.46, 0.21));
-    let metal = base * 0.62 + copper * (0.017 * env + 0.043 * satin + 0.185 * sweep + 0.068 * returnLight);
-    let pigment = max(vinyl, smoothstep(0.49, 0.83, print.r));
-    let varnish = glint * (0.2 + 0.57 * pigment) + spectral * swirl * (0.09 + 0.48 * sweep + 0.18 * returnLight);
-    return mix(metal * (1.0 + 0.11 * brush), ink, pigment) + varnish;
-  }
-
-  let groove = dot(p, vec2<f32>(0.707107, -0.707107));
-  let engraving = cos(2.0 * PI * 13.0 * groove + phase * 0.41) * (1.0 - smoothstep(0.22, 0.48, 13.0 * pixel)) * (1.0 - smoothstep(0.0003, 0.002, variance));
-  let diffraction = 0.5 + 0.5 * cos(7.0 * groove + phase);
-  let alloy = mix(vec3<f32>(0.99, 0.57, 0.16), vec3<f32>(0.095, 0.74, 0.38), diffraction);
-  let security = foilLobe(halfSlope - vec2<f32>(0.707107, -0.707107) * (0.046 + groove * 0.3), vec2<f32>(0.707107, -0.707107), width * 1.7);
-  let gold = base * 0.8 + alloy * (0.054 + 0.14 * security * nk + 0.14 * returnLight) * (1.0 + 0.54 * engraving);
-  let foil = smoothstep(0.37, 0.41, uv.y) * (1.0 - smoothstep(0.32, 0.59, lum));
-  return mix(ink, gold, foil) + 0.31 * glint;
-}
-`
 
 const crtHelpers = `fn crtIdleRipple(uv: vec2<f32>, time: f32, patchedLevel: f32) -> f32 {
   if (patchedLevel > 0.5) {
@@ -354,35 +220,7 @@ fn vsMain(in: VsIn) -> VsOut {
   return out;
 }
 
-const PI: f32 = 3.14159265359;
-
-fn toLinear(c: vec3<f32>) -> vec3<f32> {
-  return pow(max(c, vec3<f32>(0.0001)), vec3<f32>(2.2));
-}
-
-fn toSrgb(c: vec3<f32>) -> vec3<f32> {
-  let mapped = (c * (2.51 * c + 0.03)) / (c * (2.43 * c + 0.59) + 0.14);
-  return pow(clamp(mapped, vec3<f32>(0.0001), vec3<f32>(1.0)), vec3<f32>(1.0 / 2.2));
-}
-
-fn sampleStudioEnv(r: vec3<f32>, roughness: f32) -> vec3<f32> {
-  let sky = mix(vec3<f32>(0.022, 0.025, 0.031), vec3<f32>(0.105, 0.118, 0.146), clamp(r.y * 0.5 + 0.5, 0.0, 1.0));
-  let softboxA = smoothstep(0.62 - roughness * 0.35, 0.96, dot(r, normalize(vec3<f32>(0.4, 0.7, 0.6))));
-  let softboxB = smoothstep(0.7 - roughness * 0.35, 0.96, dot(r, normalize(vec3<f32>(-0.62, 0.4, 0.66))));
-${
-  mobile
-    ? `  let axes = abs(r.xz);
-  let t = min(axes.x, axes.y) / max(0.00001, max(axes.x, axes.y));
-  let theta = t * (0.97239411 - 0.19194795 * t * t);
-  let a = select(theta, PI * 0.5 - theta, axes.x > axes.y);
-  let heading = select(a, PI - a, r.z > 0.0) * select(-1.0, 1.0, r.x >= 0.0);
-  let y = min(abs(r.y), 1.0);
-  let polar = sqrt(1.0 - y) * (1.5707288 + y * (-0.2121144 + y * (0.0742610 - 0.0187293 * y)));
-  let envUv = vec2<f32>(0.5 + heading / (2.0 * PI), select(polar, PI - polar, r.y < 0.0) / PI);`
-    : `  let envUv = vec2<f32>(0.5+atan2(r.x,-r.z)/(2.0*PI),acos(clamp(r.y,-1.0,1.0))/PI);`
-}
-  return mix(sky + vec3<f32>(1.0, 0.77, 0.5) * softboxA * (0.98 - roughness * 0.55) + vec3<f32>(0.36, 0.46, 0.66) * softboxB * (0.3 - roughness * 0.18), (0.04+2.7*toLinear(textureSampleLevel(studioProbe,linearSampler,envUv,roughness*6.0).rgb)) * vec3<f32>(1.07, 0.98, 0.84), u.material.y);
-}
+${studioWgsl(mobile)}
 
 `
 
@@ -414,10 +252,6 @@ fn geomSchlick(nDotX: f32, roughness: f32) -> f32 {
   let r = roughness + 1.0;
   let k = (r * r) / 8.0;
   return nDotX / max(nDotX * (1.0 - k) + k, 0.0001);
-}
-
-fn fresnelSchlick(cosTheta: f32, f0: vec3<f32>) -> vec3<f32> {
-  return f0 + (vec3<f32>(1.0) - f0) * pow(clamp(1.0 - cosTheta, 0.0001, 1.0), 5.0);
 }
 
 fn evalLight(
@@ -526,20 +360,6 @@ fn magazineUv(world: vec3<f32>) -> vec2<f32> {
     (${MagazineLightField.top} - world.y) / ${MagazineLightField.height});
 }
 
-fn timberHash(p: vec2<f32>) -> f32 {
-  var h = fract(vec3<f32>(p.x, p.y, p.x) * 0.1031);
-  h += vec3<f32>(dot(h, h.yzx + 33.33));
-  return fract((h.x + h.y) * h.z);
-}
-
-fn timberNoise(p: vec2<f32>) -> f32 {
-  let c = floor(p);
-  let f = fract(p);
-  let w = f * f * (3.0 - 2.0 * f);
-  return mix(mix(timberHash(c), timberHash(c + vec2<f32>(1.0, 0.0)), w.x),
-    mix(timberHash(c + vec2<f32>(0.0, 1.0)), timberHash(c + vec2<f32>(1.0)), w.x), w.y);
-}
-
 const KeyRadiance = vec3<f32>(3.3, 2.5, 1.66);
 const FrontRadiance = vec3<f32>(2.52, 2.6, 2.73);
 const SteelRadiance = vec3<f32>(2.4, 2.6, 2.9);
@@ -547,7 +367,7 @@ const RakeRadiance = vec3<f32>(3.95, 2.6, 1.4);
 const CoolEnv = vec3<f32>(0.95, 1.0, 1.09);
 const SteelEnv = vec3<f32>(0.88, 1.0, 1.2);
 
-${foilOptics}
+${foilWgsl}
 fn rakeWeight(p: vec3<f32>, n: vec3<f32>, side: f32) -> f32 {
   let across = smoothstep(-6.0, 7.0, p.x);
   return clamp(smoothstep(0.6, 0.97, n.y) * across + side * smoothstep(0.5, 0.92, n.x), 0.0, 1.0);
@@ -703,12 +523,9 @@ ${crtBody(false)}  }
 
 `
 }
-  if (mid == ${MatId.badgeRecess}) {
-    return vec4<f32>(toSrgb(badgeRecess(in.uv, in.color)), 1.0);
-  }
+  if (mid == ${MatId.badgeRecess} && (max(in.color.x, in.color.y) <= 0.0 || foilDistance(in.uv) > -0.012)) { discard; }
   if (mid >= ${MatId.foilEffectHolo} && mid <= ${MatId.foilAlchemySecurity}) {
-    let corner = abs((in.color.xy - vec2<f32>(0.5, 0.51)) * vec2<f32>(1.8, 1.0)) - vec2<f32>(0.77, 0.37);
-    if (length(max(corner, vec2<f32>(0.0))) > 0.1) { discard; }
+    if (foilDistance(in.color.xy) > 0.0) { discard; }
     if (!frontFacing) {
       return vec4<f32>(toSrgb(vec3<f32>(0.32, 0.345, 0.37) * (0.2 + 1.3 * max(dot(n, keyL), 0.0))), 1.0);
     }
@@ -717,9 +534,7 @@ ${crtBody(false)}  }
     let variance = 0.12 * (dot(bendX, bendX) + dot(bendY, bendY));
     let tangent = normalize(dp1 * sheetDy.y - dp2 * sheetDx.y) * sign(sheetDx.x * sheetDy.y - sheetDy.x * sheetDx.y);
     let foil = foilSurface(mid, ink, in.color, n, tangent, v, keyL, fillL, pixel, variance, u.cameraPos.w);
-    let rim = pow(1.0 - clamp(dot(n, v), 0.0, 1.0), 3.0);
-    let sheen = mix(foil, vec3<f32>(0.84, 0.88, 0.92), 0.75 * rim);
-    return vec4<f32>(toSrgb(sheen * cableVisibility(in.worldPos)), 1.0);
+    return vec4<f32>(toSrgb(foilRim(foil, n, v) * cableVisibility(in.worldPos)), 1.0);
   }
 
   if (mid == 25 || mid == 18) {
@@ -750,9 +565,13 @@ ${crtBody(false)}  }
   var luminousInk = 0.0;
   let cubbyBack = mid == 0 && in.worldPos.x > ${MagazineLightField.woodX0} && in.color.r < 0.042 && in.color.r > in.color.b + 0.004;
 
-  if (mid == 0 && !cubbyBack) {
+  if ((mid == 0 && !cubbyBack) || mid == ${MatId.badgeRecess}) {
     let grain = 0.95 + 0.05 * sin(in.worldPos.y * 180.0 + in.worldPos.x * 12.0);
     albedo = toLinear(in.color) * grain;
+    if (mid == ${MatId.badgeRecess}) {
+      let residue = timberNoise(in.uv * vec2<f32>(21.0, 39.0));
+      albedo = toLinear(vec3<f32>(0.132, 0.14, 0.145)) * (grain + 0.16 * residue);
+    }
     let reflected = reflect(-v, n);
     let strip = reflected.y - 0.46 + reflected.x * 0.17;
     if (in.worldPos.x < ${MagazineLightField.woodX0}) { tempered = 1.0; rake = rakeWeight(in.worldPos, n, 1.0); }
@@ -760,6 +579,10 @@ ${crtBody(false)}  }
       + vec3<f32>(0.034, 0.04, 0.048) * smoothstep(0.6, 0.95, n.y) * (1.0 - rake) + vec3<f32>(0.11, 0.075, 0.042) * smoothstep(0.6, 0.95, n.y) * smoothstep(0.25, 0.95, studioFalloff(in.worldPos));
     metallic = 0.58;
     roughness = 0.36;
+    if (mid == ${MatId.badgeRecess}) {
+      roughness = 0.44;
+      specScale = 0.9;
+    }
   } else if (mid == 1) {
     let atlasSample = textureSampleGrad(panelAtlasTex, linearSampler, in.uv, sampleDx, sampleDy);
     let grain = 0.96 + 0.04 * sin(in.worldPos.x * 110.0);
@@ -1441,6 +1264,76 @@ export const createWebGpuBackend = (
     usage: GpuTextureUsage.sampledRenderCopyDst,
   })
 
+  let cardPipeline: GPURenderPipeline | undefined
+
+  const createCard: CreateCard = (target, artwork) => {
+    const output = target.getContext("webgpu")
+
+    if (output === null || !("configure" in output)) {
+      return null
+    }
+
+    if (cardPipeline === undefined) {
+      const module = device.createShaderModule({ code: cardWgsl(mobile) })
+      cardPipeline = device.createRenderPipeline({
+        layout: "auto",
+        vertex: { module, entryPoint: "vsCard" },
+        fragment: { module, entryPoint: "fsCard", targets: [{ format }] },
+      })
+    }
+
+    const passPipeline = cardPipeline
+    output.configure({ device, format, alphaMode: "premultiplied" })
+
+    const texture = device.createTexture({
+      size: [artwork.width, artwork.height],
+      format: "rgba8unorm",
+      usage: GpuTextureUsage.sampledRenderCopyDst,
+    })
+
+    device.queue.copyExternalImageToTexture({ source: artwork }, { texture }, [artwork.width, artwork.height])
+    const data = device.createBuffer({ size: CardUniformBytes, usage: GpuBufferUsage.uniformCopyDst })
+
+    const group = device.createBindGroup({
+      layout: passPipeline.getBindGroupLayout(0),
+      entries: [
+        { binding: 0, resource: { buffer: data } },
+        { binding: 1, resource: sampler },
+        { binding: 2, resource: texture.createView() },
+        { binding: 3, resource: probeTexture.createView() },
+      ],
+    })
+
+    return {
+      draw: (frame) => {
+        device.queue.writeBuffer(data, 0, frame)
+        const encoder = device.createCommandEncoder()
+
+        const pass = encoder.beginRenderPass({
+          colorAttachments: [
+            {
+              view: output.getCurrentTexture().createView(),
+              loadOp: "clear",
+              storeOp: "store",
+              clearValue: [0, 0, 0, 0],
+            },
+          ],
+        })
+
+        pass.setPipeline(passPipeline)
+        pass.setBindGroup(0, group)
+        pass.draw(3)
+        pass.end()
+        device.queue.submit([encoder.finish()])
+      },
+      dispose: () => {
+        output.unconfigure()
+        data.destroy()
+        texture.destroy()
+      },
+    }
+  }
+
   const probeMips = createMipChain(device, mipPipeline, mipSampler, probeTexture, 512, 256, 7)
 
   const uploadStudio = (probe: HTMLImageElement, bench: HTMLImageElement) => {
@@ -1811,6 +1704,7 @@ export const createWebGpuBackend = (
 
   return {
     kind: "webgpu",
+    createCard,
     resize,
     uploadPanelAtlas: (src, regions) => {
       uploadAtlas(atlasTexture, atlasMips, src, regions)

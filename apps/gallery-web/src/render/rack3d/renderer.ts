@@ -7,6 +7,7 @@ import benchUrl from "./assets/bench-irradiance.png?url"
 import probeUrl from "./assets/studio-probe.png?url"
 import { BadgeIndices, badgeLanding } from "./badge-sheet.ts"
 import type { BadgeLanding } from "./badge-sheet.ts"
+import { cardStudios, mountCardFoil } from "./card-foil.ts"
 import type {
   CrtAnimationFrame,
   CrtAnimationRequest,
@@ -665,6 +666,8 @@ export const createRack3dRenderer = (
     let lastRetriggerKey = ""
     let retriggerRemainingSec = 0
     let disposed = false
+    let refreshCard: (() => void) | undefined
+    let releaseCard: (() => void) | undefined | null
     let studio: readonly [HTMLImageElement, HTMLImageElement] | null = null
 
     if (backend !== null) {
@@ -677,6 +680,7 @@ export const createRack3dRenderer = (
           if (!disposed) {
             studio = [probe, bench]
             backend?.uploadStudio(probe, bench)
+            refreshCard?.()
             backdrop.invalidate()
             onFontsReady?.()
           }
@@ -686,6 +690,41 @@ export const createRack3dRenderer = (
 
     let lastZoom = 0
     let lastMatrices: RackCameraMatrices = computeCameraMatrices(rig, cssWidth, cssHeight, currentLayout)
+
+    const badgeTarget = (slot: DOMRect) => {
+      const bounds = canvas.getBoundingClientRect()
+
+      return badgeLanding(lastMatrices.invViewProjGl, cssWidth, cssHeight, {
+        x: slot.x - bounds.x,
+        y: slot.y - bounds.y,
+        width: slot.width,
+        height: slot.height,
+      })
+    }
+
+    cardStudios.set(canvas, (dialog, badge) => {
+      refreshCard = () => {
+        releaseCard?.()
+        releaseCard =
+          backend === null
+            ? undefined
+            : mountCardFoil(dialog, badge, {
+                create: backend.createCard,
+                probe: studio?.[0] ?? null,
+                target: badgeTarget,
+                eye: lastMatrices.eye,
+                time: uniformData[19] ?? 0,
+              })
+      }
+
+      refreshCard()
+
+      return () => {
+        refreshCard = undefined
+        releaseCard?.()
+        releaseCard = undefined
+      }
+    })
 
     const invalidateFonts = (): void => {
       preparedPaper = null
@@ -747,6 +786,8 @@ export const createRack3dRenderer = (
           animator.dispose()
         }
 
+        releaseCard?.()
+        releaseCard = undefined
         backend?.dispose()
         atlasCanvas.width = currentLayout.atlasWidth
         atlasCanvas.height = currentLayout.atlasHeight
@@ -778,6 +819,7 @@ export const createRack3dRenderer = (
       resizeTargets()
       lastZoom = 0
       lastMatrices = computeCameraMatrices(rig, cssWidth, cssHeight, currentLayout)
+      refreshCard?.()
     }
 
     const resize = (): void => {
@@ -787,6 +829,7 @@ export const createRack3dRenderer = (
       resizeTargets()
       lastZoom = 0
       lastMatrices = computeCameraMatrices(rig, cssWidth, cssHeight, currentLayout)
+      refreshCard?.()
     }
 
     resize()
@@ -1044,6 +1087,10 @@ export const createRack3dRenderer = (
 
     const dispose = (): void => {
       disposed = true
+      cardStudios.delete(canvas)
+      refreshCard = undefined
+      releaseCard?.()
+      releaseCard = undefined
       animator.dispose()
 
       backend?.dispose()
@@ -1063,16 +1110,7 @@ export const createRack3dRenderer = (
       setPointerParallax,
       setOrbitOffset,
       getOrbitOffset,
-      badgeTarget: (slot) => {
-        const bounds = canvas.getBoundingClientRect()
-
-        return badgeLanding(lastMatrices.invViewProjGl, cssWidth, cssHeight, {
-          x: slot.x - bounds.x,
-          y: slot.y - bounds.y,
-          width: slot.width,
-          height: slot.height,
-        })
-      },
+      badgeTarget,
       render,
       pick,
       pickCrtTrace,

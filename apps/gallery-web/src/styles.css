@@ -4839,79 +4839,20 @@ html:has(.component-insert[open]) {
 .insert-foil {
   flex: 0 0 30%;
   position: relative;
-  border-radius: 9px;
-  overflow: hidden;
-  border: 2px solid #fff;
-  box-shadow:
-    0 1px 1px 1px #27241b8c,
-    0 3px 4px #22160055,
-    inset 0 1px 2px #ffffff73;
-  transform: rotate(-0.45deg);
-}
-.insert-foil svg {
-  display: block;
-  position: relative;
-}
-.insert-foil::after {
-  content: "";
-  position: absolute;
-  /* The layer extends 80% past the clip. Its largest translation is 26% of 260%, or 67.6%. */
-  inset: -80%;
+  aspect-ratio: 174 / 94;
   pointer-events: none;
-  background-image:
-    linear-gradient(116deg, transparent 38%, #fff2 44%, #fff9 50%, #fff2 56%, transparent 62%),
-    linear-gradient(140deg, transparent 42%, #c8efff33 50%, transparent 58%);
-  background-repeat: no-repeat;
-  transform: translate3d(var(--foil-x, 6%), var(--foil-y, -2%), 0);
-  opacity: 0.5;
-  mix-blend-mode: screen;
-  transition: transform 160ms ease-out;
 }
 
-.foil-effect {
-  border-color: #b7c8e4;
-  background:
-    linear-gradient(transparent 56%, #e8fafa 56%, #82a8d1 59%, transparent 60%),
-    radial-gradient(ellipse at 20% 15%, #685abd55, transparent 44%), linear-gradient(130deg, #121629, #1b2948, #171a2e);
-}
-
-.foil-effect::before {
-  content: "";
+.insert-foil > svg,
+.insert-foil canvas {
   position: absolute;
   inset: 0;
-  opacity: 0.72;
-  background:
-    radial-gradient(ellipse at 25% 30%, #9defff 0 0.8px, transparent 1px) 0 0 / 17px 13px,
-    radial-gradient(circle at 70% 72%, #dbadff 0 0.6px, transparent 1px) 0 0 / 11px 21px,
-    radial-gradient(circle at 45% 18%, #ffda91 0 0.7px, transparent 1px) 0 0 / 29px 17px;
-  transform: rotate(-11deg) scale(1.25);
+  width: 100%;
+  height: 100%;
 }
-.foil-effect::after {
-  background-image: linear-gradient(120deg, transparent 24%, #17edf9a6, #9570fa, #f964c7bf, #ffe79094, transparent 73%);
-}
-.foil-alchemy::after {
-  background-image: linear-gradient(135deg, transparent 31%, #6adeaf8c, #ffe289bd, transparent 62%);
-}
-.foil-psychoscript::after {
-  background-image: linear-gradient(110deg, transparent 25%, #ff833155, #ffe2add6, transparent 62%);
-}
-.foil-effect-ui {
-  background:
-    linear-gradient(#171a1f 0 54%, transparent 54%), repeating-linear-gradient(#3236401f 0 1px, transparent 1px 2px),
-    linear-gradient(100deg, #9ca6b2, #eef6ff, #cfd6de, #9ca6b2);
-}
-.foil-psychoscript {
-  border-color: #d28d58;
-  background:
-    linear-gradient(90deg, #c57748, #ffd6a1, #ba7246) 87% 58% / 43% 1.5% no-repeat,
-    linear-gradient(128deg, #1d1614, #78412b, #1d1614);
-}
-.foil-alchemy {
-  border-color: #e6ce8c;
-  background:
-    linear-gradient(transparent 61%, #171812 61%),
-    repeating-linear-gradient(45deg, #ecd09922 0 1px, transparent 1px 3px),
-    linear-gradient(125deg, #20221c, #494737, #1e1e18);
+
+.insert-foil:has(canvas) > svg {
+  visibility: hidden;
 }
 
 @media (max-width: 540px) {

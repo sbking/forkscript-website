@@ -100,7 +100,8 @@ const addRecess = (mb: MeshWriter, mount: BadgeLanding, peel: number, flight: nu
   const center = sub3(mount.center, scale3(normal, 0.009))
 
   const corner = (u: number, v: number) => {
-    const p = add3(center, add3(scale3(mount.right, u - 0.5), scale3(mount.up, v - 0.5)))
+    const p =
+      peel === 0 && flight === 0 ? center : add3(center, add3(scale3(mount.right, u - 0.5), scale3(mount.up, v - 0.5)))
 
     return mb.pushVertex(p.x, p.y, p.z, normal.x, normal.y, normal.z, u, v, MatId.badgeRecess, [peel, flight, aspect])
   }

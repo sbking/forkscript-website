@@ -30,68 +30,71 @@ export const shouldTriggerRunAudio = (prevRun: PatchRun | null, nextRun: PatchRu
 }
 
 const triggerAudioEvent = (synth: AudioSynth, event: AudioEvent): void => {
-  const action: () => void = Match.value(event).pipe(
-    Match.tag("None", () => () => {
+  Match.valueTags(event, {
+    None: () => {
       synth.play("none")
-    }),
-    Match.tag("JackUnplug", () => () => {
+    },
+    JackUnplug: () => {
       synth.playJackUnplug()
-    }),
-    Match.tag("JackPlug", () => () => {
+    },
+    JackPlug: () => {
       synth.playJackPlug()
-    }),
-    Match.tag("KnobTick", ({ norm }) => () => {
+    },
+    KnobTick: ({ norm }) => {
       synth.playKnobTick(norm)
-    }),
-    Match.tag("Toggle", ({ on }) => () => {
+    },
+    Toggle: ({ on }) => {
       synth.playToggle(on)
-    }),
-    Match.tag("ProgramSwitch", () => () => {
+    },
+    ProgramSwitch: () => {
       synth.playProgramSwitch()
-    }),
-    Match.tag("CartridgeLift", ({ index }) => () => {
+    },
+    CartridgeLift: ({ index }) => {
       synth.playCartridgeLift(index)
-    }),
-    Match.tag("CartridgeLaunch", () => () => {
+    },
+    CartridgeLaunch: () => {
       synth.playCartridgeLaunch()
-    }),
-    Match.tag("CartridgeRelease", ({ index }) => () => {
+    },
+    CartridgeRelease: ({ index }) => {
       synth.playCartridgeRelease(index)
-    }),
-    Match.tag("CartridgeSlot", () => () => {
+    },
+    CartridgeSlot: () => {
       synth.playCartridgeSlot()
-    }),
-    Match.tag("CartridgeSeat", () => () => {
+    },
+    CartridgeSeat: () => {
       synth.playCartridgeSeat()
-    }),
-    Match.tag("CrtPowerOn", () => () => {
+    },
+    CrtPowerOn: () => {
       synth.playCrtPowerOn()
-    }),
-    Match.tag("CartridgeEject", () => () => {
+    },
+    CartridgeEject: () => {
       synth.playCartridgeEject()
-    }),
-    Match.tag("CartridgeRest", ({ index }) => () => {
+    },
+    CartridgeRest: ({ index }) => {
       synth.playCartridgeRest(index)
-    }),
-    Match.tag("PaperPeel", () => () => {
+    },
+    StickerPeel: () => {
+      synth.playSticker("peel")
+    },
+    StickerStick: () => {
+      synth.playSticker("stick")
+    },
+    PaperPeel: () => {
       synth.playPaperPeel()
-    }),
-    Match.tag("PaperHoverRustle", () => () => {
+    },
+    PaperHoverRustle: () => {
       synth.playPaperHoverRustle()
-    }),
-    Match.tag("PaperTap", () => () => {
+    },
+    PaperTap: () => {
       synth.playPaperTap()
-    }),
-    Match.tag("SelectBranch", ({ index }) => () => {
+    },
+    SelectBranch: ({ index }) => {
       synth.playSelectBranch(index)
-    }),
-    Match.tag("ClipSpark", () => () => {
+    },
+    ClipSpark: () => {
       synth.playClipSpark()
-    }),
-    Match.exhaustive
-  )
-
-  action()
+    },
+  })
 }
 
 export const MountAudioEngine = Mount.make(

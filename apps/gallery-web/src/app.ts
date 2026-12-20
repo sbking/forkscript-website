@@ -330,6 +330,7 @@ const foleyAudioOf = (cue: FoleyCue, workId: WorkId | null): AudioEvent => {
     Match.when("crt-power-on", () => AudioEventSchema.CrtPowerOn()),
     Match.when("cartridge-eject", () => AudioEventSchema.CartridgeEject()),
     Match.when("cartridge-rest", () => AudioEventSchema.CartridgeRest({ index })),
+    Match.when("sticker-stick", () => AudioEventSchema.StickerStick()),
     Match.when("paper-hover", () => AudioEventSchema.PaperHoverRustle()),
     Match.exhaustive
   )
@@ -416,7 +417,7 @@ export const AppNoDeps = AppDef.make({
         activeBadge: badge,
         guideOpen: false,
         mobileCodeOpen: false,
-        ...withAudio($.model, AudioEventSchema.PaperTap()),
+        ...withAudio($.model, AudioEventSchema.StickerPeel()),
       }),
     ClosedBadge: ($) => $.evolve({ activeBadge: null }),
     InspectedEffectHost: ($) =>

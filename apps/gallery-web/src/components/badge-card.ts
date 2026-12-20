@@ -4,6 +4,7 @@ import { Effect } from "effect"
 
 import type { Badge } from "#domain/badges"
 import {
+  BadgeSchema,
   badgeTitles,
   badgeArt,
   alchemyTriangle,
@@ -16,6 +17,7 @@ import {
 
 import { AppMessage } from "../app-message.ts"
 import type { AppMessageType } from "../app-message.ts"
+import { cardStudios } from "../render/rack3d/card-foil.ts"
 
 type H = Html.H<AppMessageType>
 
@@ -28,7 +30,7 @@ const inserts = {
     rows: [
       [
         "forkscript/effect",
-        "First-class Effect v4 host bindings (while base forkscript stays zero-dependency). Host.fn and Host.fx return Effect<A, E, R> directly, with typed requirements, fiber-safe cancellation, and no Promises needed in guest code.",
+        "First-class Effect v4 host bindings (while base forkscript stays zero-dependency). Host.fn and Host.fx handlers return Effect<A, E, R> directly, with typed requirements, fiber-safe cancellation, and no Promises needed in guest code.",
       ],
       ["On this site", "This gallery and all 10 live apps run guest bytecode through forkscript/effect on Effect v4."],
     ],
@@ -94,46 +96,36 @@ const inserts = {
   },
 } as const
 
-const ShowInsert = Mount.make("ShowInsert", {}, (dialog: HTMLDialogElement) =>
+const ShowInsert = Mount.make("ShowInsert", { args: { badge: BadgeSchema } }, (dialog: HTMLDialogElement, { badge }) =>
   Effect.callback<AppMessageType>((resume) => {
-    const dismiss = () => {
-      resume(Effect.succeed(AppMessage.ClosedBadge()))
-    }
-
     const backdrop = (event: MouseEvent) => {
       if (event.target === dialog) {
         dialog.close()
       }
     }
 
-    const slot = dialog.querySelector<HTMLElement>(".insert-foil")
     const motion = globalThis.matchMedia("(prefers-reduced-motion: reduce)")
-
-    const sheen = (event: PointerEvent) => {
-      if (motion.matches || !slot) {
-        return
-      }
-
-      const rect = dialog.getBoundingClientRect()
-      const sweep = Math.max(0, Math.min(1, (event.clientX - rect.left) / rect.width))
-      const tilt = Math.max(0, Math.min(1, (event.clientY - rect.top) / rect.height))
-      slot.style.setProperty("--foil-x", `${52 * sweep - 26}%`)
-      slot.style.setProperty("--foil-y", `${34 * tilt - 17}%`)
-    }
-
-    const backend = document.querySelector<HTMLCanvasElement>("#rack3d-canvas")?.dataset.renderer
+    const rack = document.querySelector<HTMLCanvasElement>("#rack3d-canvas")
+    const backend = rack?.dataset.renderer
 
     if (!motion.matches && (backend === "webgpu" || backend === "webgl2")) {
       dialog.style.setProperty("--arrival", "0")
     }
 
-    dialog.addEventListener("pointermove", sheen)
+    dialog.showModal()
+    const release = rack === null ? undefined : cardStudios.get(rack)?.(dialog, badge)
+
+    const dismiss = () => {
+      release?.()
+      dialog.removeEventListener("click", backdrop)
+      resume(Effect.succeed(AppMessage.ClosedBadge()))
+    }
+
     dialog.addEventListener("click", backdrop)
     dialog.addEventListener("close", dismiss, { once: true })
-    dialog.showModal()
 
     return Effect.sync(() => {
-      dialog.removeEventListener("pointermove", sheen)
+      release?.()
       dialog.removeEventListener("click", backdrop)
       dialog.removeEventListener("close", dismiss)
       dialog.close()
@@ -191,7 +183,7 @@ const foil = (h: H, badge: Badge) => {
   const art = badgeArt[badge]
 
   return h.div
-    .class("insert-foil", `foil-${badge}`)
+    .class("insert-foil")
     .attr("aria-hidden", "true")
     .children(
       h.svg
@@ -202,6 +194,19 @@ const foil = (h: H, badge: Badge) => {
           "font-weight": "700",
         })
         .children(
+          h.rect.attrs({
+            x: "3",
+            y: "2",
+            width: "174",
+            height: "94",
+            rx: "10",
+            fill: art.base,
+            stroke: art.edge,
+            "stroke-width": "3",
+          }),
+          badge === "effect-ui"
+            ? h.rect.attrs({ x: "6", y: "54", width: "168", height: "39", fill: "#b8c2cf" })
+            : undefined,
           badge === "effect"
             ? stars.map(([x, y, scale, color]) =>
                 h.path
@@ -238,7 +243,7 @@ export const BadgeCard = (h: H, badge: Badge) => {
       "aria-labelledby": "insert-title",
       "aria-describedby": "insert-subtitle",
     })
-    .onMount(ShowInsert())
+    .onMount(ShowInsert({ badge }))
     .children(
       h.article
         .class("insert-paper")

@@ -38,6 +38,8 @@ export const AudioEventSchema = UiSchema.TaggedEnum({
   CrtPowerOn: {},
   CartridgeEject: {},
   CartridgeRest: { index: Schema.Int },
+  StickerPeel: {},
+  StickerStick: {},
   PaperPeel: {},
   PaperHoverRustle: {},
   PaperTap: {},
@@ -55,6 +57,7 @@ export const FoleyCueSchema = Schema.Literals([
   "cartridge-eject",
   "cartridge-rest",
   "paper-hover",
+  "sticker-stick",
 ])
 
 export type FoleyCue = typeof FoleyCueSchema.Type
