@@ -1,8 +1,9 @@
 import { stars } from "#domain/badges"
 
+import { BadgeIndices } from "./badge-sheet.ts"
 import type { CrtDirtyRect } from "./crt-texture.ts"
 import type { MeshData } from "./geometry.ts"
-import { MatId, MobileGlassIndices, VertexStrideBytes } from "./geometry.ts"
+import { DesktopGlassIndices, MatId, MobileGlassIndices, VertexStrideBytes } from "./geometry.ts"
 import { MagazineLightField, PostitRect, StickerColumns, StickerRows } from "./layout.ts"
 import type { AtlasPixelRect } from "./panel-atlas.ts"
 import { CableShadowPoints } from "./verlet3d.ts"
@@ -1082,12 +1083,8 @@ const compileGlShader = (gl: WebGL2RenderingContext, type: number, source: strin
   return shader
 }
 
-const createGlProgram = (
-  gl: WebGL2RenderingContext,
-  fragment: string,
-  vertex = glVertexSource
-): WebGLProgram | null => {
-  const vs = compileGlShader(gl, gl.VERTEX_SHADER, vertex)
+const createGlProgram = (gl: WebGL2RenderingContext, fragment: string): WebGLProgram | null => {
+  const vs = compileGlShader(gl, gl.VERTEX_SHADER, glVertexSource)
   const fs = compileGlShader(gl, gl.FRAGMENT_SHADER, fragment)
 
   if (vs === null || fs === null) {
@@ -1284,34 +1281,13 @@ const drawScratch = (
   ctx.drawImage(source, rect.x, rect.y, rect.w, rect.h, 0, 0, width, height)
 }
 
-const copyBackdropVertex = `#version 300 es
-void main() {
-  vec2 p = vec2(gl_VertexID == 1 ? 3.0 : -1.0, gl_VertexID == 2 ? 3.0 : -1.0);
-  gl_Position = vec4(p, 0.0, 1.0);
-}`
-
-const copyBackdropFragment = `#version 300 es
-precision highp float;
-uniform sampler2D backdrop;
-out vec4 color;
-void main() {
-  color = texelFetch(backdrop, ivec2(gl_FragCoord.xy), 0);
-}`
-
 const createGlBackdrop = (gl: WebGL2RenderingContext, samples: 1 | 4) => {
   const frame = gl.createFramebuffer()
   const depth = gl.createRenderbuffer()
   const texture = samples === 1 ? gl.createTexture() : null
   const color = samples === 4 ? gl.createRenderbuffer() : null
-  const multisampledCanvas = gl.getContextAttributes()?.antialias === true
-  const copy = multisampledCanvas ? createGlProgram(gl, copyBackdropFragment, copyBackdropVertex) : null
 
-  if (
-    frame === null ||
-    depth === null ||
-    (texture === null && color === null) ||
-    (multisampledCanvas && copy === null)
-  ) {
+  if (frame === null || depth === null || (texture === null && color === null)) {
     return null
   }
 
@@ -1347,24 +1323,11 @@ const createGlBackdrop = (gl: WebGL2RenderingContext, samples: 1 | 4) => {
       gl.bindFramebuffer(gl.FRAMEBUFFER, null)
     },
     present: () => {
-      if (copy !== null) {
-        gl.bindFramebuffer(gl.FRAMEBUFFER, null)
-        gl.disable(gl.DEPTH_TEST)
-        gl.useProgram(copy)
-        gl.activeTexture(gl.TEXTURE0)
-        gl.bindTexture(gl.TEXTURE_2D, texture)
-        gl.drawArrays(gl.TRIANGLES, 0, 3)
-        gl.bindTexture(gl.TEXTURE_2D, null)
-
-        return
-      }
-
       gl.bindFramebuffer(gl.DRAW_FRAMEBUFFER, null)
       gl.blitFramebuffer(0, 0, width, height, 0, 0, width, height, gl.COLOR_BUFFER_BIT, gl.NEAREST)
       gl.bindFramebuffer(gl.READ_FRAMEBUFFER, null)
     },
     dispose: () => {
-      gl.deleteProgram(copy)
       gl.deleteTexture(texture)
       gl.deleteRenderbuffer(color)
       gl.deleteRenderbuffer(depth)
@@ -1421,8 +1384,8 @@ export const createWebGl2Backend = (
 
   const gl = canvas.getContext("webgl2", {
     alpha: false,
-    antialias: !mobile,
-    depth: !mobile,
+    antialias: false,
+    depth: false,
     powerPreference: "high-performance",
   })
 
@@ -1432,12 +1395,11 @@ export const createWebGl2Backend = (
 
   const program = createGlProgram(gl, glFragmentSource(pipeline))
   const glass = mobile ? createGlProgram(gl, glFragmentSource(pipeline, true)) : null
-  const offscreen = mobile || gl.getContextAttributes()?.depth === false
-  const backdrop = offscreen ? createGlBackdrop(gl, samples) : null
+  const backdrop = createGlBackdrop(gl, samples)
   let backdropReady = false
   const resources = createGlResources(gl, paper)
 
-  if (program === null || (mobile && glass === null) || (offscreen && backdrop === null) || resources === null) {
+  if (program === null || (mobile && glass === null) || backdrop === null || resources === null) {
     return null
   }
 
@@ -1508,7 +1470,7 @@ export const createWebGl2Backend = (
       canvas.height = h
     }
 
-    backdrop?.resize(w, h)
+    backdrop.resize(w, h)
     backdropReady = false
     gl.viewport(0, 0, w, h)
   }
@@ -1631,7 +1593,7 @@ export const createWebGl2Backend = (
   let lastOpaque: MeshData | null = null
   let lastTransparent: MeshData | null = null
 
-  const drawHardware = (options: RackFrame): void => {
+  const drawHardware = (options: RackFrame, full: boolean): void => {
     if (lastOpaque !== options.dynamicOpaque) {
       uploadGlSlot(gl, dynOpaqueSlot, options.dynamicOpaque, gl.DYNAMIC_DRAW, lastOpaque)
       lastOpaque = options.dynamicOpaque
@@ -1642,17 +1604,19 @@ export const createWebGl2Backend = (
       lastTransparent = options.dynamicTransparent
     }
 
-    gl.clearColor(0.1176, 0.1216, 0.1294, 1)
-    gl.clear(gl.COLOR_BUFFER_BIT + gl.DEPTH_BUFFER_BIT)
+    if (full) {
+      gl.clearColor(0.1176, 0.1216, 0.1294, 1)
+      gl.clear(gl.COLOR_BUFFER_BIT + gl.DEPTH_BUFFER_BIT)
+    }
 
     gl.useProgram(program)
-    gl.uniformMatrix4fv(uViewProj, false, options.uniformData.subarray(0, 16))
-    gl.uniform4fv(uCameraPos, options.uniformData.subarray(16, 20))
+    gl.uniformMatrix4fv(uViewProj, false, options.uniformData, 0, 16)
+    gl.uniform4fv(uCameraPos, options.uniformData, 16, 4)
     gl.uniform4fv(uCableBounds, options.uniformData, 36 + 2 * CableShadowPoints * 4, 8)
     gl.uniform4fv(uCablePoints, options.uniformData, 36, 2 * CableShadowPoints * 4)
-    gl.uniform4fv(uKeyLightDir, options.uniformData.subarray(20, 24))
-    gl.uniform4fv(uFillLightDir, options.uniformData.subarray(24, 28))
-    gl.uniform4fv(uCrtCenter, options.uniformData.subarray(28, 32))
+    gl.uniform4fv(uKeyLightDir, options.uniformData, 20, 4)
+    gl.uniform4fv(uFillLightDir, options.uniformData, 24, 4)
+    gl.uniform4fv(uCrtCenter, options.uniformData, 28, 4)
 
     gl.activeTexture(gl.TEXTURE0)
     gl.bindTexture(gl.TEXTURE_2D, atlasTex)
@@ -1685,18 +1649,24 @@ export const createWebGl2Backend = (
     gl.uniform1f(uTouchNarrow, options.uniformData[34] ?? 0)
 
     if (staticSlot.indexCount > 0) {
+      const first = full ? 0 : staticSlot.indexCount - DesktopGlassIndices
       gl.bindVertexArray(staticSlot.vao)
       gl.drawElements(
         gl.TRIANGLES,
-        mobile ? staticSlot.indexCount - MobileGlassIndices : staticSlot.indexCount,
+        staticSlot.indexCount - first - (mobile ? MobileGlassIndices : 0),
         gl.UNSIGNED_INT,
-        0
+        first * Uint32Array.BYTES_PER_ELEMENT
       )
     }
 
     if (dynOpaqueSlot.indexCount > 0) {
       gl.bindVertexArray(dynOpaqueSlot.vao)
-      gl.drawElements(gl.TRIANGLES, dynOpaqueSlot.indexCount, gl.UNSIGNED_INT, 0)
+      gl.drawElements(
+        gl.TRIANGLES,
+        full ? dynOpaqueSlot.indexCount : BadgeIndices,
+        gl.UNSIGNED_INT,
+        full ? 0 : options.badgeOffset * Uint32Array.BYTES_PER_ELEMENT
+      )
     }
   }
 
@@ -1742,8 +1712,8 @@ export const createWebGl2Backend = (
   }
 
   const renderFrame = (options: RackFrame): void => {
-    const full = !mobile || options.rackDirty || !backdropReady
-    gl.bindFramebuffer(gl.FRAMEBUFFER, backdrop?.frame ?? null)
+    const full = options.rackDirty || !backdropReady
+    gl.bindFramebuffer(gl.FRAMEBUFFER, backdrop.frame)
     gl.viewport(0, 0, canvas.width, canvas.height)
     gl.enable(gl.DEPTH_TEST)
     gl.depthFunc(gl.LEQUAL)
@@ -1751,8 +1721,8 @@ export const createWebGl2Backend = (
     gl.disable(gl.BLEND)
     gl.disable(gl.CULL_FACE)
 
-    if (full) {
-      drawHardware(options)
+    if (full || !mobile) {
+      drawHardware(options, full)
     }
 
     if (mobile) {
@@ -1771,12 +1741,12 @@ export const createWebGl2Backend = (
     }
 
     gl.bindVertexArray(null)
-    backdrop?.present()
+    backdrop.present()
     backdropReady = true
   }
 
   const dispose = (): void => {
-    backdrop?.dispose()
+    backdrop.dispose()
     gl.deleteProgram(glass)
     gl.deleteProgram(program)
     gl.deleteTexture(atlasTex)

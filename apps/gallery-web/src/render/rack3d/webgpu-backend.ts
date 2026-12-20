@@ -1,8 +1,9 @@
 import { stars } from "#domain/badges"
 
+import { BadgeIndices } from "./badge-sheet.ts"
 import type { CrtDirtyRect } from "./crt-texture.ts"
 import type { MeshData } from "./geometry.ts"
-import { MatId, MobileGlassIndices, VertexStrideBytes } from "./geometry.ts"
+import { DesktopGlassIndices, MatId, MobileGlassIndices, VertexStrideBytes } from "./geometry.ts"
 import {
   MagazineLightField,
   PostitRect,
@@ -33,6 +34,7 @@ export interface RackFrame {
   readonly dynamicOpaque: MeshData
   readonly dynamicTransparent: MeshData
   readonly rackDirty: boolean
+  readonly badgeOffset: number
 }
 
 export interface RackGpuBackend {
@@ -1217,13 +1219,14 @@ const encodeMipChain = (
   device: GPUDevice,
   pipeline: GPURenderPipeline,
   chain: MipChainState,
-  regions: readonly AtlasPixelRect[] | null
+  regions: readonly AtlasPixelRect[] | null,
+  frameEncoder?: GPUCommandEncoder
 ): void => {
   if (chain.targetViews.length === 0) {
     return
   }
 
-  const encoder = device.createCommandEncoder()
+  const encoder = frameEncoder ?? device.createCommandEncoder()
 
   for (let i = 0; i < chain.targetViews.length; i += 1) {
     const view = chain.targetViews[i]
@@ -1271,7 +1274,9 @@ const encodeMipChain = (
     pass.end()
   }
 
-  device.queue.submit([encoder.finish()])
+  if (frameEncoder === undefined) {
+    device.queue.submit([encoder.finish()])
+  }
 }
 
 interface DeltaUploadSlot {
@@ -1623,6 +1628,8 @@ export const createWebGpuBackend = (
     encodeMipChain(device, mipPipeline, mips, regions)
   }
 
+  let pendingCrtMips: CrtDirtyRect | null | undefined
+
   const uploadCrtTexture = (src: HTMLCanvasElement | ImageData, dirtyRect: CrtDirtyRect | null): void => {
     const { x, y, w, h } = dirtyRect ?? { x: 0, y: 0, w: src.width, h: src.height }
 
@@ -1633,14 +1640,12 @@ export const createWebGpuBackend = (
     }
 
     device.queue.copyExternalImageToTexture(
-      { source: src },
+      { source: src, origin: mobile ? { x: 0, y: 0 } : { x, y } },
       { texture: crtTexture, origin: { x, y }, premultipliedAlpha: true },
       [w, h]
     )
 
-    if (crtMips !== null) {
-      encodeMipChain(device, mipPipeline, crtMips, null)
-    }
+    pendingCrtMips = dirtyRect
   }
 
   const uploadStaticMesh = (mesh: MeshData): void => {
@@ -1684,22 +1689,27 @@ export const createWebGpuBackend = (
   let lastOpaque: MeshData | null = null
   let lastTransparent: MeshData | null = null
 
+  const drawOpaque = (pass: GPURenderPassEncoder, options: RackFrame, full: boolean): void => {
+    pass.setPipeline(opaquePipeline)
+    pass.setBindGroup(0, opaqueGroup)
+
+    if (staticVbo !== null && staticIbo !== null && staticIndexCount > 0) {
+      pass.setVertexBuffer(0, staticVbo)
+      pass.setIndexBuffer(staticIbo, "uint32")
+      const first = full ? 0 : staticIndexCount - DesktopGlassIndices
+      pass.drawIndexed(staticIndexCount - first - (mobile ? MobileGlassIndices : 0), 1, first)
+    }
+
+    if (dynOpaqueVbo.buffer !== null && dynOpaqueIbo.buffer !== null && options.dynamicOpaque.indexCount > 0) {
+      pass.setVertexBuffer(0, dynOpaqueVbo.buffer)
+      pass.setIndexBuffer(dynOpaqueIbo.buffer, "uint32")
+      pass.drawIndexed(full ? options.dynamicOpaque.indexCount : BadgeIndices, 1, full ? 0 : options.badgeOffset)
+    }
+  }
+
   const drawScene = (pass: GPURenderPassEncoder, options: RackFrame, full: boolean): void => {
-    if (full) {
-      pass.setPipeline(opaquePipeline)
-      pass.setBindGroup(0, opaqueGroup)
-
-      if (staticVbo !== null && staticIbo !== null && staticIndexCount > 0) {
-        pass.setVertexBuffer(0, staticVbo)
-        pass.setIndexBuffer(staticIbo, "uint32")
-        pass.drawIndexed(mobile ? staticIndexCount - MobileGlassIndices : staticIndexCount)
-      }
-
-      if (dynOpaqueVbo.buffer !== null && dynOpaqueIbo.buffer !== null && options.dynamicOpaque.indexCount > 0) {
-        pass.setVertexBuffer(0, dynOpaqueVbo.buffer)
-        pass.setIndexBuffer(dynOpaqueIbo.buffer, "uint32")
-        pass.drawIndexed(options.dynamicOpaque.indexCount)
-      }
+    if (full || !mobile) {
+      drawOpaque(pass, options, full)
     }
 
     if (glassPipeline !== null && glassGroup !== null && staticVbo !== null && staticIbo !== null) {
@@ -1727,7 +1737,7 @@ export const createWebGpuBackend = (
   const renderFrame = (options: RackFrame): void => {
     const target = ensureTargets(canvas.width, canvas.height)
     const { color, depth, backdrop } = target
-    const full = backdrop === null || !target.initialized || options.rackDirty
+    const full = !target.initialized || options.rackDirty
     device.queue.writeBuffer(uniformBuffer, 0, options.uniformData)
 
     if (full) {
@@ -1738,6 +1748,12 @@ export const createWebGpuBackend = (
     }
 
     const encoder = device.createCommandEncoder()
+
+    if (pendingCrtMips !== undefined && crtMips !== null) {
+      encodeMipChain(device, mipPipeline, crtMips, pendingCrtMips === null ? null : [pendingCrtMips], encoder)
+      pendingCrtMips = undefined
+    }
+
     const current = context.getCurrentTexture()
     const output = backdrop?.view ?? current.createView()
 
@@ -1747,14 +1763,14 @@ export const createWebGpuBackend = (
           ...(color === null ? { view: output } : { view: color.view, resolveTarget: output }),
           clearValue: { r: 0.1176, g: 0.1216, b: 0.1294, a: 1 },
           loadOp: full ? "clear" : "load",
-          storeOp: mobile ? "store" : "discard",
+          storeOp: "store",
         },
       ],
       depthStencilAttachment: {
         view: depth.view,
         depthClearValue: 1,
         depthLoadOp: full ? "clear" : "load",
-        depthStoreOp: mobile ? "store" : "discard",
+        depthStoreOp: "store",
       },
     })
 

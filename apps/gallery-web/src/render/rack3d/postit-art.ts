@@ -1427,9 +1427,9 @@ const renderPaperPixels = (
       const edgeV = edgeWave[x] ?? 0.145
       const adhMask = 1 - smoothstep01(edgeV - 0.01, edgeV + 0.007, v)
       const distEdge = (v - edgeV) / 0.0042
-      const lipShadow = Math.exp(-distEdge * distEdge)
+      const lipShadow = Math.abs(distEdge) < 28 ? Math.exp(-distEdge * distEdge) : 0
       const distStep = (v - (edgeV + 0.005)) / 0.0036
-      const lipSheen = Math.exp(-distStep * distStep)
+      const lipSheen = Math.abs(distStep) < 28 ? Math.exp(-distStep * distStep) : 0
 
       const dyeWeight = Math.max(0, -formation) + adhMask * 0.24
       const lightWeight = Math.max(0, formation)

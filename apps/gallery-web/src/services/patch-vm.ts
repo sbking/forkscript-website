@@ -1,6 +1,4 @@
 import type { Json, VmError } from "@forkscript-website/forkscript-runtime"
-// oxlint-disable-next-line anti-slop-effect/no-service-constructor-imports -- makeGuestRuntime is the synchronous VM boundary wrapped directly by the PatchVm service layer.
-import { makeGuestRuntime } from "@forkscript-website/forkscript-runtime"
 import { isTerminalWorkerChannelError, makeWorkerChannel } from "@forkscript-website/forkscript-runtime/WorkerChannel"
 import type {
   WorkerChannel,
@@ -13,9 +11,7 @@ import { Clock, Context, Deferred, Effect, Exit, Fiber, Layer, Match, Schema, Sc
 import type { PatchRun, PatchRunRequest } from "#domain/patchbay"
 import { PatchFailed, PatchProtocol, PatchRunRequestSchema, PatchRunResultSchema } from "#domain/patchbay"
 
-import { patchbayProgram } from "../guest/patchbay.guest.bundle.ts"
-
-const RunBudget = { timeout: "10 seconds", maxOutputBytes: 2 * 1024 * 1024 } as const
+import type { createPatchRuntime } from "./patch-runtime.ts"
 
 export const PatchRunCacheSize = 64
 
@@ -100,11 +96,7 @@ export interface PatchVmApi {
 }
 
 export const makeInlinePatchVm: Effect.Effect<PatchVmApi> = Effect.sync(() => {
-  const vm = makeGuestRuntime({
-    timeout: RunBudget.timeout,
-    maxOutputBytes: RunBudget.maxOutputBytes,
-  })
-
+  let execute: ReturnType<typeof createPatchRuntime> | undefined
   const cache = makePatchRunCache(PatchRunCacheSize)
 
   const runPatch = Effect.fn("PatchVm.runPatch", { attributes: { kind: "inline" } })(function* runInline(
@@ -125,11 +117,17 @@ export const makeInlinePatchVm: Effect.Effect<PatchVmApi> = Effect.sync(() => {
       return cached
     }
 
-    const started = yield* Clock.currentTimeMillis
+    if (execute === undefined) {
+      const module = yield* Effect.tryPromise({
+        try: () => import("./patch-runtime.ts"),
+        catch: () => new PatchFailed({ message: "Could not load the patch runtime." }),
+      })
 
-    const raw = yield* vm
-      .execute(patchbayProgram, { bindings: { config: patchConfigOf(request) } })
-      .pipe(Effect.mapError(vmFailure))
+      execute ??= module.createPatchRuntime()
+    }
+
+    const started = yield* Clock.currentTimeMillis
+    const raw = yield* execute(patchConfigOf(request)).pipe(Effect.mapError(vmFailure))
 
     const result = yield* decodeResult(raw).pipe(
       Effect.mapError(

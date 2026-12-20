@@ -1072,14 +1072,6 @@ export const buildStaticHardwareMesh = (
 
   addCrtHood(mb, layout.crtBezelRect, layout.crtGlassRect)
 
-  const addGlass = () => {
-    addCurvedCrtDome(mb, layout.crtGlassRect, -0.24, layout.mode === "portrait" ? 0.27 : 0.34)
-  }
-
-  if (detail === "full") {
-    addGlass()
-  }
-
   addCartridgeSlotHardware(mb, layout)
 
   for (const jack of layout.jacks) {
@@ -1103,9 +1095,7 @@ export const buildStaticHardwareMesh = (
 
   addMagazine(mb, layout)
 
-  if (detail === "mobile") {
-    addGlass()
-  }
+  addCurvedCrtDome(mb, layout.crtGlassRect, -0.24, layout.mode === "portrait" ? 0.27 : 0.34)
 
   return mb.build()
 }

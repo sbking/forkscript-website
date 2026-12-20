@@ -1853,10 +1853,18 @@ const MountRack3dCanvas = Mount.makeStream(
           renderNow(lastClock + Math.min(Math.max(delta, 0), 40))
         }
 
+        let inView = true
+
+        const canAnimate = () =>
+          !args.reducedMotion &&
+          !isFullscreenIdle() &&
+          !document.hidden &&
+          (inView || liveSession !== null || args.activeBadge !== null)
+
         const onFrame = (ts: number) => {
           frameHandle = null
 
-          if (args.reducedMotion || isFullscreenIdle()) {
+          if (!canAnimate()) {
             lastFrameTs = null
 
             return
@@ -1868,7 +1876,7 @@ const MountRack3dCanvas = Mount.makeStream(
         }
 
         const ensureFrameLoop = () => {
-          if (frameHandle === null && !args.reducedMotion && !isFullscreenIdle()) {
+          if (frameHandle === null && canAnimate()) {
             frameHandle = requestAnimationFrame(onFrame)
           }
         }
@@ -2086,12 +2094,35 @@ const MountRack3dCanvas = Mount.makeStream(
           }
         }
 
+        const visibilityChanged = () => {
+          if (canAnimate()) {
+            ensureFrameLoop()
+          } else if (frameHandle !== null) {
+            cancelAnimationFrame(frameHandle)
+            frameHandle = null
+            lastFrameTs = null
+          }
+        }
+
+        const visibility =
+          typeof IntersectionObserver === "undefined"
+            ? null
+            : new IntersectionObserver((entries) => {
+                inView = entries.at(-1)?.isIntersecting ?? true
+                visibilityChanged()
+              })
+
+        visibility?.observe(canvas)
+        document.addEventListener("visibilitychange", visibilityChanged)
+
         renderer.resize()
         renderNow(0, true)
         ensureFrameLoop()
 
         yield* Effect.addFinalizer(() =>
           Effect.sync(() => {
+            visibility?.disconnect()
+            document.removeEventListener("visibilitychange", visibilityChanged)
             readout?.dispose()
             clearHistoryVerifyRaf()
             unmountLiveIframe()

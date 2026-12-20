@@ -5785,7 +5785,7 @@ export const crtTextureKey = (state: CrtTextureState): string => `${crtStaticLay
 export type CrtDirtyRect = RectBox
 
 export const crtGhostRect = (state: CrtTextureState, size: number): CrtDirtyRect | null => {
-  if (!state.isTouchNarrow || !isGhostAnimating(state)) {
+  if ((!state.isTouchNarrow && state.run?.request.programId !== "maze") || !isGhostAnimating(state)) {
     return null
   }
 

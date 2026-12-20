@@ -1,11 +1,11 @@
-import { Duration, Effect } from "effect"
+import { Duration, Effect, Fiber } from "effect"
 
 import { workById, works } from "#domain/catalog"
 import { resolvePatch } from "#domain/patchbay"
 
 import benchUrl from "./assets/bench-irradiance.png?url"
 import probeUrl from "./assets/studio-probe.png?url"
-import { badgeLanding } from "./badge-sheet.ts"
+import { BadgeIndices, badgeLanding } from "./badge-sheet.ts"
 import type { BadgeLanding } from "./badge-sheet.ts"
 import type {
   CrtAnimationFrame,
@@ -23,6 +23,7 @@ import {
   paintCrtTexture,
   pickCrtTraceAtUv,
 } from "./crt-texture.ts"
+import { DesktopGlassIndices } from "./geometry.ts"
 import type { ChassisFontPreset, RackLayoutMode, RackLayoutSpec } from "./layout.ts"
 import {
   getRackLayout,
@@ -479,6 +480,10 @@ export const createRack3dRenderer = (
     let display = displayFor(initialMode)
     let crtCanvas = createCrtCanvas(display.crtSize)
 
+    const fonts = globalThis.document?.fonts
+    const specs = [...SharpieFontSpecs, ...fontPreset.preloadSpecs]
+    const loadFonts = Effect.promise(() => Promise.allSettled(specs.map((spec) => fonts.load(spec))))
+    const loading = fonts === undefined ? null : yield* Effect.forkDetach(loadFonts, { startImmediately: true })
     const factory = yield* initBackendEffect(canvas)
 
     const createBackend = () =>
@@ -500,6 +505,13 @@ export const createRack3dRenderer = (
     let crtCtx = crtCanvas.getContext("2d")
     canvas.dataset.renderer = kind
     canvas.dataset.fontPreset = fontPreset.id
+
+    const fontsReady =
+      loading === null ||
+      (yield* Fiber.await(loading).pipe(
+        Effect.as(true),
+        Effect.timeoutOrElse({ duration: "20 millis", orElse: () => Effect.succeed(false) })
+      ))
 
     uploadStickerAtlas(backend, fontPreset)
 
@@ -594,7 +606,19 @@ export const createRack3dRenderer = (
     let uploadedTopKey = ""
     let uploadedNextKey = ""
 
+    let preparedPaper: PaperVariant | null = null
+
     const updatePaper = (index: number, copied: "npm" | "cargo" | null, peelHover: boolean, peeling: boolean): void => {
+      if (
+        !peeling &&
+        preparedPaper?.index === index &&
+        preparedPaper.copied === copied &&
+        preparedPaper.peelHover === peelHover
+      ) {
+        return
+      }
+
+      preparedPaper = null
       const count = PostitTitles.length
       const top: PaperVariant = { index, copied, peelHover, top: true }
       const next: PaperVariant = { index: (index + 1) % count, copied: null, peelHover: false, top: false }
@@ -622,6 +646,10 @@ export const createRack3dRenderer = (
             ]
           : [{ ...top, peelHover: !peelHover }]
       )
+
+      if (!peeling) {
+        preparedPaper = top
+      }
     }
 
     const rig = createCameraRig(currentLayout)
@@ -660,6 +688,7 @@ export const createRack3dRenderer = (
     let lastMatrices: RackCameraMatrices = computeCameraMatrices(rig, cssWidth, cssHeight, currentLayout)
 
     const invalidateFonts = (): void => {
+      preparedPaper = null
       paperCanvases.clear()
       uploadedTopKey = ""
       uploadedNextKey = ""
@@ -671,30 +700,21 @@ export const createRack3dRenderer = (
       uploadStickerAtlas(backend, fontPreset)
     }
 
-    const primeWebFontsEffect = Effect.gen(function* loadCanvasWebFonts() {
-      const fonts = globalThis.document?.fonts
+    if (!fontsReady && loading !== null) {
+      yield* Effect.forkDetach(
+        Fiber.await(loading).pipe(
+          Effect.andThen(
+            Effect.sync(() => {
+              if (!disposed) {
+                invalidateFonts()
+                onFontsReady?.()
+              }
+            })
+          )
+        )
+      )
+    }
 
-      if (fonts === undefined) {
-        return
-      }
-
-      const specs = [...SharpieFontSpecs, ...fontPreset.preloadSpecs]
-      yield* Effect.tryPromise({
-        try: () => Promise.allSettled(specs.map((spec) => fonts.load(spec))),
-        catch: () => null,
-      }).pipe(Effect.orElseSucceed(() => null))
-      yield* Effect.tryPromise({
-        try: () => fonts.ready,
-        catch: () => null,
-      }).pipe(Effect.orElseSucceed(() => null))
-
-      if (!disposed) {
-        invalidateFonts()
-        onFontsReady?.()
-      }
-    })
-
-    yield* Effect.forkDetach(primeWebFontsEffect)
     yield* Effect.forkDetach(
       Effect.sleep(Duration.millis(PaperWarmDelayMs)).pipe(
         Effect.andThen(
@@ -874,8 +894,10 @@ export const createRack3dRenderer = (
       }
 
       if (update !== null) {
-        const src = paintCrtTexture(crtCtx, crtState, crtCache, update.dirtyRect, kind === "webgl2")
-        backend?.uploadCrtTexture(src, src === crtCanvas ? null : update.dirtyRect)
+        const region = display.isTouchNarrow ? update.dirtyRect : null
+        const src = paintCrtTexture(crtCtx, crtState, crtCache, region, kind === "webgl2")
+        const crop = !display.isTouchNarrow && kind === "webgpu"
+        backend?.uploadCrtTexture(src, crop || src !== crtCanvas ? update.dirtyRect : null)
       }
     }
 
@@ -888,7 +910,7 @@ export const createRack3dRenderer = (
       const zoom = state.launchingCartridge?.expandProgress ?? 0
       stepCameraRig(rig, dtSec, state.reducedMotion, currentLayout)
 
-      if (display.isTouchNarrow && !state.reducedMotion && !cameraMoving()) {
+      if (!state.reducedMotion && !cameraMoving()) {
         rig.yaw = rig.targetYaw + rig.orbitYaw
         rig.pitch = rig.targetPitch + rig.orbitPitch
       }
@@ -912,6 +934,31 @@ export const createRack3dRenderer = (
       }
 
       return Math.min(1, (uniformData[33] ?? 0) + (reducedMotion ? 1 : dtSec * 5))
+    }
+
+    const submitFrame = (target: RackGpuBackend, meshes: DynamicHardwareMeshes, retriggerPulse: number) => {
+      const badgeOffset = dyn.restingFrame?.under.opaque.indexCount
+
+      const rackDirty =
+        (!display.isTouchNarrow && badgeOffset === undefined) ||
+        backdrop.needsRender(meshes, lastMatrices, uniformData[33] ?? 0, retriggerPulse)
+
+      if (profile !== null) {
+        profile.dpr = display.dpr
+        profile.mode = rackDirty ? "full" : "fast"
+        const animatedTriangles = display.isTouchNarrow ? 2 : (DesktopGlassIndices + BadgeIndices) / 3
+        profile.triangles = rackDirty
+          ? staticTriangles + (meshes.opaque.indexCount + meshes.transparent.indexCount) / 3
+          : animatedTriangles
+      }
+
+      target.renderFrame({
+        badgeOffset: badgeOffset ?? 0,
+        rackDirty,
+        uniformData,
+        dynamicOpaque: meshes.opaque,
+        dynamicTransparent: meshes.transparent,
+      })
     }
 
     const render = (state: RackSceneState, dtSec: number): ProjectedUiAnchors => {
@@ -970,23 +1017,7 @@ export const createRack3dRenderer = (
         uniformData.set(dyn.cableShadow, 36)
         uniformData.set(dyn.cableShadowBounds, 36 + dyn.cableShadow.length)
 
-        const rackDirty =
-          !display.isTouchNarrow || backdrop.needsRender(meshes, lastMatrices, uniformData[33], retriggerPulse)
-
-        if (profile !== null) {
-          profile.dpr = display.dpr
-          profile.mode = rackDirty ? "full" : "fast"
-          profile.triangles = rackDirty
-            ? staticTriangles + (meshes.opaque.indexCount + meshes.transparent.indexCount) / 3
-            : 2
-        }
-
-        backend.renderFrame({
-          rackDirty,
-          uniformData,
-          dynamicOpaque: meshes.opaque,
-          dynamicTransparent: meshes.transparent,
-        })
+        submitFrame(backend, meshes, retriggerPulse)
       }
 
       return projectAnchors(

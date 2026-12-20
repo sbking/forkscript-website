@@ -40,6 +40,7 @@ import {
   traceBottomDetails,
 } from "../src/render/rack3d/crt-texture.ts"
 import {
+  DesktopGlassIndices,
   addCartridge,
   addPaperSheet,
   paperHeightOf,
@@ -1427,6 +1428,13 @@ describe("Rack3D texture invalidation and recessed code glass", () => {
     assert.isTrue(shouldApplyRackParallax("pen"))
   })
 
+  it("ends desktop hardware with the complete CRT dome for settled redraws", () => {
+    const mesh = buildStaticHardwareMesh(LandscapeLayout)
+    const glass = mesh.indices.filter((i) => mesh.vertices[i * VertexStrideFloats + 8] === MatId.crtGlass)
+    assert.strictEqual(glass.length, DesktopGlassIndices)
+    assert.deepStrictEqual(mesh.indices.slice(-DesktopGlassIndices), glass)
+  })
+
   it("keeps mobile glass at the end of the static buffer and reuses settled controls during a drag", () => {
     const layout = PortraitLayout
     assert.strictEqual(layout.atlasWidth, 1536)
@@ -1739,7 +1747,15 @@ it.layer(PatchVm.layerInline)("CRT layers and trace picking across all four scop
           }
         }
 
-        assert.isNull(crtGhostRect({ ...state, isTouchNarrow: false }, target.width))
+        const desktop = crtGhostRect({ ...state, isTouchNarrow: false, aspectRatio: 7.58 / 8.81 }, 1280)
+
+        if (programId === "maze") {
+          assert.isNotNull(desktop)
+          assert.isBelow((desktop?.w ?? 1280) * (desktop?.h ?? 1280), (1280 * 1280) / 2)
+        } else {
+          assert.isNull(desktop)
+        }
+
         assert.isNull(crtGhostRect({ ...state, hoveredTraceId: 0 }, target.width))
         const upload = createCrtUploadTracker()
         assert.deepStrictEqual(upload(state, false), { dirtyRect: null })

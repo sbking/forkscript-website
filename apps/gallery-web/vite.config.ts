@@ -22,5 +22,6 @@ export default defineConfig({
   },
   worker: {
     format: "es",
+    rolldownOptions: { output: { codeSplitting: false } },
   },
 })

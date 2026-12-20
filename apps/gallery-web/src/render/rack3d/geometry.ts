@@ -21,6 +21,12 @@ import type { TubeFrame } from "./verlet3d.ts"
 
 export const MobileGlassIndices = 6
 
+const DomeColumns = 24
+
+const DomeRows = 20
+
+export const DesktopGlassIndices = DomeColumns * DomeRows * 6
+
 export const VertexStrideFloats = 12
 
 export const VertexStrideBytes = VertexStrideFloats * 4
@@ -1643,8 +1649,8 @@ export const addCurvedCrtDome = (mb: MeshWriter, rect: Rect2D, zEdge: number, bu
     return
   }
 
-  const cols = 24
-  const rows = 20
+  const cols = DomeColumns
+  const rows = DomeRows
   const w = rect.x1 - rect.x0
   const h = rect.y1 - rect.y0
   const grid: number[] = []

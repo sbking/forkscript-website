@@ -1,6 +1,6 @@
 import { assert, describe, it } from "@effect/vitest"
 
-import { addBadgeSheets, badgeLanding, badgeMaterials } from "../src/render/rack3d/badge-sheet.ts"
+import { BadgeIndices, addBadgeSheets, badgeLanding, badgeMaterials } from "../src/render/rack3d/badge-sheet.ts"
 import { MatId, createMeshBuilder, VertexStrideFloats } from "../src/render/rack3d/geometry.ts"
 import { badgeRects, LandscapeLayout, PortraitLayout, worldToAtlasUvFor } from "../src/render/rack3d/layout.ts"
 import { add3, dot3, norm3, projectWorldPoint, scale3, sub3, vec3 } from "../src/render/rack3d/math3d.ts"
@@ -18,6 +18,7 @@ describe("component sticker sheets", () => {
       addBadgeSheets(lifted, layout, [{ badge: "effect", lift: 0.27, tilt: 0, travel: 0, landing: null }])
       const rest = flat.build()
       const curl = lifted.build()
+      assert.strictEqual(rest.indexCount, BadgeIndices)
       assert.strictEqual(VertexStrideFloats, 12)
       assert.deepStrictEqual(rest.indices, curl.indices)
       const rects = badgeRects(layout)
