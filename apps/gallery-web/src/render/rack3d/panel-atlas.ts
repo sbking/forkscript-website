@@ -1648,23 +1648,6 @@ const drawBadge = (ctx: CanvasRenderingContext2D, proj: AtlasProjector, rect: Re
   ctx.clip()
 
   if (badge === "effect") {
-    const prism = ctx.createLinearGradient(10, 0, 155, 85)
-    prism.addColorStop(0, "#5759fd55")
-    prism.addColorStop(0.26, "#19c4ff44")
-    prism.addColorStop(0.44, "#152a7600")
-    prism.addColorStop(0.75, "#7841ed55")
-    prism.addColorStop(1, "#15c8ec44")
-    ctx.fillStyle = prism
-    ctx.fillRect(0, 0, 180, 100)
-    const colors = ["#44eaff", "#ad82ff", "#ffd97f"]
-
-    for (let i = 1; i < 94; i += 1) {
-      ctx.fillStyle = colors[i % 3] ?? "#fff"
-      ctx.globalAlpha = 0.35 + (i % 5) * 0.13
-      ctx.fillRect((i * 53) % 179, (i * i * 29) % 97, 1 + (i % 3), 2.5)
-    }
-
-    ctx.globalAlpha = 1
     const fillStar = ctx.fill.bind(ctx, new Path2D(glints))
 
     for (const [x, y, scale, color] of stars) {
@@ -1679,28 +1662,9 @@ const drawBadge = (ctx: CanvasRenderingContext2D, proj: AtlasProjector, rect: Re
     ctx.fillStyle = metal
     ctx.fillRect(8, 57, 164, 4)
   } else if (badge === "effect-ui") {
-    const chrome = ctx.createLinearGradient(0, 54, 180, 98)
-    chrome.addColorStop(0, "#9ca6b2")
-    chrome.addColorStop(0.38, "#edf4fc")
-    chrome.addColorStop(0.8, "#cfd6de")
-    chrome.addColorStop(1, "#9ca6b2")
-    ctx.fillStyle = chrome
+    ctx.fillStyle = "#b8c2cf"
     ctx.fillRect(0, 54, 180, 46)
-    ctx.fillStyle = "#39404833"
-
-    for (let y = 55; y < 99; y += 2) {
-      ctx.fillRect(0, y, 180, 0.7)
-    }
   } else if (badge === "alchemy") {
-    ctx.strokeStyle = "#ecd09933"
-    ctx.beginPath()
-
-    for (let x = -100; x < 180; x += 5) {
-      ctx.moveTo(x, 100)
-      ctx.lineTo(x + 100, 0)
-    }
-
-    ctx.stroke()
     ctx.fillStyle = "#171812"
     ctx.fillRect(0, 61, 180, 33)
   } else {

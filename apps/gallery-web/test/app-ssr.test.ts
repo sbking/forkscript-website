@@ -59,6 +59,14 @@ it.layer(appAt("/"), { buildPerTest: true })("App SSR, the Eurorack patchbay", (
         assert.strictEqual(play.root.model()?.activeBadge, id)
         yield* play.expect(byId("badge-card")).toHaveAttribute("aria-modal", "true")
         yield* play.expect(byId("insert-title")).toHaveText(title)
+
+        if (id === "effect-ui") {
+          yield* play.expect(byId("insert-subtitle")).toHaveText("APP FRAMEWORK · ALL 11 APPS")
+          yield* play
+            .expect(byId("badge-card"))
+            .toHaveText(/This entire 3D Eurorack gallery and all 10 live cartridge apps are built on @effect\/ui/u)
+        }
+
         yield* play.click(byId("close-badge"))
         assert.isNull(play.root.model()?.activeBadge)
         assert.strictEqual(play.root.model()?.codeTab, "code")

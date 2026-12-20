@@ -24,74 +24,65 @@ const source = "https://github.com/sbking/forkscript-website/blob/main/"
 const inserts = {
   effect: {
     number: "01",
-    subtitle: "HOST RUNTIME & FIBER ORCHESTRATION",
+    subtitle: "FIRST-CLASS EFFECT TS HOST BINDINGS",
     rows: [
       [
-        "Runtime",
-        "All 11 apps run guest bytecode through forkscript/effect. Effect v4 (4.1.7) also handles routing, queries and work in Web Workers.",
+        "forkscript/effect",
+        "First-class Effect v4 host bindings (while base forkscript stays zero-dependency). Host.fn and Host.fx return Effect<A, E, R> directly — no Promises in guest code, typed requirements, and fiber-safe cancellation.",
       ],
-      [
-        "Host calls",
-        "Context.Service names the service a guest needs. Host.fn exposes a call that returns Effect<A, E, R>, keeping the result, error and requirements typed.",
-      ],
-      ["Cancellation", "Interrupt the running fiber and the pending host call is interrupted with it."],
+      ["On this site", "This gallery and all 10 live apps run guest bytecode through forkscript/effect on Effect v4."],
     ],
     links: [
+      ["forkscript/effect", "https://github.com/sbking/forkscript#effect-ts-host-bridge"],
       ["effect.website", "https://effect.website"],
       ["guest-runtime.ts", `${source}packages/forkscript-runtime/src/guest-runtime.ts`],
     ],
   },
   "effect-ui": {
     number: "02",
-    subtitle: "APPLICATION ENGINE (ALL 11 APPS)",
+    subtitle: "APP FRAMEWORK · ALL 11 APPS",
     rows: [
       [
-        "Controls",
-        "Every cable, knob, toggle and program selection updates the rack’s @effect/ui model. The PatchExecution query runs the resulting patch.",
+        "This site",
+        "This entire 3D Eurorack gallery and all 10 live cartridge apps are built on @effect/ui — SSR on first load, then client hydration.",
       ],
       [
-        "Display",
-        "The server renders the first view. After hydration, Mount starts the WebGPU or WebGL2 stage and releases its resources when the rack unmounts.",
-      ],
-      [
-        "Cartridges",
-        "All ten cartridges use @effect/ui. The @effect/ui-kit controls include ForkFlow’s guide dialog and ForkDeck’s tabs.",
+        "Rack & UI kit",
+        "Cables, knobs, tabs, and Web Worker patch queries all live in @effect/ui state, with Mount driving the WebGPU/WebGL2 stage and @effect/ui-kit powering dialogs and tabs.",
       ],
     ],
     links: [
-      ["Effect-TS/ui on GitHub", "https://github.com/Effect-TS/ui"],
-      ["Inspect app.ts", `${source}apps/gallery-web/src/app.ts`],
+      ["Effect-TS/ui", "https://github.com/Effect-TS/ui"],
+      ["app.ts", `${source}apps/gallery-web/src/app.ts`],
     ],
   },
   psychoscript: {
     number: "03",
     subtitle: "UPSTREAM CONFINED BYTECODE VM (MIT)",
     rows: [
-      ["Origin", "ForkScript is an independent MIT-licensed fork of Anomaly’s PsychoScript."],
       [
-        "Interpreter",
-        "Anomaly built the confined bytecode interpreter at the heart of every demo on this rack. It runs guest code with only the capabilities the host grants it.",
+        "Origin",
+        "ForkScript is an independent MIT-licensed fork of Anomaly’s PsychoScript — the confined bytecode VM with pause and stack/heap snapshots powering every demo here.",
       ],
       [
-        "Suspension",
-        "PsychoScript can pause a running program and serialize its stack and heap into a portable snapshot. ForkScript builds on that work to explore several futures from the same pause.",
+        "Built on top",
+        "ForkScript adds algebraic effect handlers and multi-shot isolated branching on top of that resumable VM.",
       ],
     ],
-    links: [["anomalyco/psychoscript", "https://github.com/anomalyco/psychoscript"]],
+    links: [
+      ["anomalyco/psychoscript", "https://github.com/anomalyco/psychoscript"],
+      ["psychoscript.com", "https://psychoscript.com"],
+    ],
   },
   alchemy: {
     number: "04",
-    subtitle: "EFFECT-NATIVE CLOUDFLARE DEPLOY",
+    subtitle: "EFFECT-NATIVE INFRASTRUCTURE",
     rows: [
-      ["Build", "The site build packages all 11 apps and their static assets together for Cloudflare."],
       [
-        "Stack",
-        "A single 25-line Effect v4 stack in infra/alchemy.run.ts tells Alchemy v2 how to provision the Worker and attach the asset directory.",
+        "Deploy",
+        "All 11 apps on forkscript.com deploy to Cloudflare from a single 25-line Effect v4 stack in infra/alchemy.run.ts.",
       ],
-      [
-        "Routing",
-        "Alchemy deploys the Worker and binds the custom domain forkscript.com in production. Preview stages use workers.dev.",
-      ],
+      ["Why Alchemy", "Infrastructure is just typed Effect code — no Terraform HCL, YAML, or separate deploy scripts."],
     ],
     links: [
       ["alchemy.run", "https://alchemy.run"],
@@ -112,11 +103,34 @@ const ShowInsert = Mount.make("ShowInsert", {}, (dialog: HTMLDialogElement) =>
       }
     }
 
+    const slot = dialog.querySelector<HTMLElement>(".insert-foil")
+    const motion = globalThis.matchMedia("(prefers-reduced-motion: reduce)")
+
+    const sheen = (event: PointerEvent) => {
+      if (motion.matches || !slot) {
+        return
+      }
+
+      const rect = dialog.getBoundingClientRect()
+      const sweep = (event.clientX - rect.left) / rect.width
+      const tilt = (event.clientY - rect.top) / rect.height
+      slot.style.setProperty("--foil-x", `${120 - 140 * sweep}%`)
+      slot.style.setProperty("--foil-y", `${105 - 110 * tilt}%`)
+    }
+
+    const backend = document.querySelector<HTMLCanvasElement>("#rack3d-canvas")?.dataset.renderer
+
+    if (!motion.matches && (backend === "webgpu" || backend === "webgl2")) {
+      dialog.style.setProperty("--arrival", "0")
+    }
+
+    dialog.addEventListener("pointermove", sheen)
     dialog.addEventListener("click", backdrop)
     dialog.addEventListener("close", dismiss, { once: true })
     dialog.showModal()
 
     return Effect.sync(() => {
+      dialog.removeEventListener("pointermove", sheen)
       dialog.removeEventListener("click", backdrop)
       dialog.removeEventListener("close", dismiss)
       dialog.close()

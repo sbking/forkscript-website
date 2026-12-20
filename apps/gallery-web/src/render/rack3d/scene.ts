@@ -23,6 +23,8 @@ import {
   resolvePatch,
 } from "#domain/patchbay"
 
+import { addBadgeSheets } from "./badge-sheet.ts"
+import type { BadgePose } from "./badge-sheet.ts"
 import { smootherStep, stepToggleThrow } from "./controls.ts"
 import type { ToggleThrow, CartridgeLaunchPhase } from "./controls.ts"
 import type { MeshWriter, MeshBuilder, MeshData, RgbColor, HardwareDetail } from "./geometry.ts"
@@ -145,6 +147,7 @@ export interface LaunchingCartridge3D {
 }
 
 export interface RackSceneState {
+  readonly badgePoses?: readonly BadgePose[]
   readonly noteCopied?: "npm" | "cargo" | null
   readonly noteIndex?: number
   readonly noteLift?: number
@@ -357,13 +360,11 @@ const addCartridgeSlotHardware = (mb: MeshBuilder, layout: RackLayoutSpec): void
     addBeveledBox(fascia, {
       ...rect,
       z0: -0.048,
-      z1: BadgeFaceZ,
-      bevel: 0.005,
-      frontMat: MatId.darkAtlas,
+      z1: BadgeFaceZ - 0.014,
+      bevel: 0.003,
+      frontMat: MatId.darkAnodized,
       sideMat: MatId.darkAnodized,
       color: [0.09, 0.09, 0.1],
-      atlasFront: true,
-      layout,
     })
   }
 
@@ -2256,8 +2257,8 @@ const samePanelHardware = (a: RackSceneState, b: RackSceneState) =>
 const sameDialHardware = (a: RackSceneState, b: RackSceneState) =>
   a.budgetLimit === b.budgetLimit && a.samples === b.samples && a.run === b.run
 
-const sameNotePaper = (a: RackSceneState, b: RackSceneState) =>
-  a.noteIndex === b.noteIndex && a.noteLift === b.noteLift && a.notePeel === b.notePeel
+const sameSheets = (a: RackSceneState, b: RackSceneState) =>
+  a.badgePoses === b.badgePoses && a.noteIndex === b.noteIndex && a.noteLift === b.noteLift && a.notePeel === b.notePeel
 
 const sameUnderPaper = (a: RackSceneState, b: RackSceneState) =>
   a.noteIndex === b.noteIndex && a.notePeel === b.notePeel
@@ -2275,7 +2276,9 @@ const addUnderPaper = (ob: MeshBuilder, state: RackSceneState, layout: RackLayou
   addPaperSheet(ob, 1, 0, notePeel, false, noteIndex)
 }
 
-const addTopPaper = (ob: MeshBuilder, tb: MeshBuilder, state: RackSceneState, layout: RackLayoutSpec): void => {
+const addSheets = (ob: MeshBuilder, tb: MeshBuilder, state: RackSceneState, layout: RackLayoutSpec): void => {
+  addBadgeSheets(ob, layout, state.badgePoses)
+
   if (layout.mode !== "landscape") {
     return
   }
@@ -2287,7 +2290,7 @@ const addTopPaper = (ob: MeshBuilder, tb: MeshBuilder, state: RackSceneState, la
   addPaperSheet(ob, 0, noteLift, notePeel, false, noteIndex)
 }
 
-const rewriteNotePaper = (
+const rewriteSheets = (
   dyn: DynamicHardwareState,
   state: RackSceneState,
   layout: RackLayoutSpec,
@@ -2304,7 +2307,7 @@ const rewriteNotePaper = (
     }
   }
 
-  addTopPaper(dyn.opaqueBuilder, dyn.transparentBuilder, state, layout)
+  addSheets(dyn.opaqueBuilder, dyn.transparentBuilder, state, layout)
 
   return sameMeshesExtent(buildMeshes(dyn), cached.head)
 }
@@ -2370,14 +2373,14 @@ const reuseRestingFrame = (
     return null
   }
 
-  const samePaper = sameNotePaper(cached.state, state)
+  const sameSheetPose = sameSheets(cached.state, state)
   const sameDial = sameDialHardware(cached.state, state)
 
-  if (samePaper && sameDial) {
+  if (sameSheetPose && sameDial) {
     return cached.meshes
   }
 
-  if (!samePaper && !rewriteNotePaper(dyn, state, layout, cached)) {
+  if (!sameSheetPose && !rewriteSheets(dyn, state, layout, cached)) {
     return null
   }
 
@@ -2390,7 +2393,7 @@ const reuseRestingFrame = (
     dial = addDialHardware(dyn, state, layout)
   }
 
-  const head = samePaper ? undefined : cached.head
+  const head = sameSheetPose ? undefined : cached.head
 
   const meshes = {
     opaque: dyn.opaqueBuilder.build(cached.prefix.opaque, head?.opaque, sameDial),
@@ -2469,7 +2472,7 @@ const buildMobileHardware = (
 
   const matching = canReuseMobileControls(cached, state, layout)
 
-  const keepDials = matching && sameDialHardware(cached.state, state)
+  const keepDials = matching && sameDialHardware(cached.state, state) && cached.state.badgePoses === state.badgePoses
   const keepCables = matching && settled && hasIdleControls(cached.state) && hasIdleControls(state)
 
   if (keepDials && keepCables) {
@@ -2477,6 +2480,7 @@ const buildMobileHardware = (
   }
 
   if (!keepDials) {
+    addBadgeSheets(ob, layout, state.badgePoses)
     addDialHardware(dyn, state, layout)
   }
 
@@ -2565,7 +2569,7 @@ export const buildDynamicHardwareMeshes = (
   dyn.mobileFrame = null
   addUnderPaper(ob, state, layout)
   const under = buildMeshes(dyn)
-  addTopPaper(ob, tb, state, layout)
+  addSheets(ob, tb, state, layout)
   const head = buildMeshes(dyn)
   addSwitchesAndLeds(dyn, tb, dtSec, ob, state, layout)
   addDynamicPushButtons(dyn, ob, tb, state, dtSec, layout)

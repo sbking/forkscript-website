@@ -5,6 +5,8 @@ import { resolvePatch } from "#domain/patchbay"
 
 import benchUrl from "./assets/bench-irradiance.png?url"
 import probeUrl from "./assets/studio-probe.png?url"
+import { badgeLanding } from "./badge-sheet.ts"
+import type { BadgeLanding } from "./badge-sheet.ts"
 import type {
   CrtAnimationFrame,
   CrtAnimationRequest,
@@ -86,6 +88,7 @@ export interface Rack3dRenderer {
   readonly invalidateFonts: () => void
   readonly setPointerParallax: (normX: number, normY: number) => void
   readonly setOrbitOffset: (yawRad: number, pitchRad: number) => void
+  readonly badgeTarget: (slot: DOMRect) => BadgeLanding
   readonly getOrbitOffset: () => { readonly yaw: number; readonly pitch: number }
   readonly render: (state: RackSceneState, dtSec: number) => ProjectedUiAnchors
   readonly pick: (localX: number, localY: number) => PickResult3D
@@ -1029,6 +1032,16 @@ export const createRack3dRenderer = (
       setPointerParallax,
       setOrbitOffset,
       getOrbitOffset,
+      badgeTarget: (slot) => {
+        const bounds = canvas.getBoundingClientRect()
+
+        return badgeLanding(lastMatrices.invViewProjGl, cssWidth, cssHeight, {
+          x: slot.x - bounds.x,
+          y: slot.y - bounds.y,
+          width: slot.width,
+          height: slot.height,
+        })
+      },
       render,
       pick,
       pickCrtTrace,

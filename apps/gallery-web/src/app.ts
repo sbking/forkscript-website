@@ -212,6 +212,7 @@ const UnifiedRack3dView = (h: Html.H<AppMessageType>, model: AppModel, shown: Sh
       programId: model.programId,
       codeTab: model.codeTab,
       hostStyle: model.hostStyle,
+      activeBadge: model.activeBadge,
       guideOpen: model.guideOpen,
       mobileCodeOpen: model.mobileCodeOpen,
       copiedTarget: model.copiedTarget,

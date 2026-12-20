@@ -93,6 +93,7 @@ import type { RackProfile } from "../render/rack3d/renderer.ts"
 import { createRack3dRenderer, createRackFramePacer } from "../render/rack3d/renderer.ts"
 import type { CableDrag3D, LaunchingCartridge3D, ProjectedUiAnchors, RackSceneState } from "../render/rack3d/scene.ts"
 import { cartridgeSlotEntryProgress, nearestCompatibleJack3D, selectNotePage } from "../render/rack3d/scene.ts"
+import { createBadgeMotion } from "./badge-motion.ts"
 import { CargoInstallCommand, NpmInstallCommand } from "./spec-plate.ts"
 
 const LayoutModeSchema = Schema.Literals(["landscape", "portrait"])
@@ -151,6 +152,7 @@ const Rack3dMountArgs = {
   stepChoices: Schema.Array(Schema.Int),
   traceScope: Schema.Boolean,
   audioEnabled: Schema.Boolean,
+  activeBadge: Schema.NullOr(BadgeSchema),
   guideOpen: Schema.Boolean,
   guideStep: Schema.Int,
   mobileCodeOpen: Schema.Boolean,
@@ -1324,6 +1326,7 @@ const MountRack3dCanvas = Mount.makeStream(
 
         const runCopy = Effect.runForkWith(yield* Effect.context())
 
+        const badgeMotion = createBadgeMotion(renderer)
         let noteIndex = 0
         let notePeel = 0
         let peeling = false
@@ -1813,7 +1816,8 @@ const MountRack3dCanvas = Mount.makeStream(
             stepNoteLift(notePeelHover ? 1 : 0, dtSec)
           }
 
-          const anchors = selectNotePage(renderer.render(sceneStateOf(clock), dtSec), noteIndex)
+          const badgePoses = badgeMotion.step(args.activeBadge, args.reducedMotion, dtSec)
+          const anchors = selectNotePage(renderer.render({ ...sceneStateOf(clock), badgePoses }, dtSec), noteIndex)
           lastAnchors = anchors
 
           const stepHidden = args.guideOpen || liveSession !== null || args.hoveredCartridge !== null
@@ -2544,6 +2548,12 @@ const MountRack3dCanvas = Mount.makeStream(
         }
 
         const onPointerMove = (event: PointerEvent) => {
+          badgeMotion.point(event)
+
+          if (args.activeBadge !== null) {
+            return
+          }
+
           const local = toLocal(event)
 
           if (shouldApplyRackParallax(event.pointerType)) {
@@ -2686,6 +2696,8 @@ const MountRack3dCanvas = Mount.makeStream(
         }
 
         const onPointerLeave = (event: PointerEvent) => {
+          badgeMotion.leave()
+
           if (notePeelHover) {
             notePeelHover = false
             requestRender()
@@ -2942,6 +2954,7 @@ export const Rack3dStagePropsSchema = Schema.Struct({
   programId: ProgramIdSchema,
   codeTab: CodeScreenTabSchema,
   hostStyle: HostStyleSchema,
+  activeBadge: Schema.NullOr(BadgeSchema),
   guideOpen: Schema.Boolean,
   mobileCodeOpen: Schema.Boolean,
   copiedTarget: Schema.NullOr(CopyTargetSchema),
@@ -4585,6 +4598,7 @@ export const Rack3dStage = Html.component({
               stepChoices: props.stepChoices,
               traceScope: props.traceScope,
               audioEnabled: props.audioEnabled,
+              activeBadge: props.activeBadge,
               guideOpen: props.guideOpen,
               guideStep: model.guideStep,
               mobileCodeOpen: props.mobileCodeOpen,

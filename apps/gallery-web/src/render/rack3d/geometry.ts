@@ -54,6 +54,11 @@ export const MatId = {
   ledEpoxyLit: 25,
   ledBezel: 26,
   plaqueMetal: 27,
+  foilEffectHolo: 28,
+  foilEffectUiChrome: 29,
+  foilPsychoCopper: 30,
+  foilAlchemySecurity: 31,
+  badgeRecess: 32,
 } as const
 
 export type MatIdValue = (typeof MatId)[keyof typeof MatId]

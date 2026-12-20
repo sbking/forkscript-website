@@ -4683,24 +4683,6 @@ html[data-live-crt="true"] body {
 
 .rack-badge {
   border-radius: 3px;
-  box-shadow: 0 1px 2px #000a;
-  background: linear-gradient(116deg, transparent 30%, #deeeff4a 49%, transparent 68%) 100% 0 / 350% 100% no-repeat;
-}
-
-.rack-badge:hover,
-.rack-badge:focus-visible {
-  background-position: 0 0;
-  box-shadow:
-    0 0 0 1px #cce6ff99,
-    0 0 9px #6cc2ff85;
-}
-
-@media (prefers-reduced-motion: no-preference) {
-  .rack-badge {
-    transition:
-      box-shadow 180ms,
-      background-position 460ms ease-out;
-  }
 }
 
 html:has(.component-insert[open]) {
@@ -4708,6 +4690,7 @@ html:has(.component-insert[open]) {
 }
 
 .component-insert {
+  opacity: var(--arrival, 1);
   padding: 0;
   border: none;
   color: #25282a;
@@ -4723,6 +4706,7 @@ html:has(.component-insert[open]) {
 }
 
 .component-insert::backdrop {
+  opacity: var(--arrival, 1);
   background: #050709a8;
   backdrop-filter: blur(3px);
 }
@@ -4794,7 +4778,7 @@ html:has(.component-insert[open]) {
 }
 .insert-paper dl div {
   display: grid;
-  grid-template-columns: 118px 1fr;
+  grid-template-columns: 146px minmax(0, 1fr);
   padding: 13px 0;
 }
 .insert-paper dl div + div {
@@ -4806,10 +4790,12 @@ html:has(.component-insert[open]) {
   letter-spacing: 0.045em;
 }
 .insert-paper dd {
+  overflow-wrap: anywhere;
   margin: 0;
 }
 .insert-paper footer {
   flex-wrap: wrap;
+  gap: 10px 14px;
   margin-top: 20px;
 }
 .insert-paper a {
@@ -4870,15 +4856,15 @@ html:has(.component-insert[open]) {
   content: "";
   position: absolute;
   inset: 0;
-  background: linear-gradient(
-    116deg,
-    transparent 8%,
-    #ffffff15 27%,
-    transparent 34%,
-    transparent 72%,
-    #fff3 79%,
-    transparent 88%
-  );
+  pointer-events: none;
+  background:
+    linear-gradient(116deg, transparent 32%, #fff1 41%, #fff9 48%, transparent 53%),
+    linear-gradient(140deg, transparent 44%, #c8efff33 50%, transparent 60%);
+  background-size: 200% 180%;
+  background-position: var(--foil-x, 35%) var(--foil-y, 55%);
+  opacity: 0.5;
+  mix-blend-mode: screen;
+  transition: background-position 160ms ease-out;
 }
 
 .foil-effect {
@@ -4898,6 +4884,15 @@ html:has(.component-insert[open]) {
     radial-gradient(circle at 70% 72%, #dbadff 0 0.6px, transparent 1px) 0 0 / 11px 21px,
     radial-gradient(circle at 45% 18%, #ffda91 0 0.7px, transparent 1px) 0 0 / 29px 17px;
   transform: rotate(-11deg) scale(1.25);
+}
+.foil-effect::after {
+  background-image: linear-gradient(120deg, transparent 24%, #17edf9a6, #9570fa, #f964c7bf, #ffe79094, transparent 73%);
+}
+.foil-alchemy::after {
+  background-image: linear-gradient(135deg, transparent 31%, #6adeaf8c, #ffe289bd, transparent 62%);
+}
+.foil-psychoscript::after {
+  background-image: linear-gradient(110deg, transparent 25%, #ff833155, #ffe2add6, transparent 62%);
 }
 .foil-effect-ui {
   background:
