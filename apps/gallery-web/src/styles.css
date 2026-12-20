@@ -4840,6 +4840,11 @@ html:has(.component-insert[open]) {
   flex: 0 0 30%;
   position: relative;
   aspect-ratio: 174 / 94;
+  border-radius: 5.75% / 10.64%;
+  box-shadow:
+    0 0.8px 0 #675f53cc,
+    0 1.3px 1px #291c0b40,
+    0 2px 3px -1px #39250833;
   pointer-events: none;
 }
 
