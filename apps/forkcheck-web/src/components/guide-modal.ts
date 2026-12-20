@@ -115,7 +115,14 @@ const copyBlock = (h: H, { model }: Studio, target: keyof typeof quickstart) => 
             .children(
               h.a.attr("href", "/forkcheck/llms.txt").children("llms.txt"),
               h.a.attr("href", "/forkcheck/SKILL.md").children("SKILL.md"),
-              h.a.attr("href", "https://github.com/sbking/forkcheck").children("GitHub")
+              h.a.attr("href", "https://github.com/sbking/forkcheck").children("GitHub"),
+              h.a
+                .attrs({
+                  href: "https://x.com/sbkingio",
+                  target: "_blank",
+                  rel: "noopener noreferrer",
+                })
+                .children("@sbkingio")
             )
     )
   )

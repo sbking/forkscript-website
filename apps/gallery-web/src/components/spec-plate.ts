@@ -120,7 +120,15 @@ export const SpecPlate = (h: H, copiedTarget: CopyTarget | null, desktop: boolea
                     target: "_blank",
                     rel: "noopener noreferrer",
                   })
-                  .children("crates.io ↗")
+                  .children("crates.io ↗"),
+                h.a
+                  .class("spec-link")
+                  .attrs({
+                    href: "https://x.com/sbkingio",
+                    target: "_blank",
+                    rel: "noopener noreferrer",
+                  })
+                  .children("@sbkingio ↗")
               )
           ),
           h.div.class("spec-installs").children(
