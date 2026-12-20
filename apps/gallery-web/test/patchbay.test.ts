@@ -532,21 +532,21 @@ describe("Patchbay truthfulness", () => {
               branchMode: "astar",
               samples: MaxSamples,
               budgetLimit: 83,
-              seed: 999_999,
               singleBias: "step",
-              stepChoices: [1, 0, 1],
             })
 
-            assert.include(code, `programId: "${programId}"`)
-            assert.include(code, `handler: "${handler}"`)
-            assert.include(code, `middleware: "${cap ? "budgetCap" : "none"}"`)
-            assert.include(code, "budgetLimit: 83")
-            assert.include(code, `samples: ${MaxSamples}`)
-            assert.strictEqual(code.includes("aStar"), handler === "branchAll")
-            assert.strictEqual(code.includes("stepChoices: [1, 0, 1]"), handler === "singleRun")
-            assert.include(code, hostStyle === "effect" ? "Effect.provideService" : "await runtime.run")
+            const method = handler === "branchAll" ? "aStar" : handler
+            assert.include(code, `${programSpecs[programId].fnName}: Host.fn`)
+            assert.include(code, `.${method}(`)
+            assert.strictEqual(code.includes("budgetCap"), cap)
+            assert.strictEqual(code.includes("83"), cap)
+            assert.strictEqual(code.includes(`monteCarlo(${MaxSamples}`), handler === "monteCarlo")
+            assert.strictEqual(code.includes('singleRun("step"'), handler === "singleRun")
+            assert.include(code, hostStyle === "effect" ? "Context.Service" : "await runtime.run")
+            assert.include(code, "ForkScript.make({ globals })")
+            assert.notInclude(code, "const patch")
             const lines = code.split("\n")
-            assert.isAtMost(lines.length, 24)
+            assert.isAtMost(lines.length, 22)
 
             for (const line of lines) {
               assert.isAtMost(line.length, 54, line)
@@ -762,8 +762,6 @@ describe("Patchbay truthfulness", () => {
       audioEnabled: true,
       guideOpen: false,
       mobileCodeOpen: false,
-      hoveredCartridge: null,
-      launchingCartridge: null,
       run: null,
     }
 
@@ -778,7 +776,6 @@ describe("Patchbay truthfulness", () => {
     assert.deepStrictEqual(widgetsFor({ ...base, samples: 28 }), ["mc", "pipeline"])
     assert.deepStrictEqual(widgetsFor({ ...base, branchMode: "astar" }), ["branch", "pipeline"])
     assert.deepStrictEqual(widgetsFor({ ...base, singleBias: "first" }), ["single", "pipeline"])
-    assert.deepStrictEqual(widgetsFor({ ...base, hoveredCartridge: "forkgame" }), ["cartridgeSlot"])
 
     const portraitBase: PanelAtlasState = { ...base, layout: PortraitLayout }
     const portraitCapDirty = panelAtlasDirtyRects(portraitBase, { ...portraitBase, budgetLimit: 41 })

@@ -1,6 +1,7 @@
 import { UiSchema } from "@effect/ui"
 import { Schema } from "effect"
 
+import { BadgeSchema } from "#domain/badges"
 import { WorkIdSchema } from "#domain/catalog"
 import {
   BranchModeSchema,
@@ -72,6 +73,8 @@ export const AppMessage = UiSchema.TaggedEnum({
   SelectedProgram: { programId: ProgramIdSchema },
   SelectedCodeTab: { tab: CodeScreenTabSchema },
   SelectedHostStyle: { style: HostStyleSchema },
+  OpenedBadge: { badge: BadgeSchema },
+  ClosedBadge: {},
   InspectedEffectHost: {},
   ToggledGuide: {},
   ClosedGuide: {},

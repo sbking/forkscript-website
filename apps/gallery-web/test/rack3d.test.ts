@@ -278,7 +278,7 @@ describe("Rack3D math, physics, geometry, controls, and layouts", () => {
     assert.isBelow(artAspect, 2.45)
   })
 
-  it("keeps the projected paper label clear of the header controls", () => {
+  it("projects four separate badge targets along the lower chassis", () => {
     for (const [layout, width, height] of [
       [LandscapeLayout, 1440, 900],
       [PortraitLayout, 390, 844],
@@ -286,16 +286,21 @@ describe("Rack3D math, physics, geometry, controls, and layouts", () => {
     ] as const) {
       const mats = computeCameraMatrices(createCameraRig(layout), width, height, layout)
       const { controls } = projectUiAnchors(mats.viewProjGl, width, height, [], layout)
-      const label = controls.get("effect-sticker")
-      const next = controls.get(layout.mobileCodeButton?.id ?? layout.guideButton.id)
+      let right = 0
 
-      if (label === undefined || next === undefined) {
-        throw new Error("Missing projected header control")
+      for (const id of ["effect", "effect-ui", "psychoscript", "alchemy"]) {
+        const box = controls.get(`badge-${id}`)
+
+        if (box === undefined) {
+          throw new Error(`Missing badge target ${id}`)
+        }
+
+        assert.isAbove(box.left, right)
+        assert.isAbove(box.top, height * 0.6)
+        assert.isAbove(box.width, 24)
+        right = box.left + box.width
+        assert.isBelow(right, width)
       }
-
-      assert.isBelow(label.left + label.width, next.left)
-      assert.isAbove(layout.effectSticker.y0, layout.headerRect.y0)
-      assert.isBelow(layout.effectSticker.y1, layout.headerRect.y1)
     }
   })
 
@@ -1215,8 +1220,6 @@ describe("Rack3D texture invalidation and recessed code glass", () => {
     audioEnabled: true,
     guideOpen: false,
     mobileCodeOpen: false,
-    hoveredCartridge: null,
-    launchingCartridge: null,
     run: null,
   }
 
@@ -1226,13 +1229,12 @@ describe("Rack3D texture invalidation and recessed code glass", () => {
     assert.deepStrictEqual(panelAtlasDirtyRects(baseAtlas, { ...baseAtlas }), [])
   })
 
-  it("limits dial, hover, and button changes to small dirty regions of the atlas", () => {
+  it("limits dial and button changes to small dirty regions of the atlas", () => {
     const fullArea = RackWorld.atlasWidth * RackWorld.atlasHeight
 
     for (const next of [
       { ...baseAtlas, budgetLimit: 41 },
       { ...baseAtlas, samples: 28 },
-      { ...baseAtlas, hoveredCartridge: "forkgame" as const },
       { ...baseAtlas, singleBias: "high" as const },
       { ...baseAtlas, traceScope: false },
       { ...baseAtlas, guideOpen: true },

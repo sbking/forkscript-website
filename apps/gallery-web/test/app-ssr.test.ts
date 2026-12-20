@@ -44,17 +44,40 @@ it("does not fetch the audio bank on a DOM without Web Audio", () => {
 })
 
 it.layer(appAt("/"), { buildPerTest: true })("App SSR, the Eurorack patchbay", (testIt) => {
-  testIt.effect("opens the Effect host from the label and keeps the host controls live", () =>
+  testIt.effect("opens and closes each hardware insert without changing the patch", () =>
+    Effect.gen(function* inspectComponents() {
+      const play = yield* HtmlPlay.make(App, Router.props(AppRouteSchema))
+
+      for (const [id, title] of [
+        ["effect", "Effect v4"],
+        ["effect-ui", "@effect/ui"],
+        ["psychoscript", "PsychoScript"],
+        ["alchemy", "Alchemy v2"],
+      ] as const) {
+        yield* play.expect(byId(`badge-${id}`)).toHaveAttribute("aria-haspopup", "dialog")
+        yield* play.click(byId(`badge-${id}`))
+        assert.strictEqual(play.root.model()?.activeBadge, id)
+        yield* play.expect(byId("badge-card")).toHaveAttribute("aria-modal", "true")
+        yield* play.expect(byId("insert-title")).toHaveText(title)
+        yield* play.click(byId("close-badge"))
+        assert.isNull(play.root.model()?.activeBadge)
+        assert.strictEqual(play.root.model()?.codeTab, "code")
+      }
+    }).pipe(Effect.scoped)
+  )
+
+  testIt.effect("opens the Effect host from its insert and keeps the host controls live", () =>
     Effect.gen(function* inspectHost() {
       const play = yield* HtmlPlay.make(App, Router.props(AppRouteSchema))
       yield* play.expect(Locator.className("code-tab-btn")).toHaveCount(6)
-      yield* play
-        .expect(byId("effect-sticker"))
-        .toHaveAttribute("aria-label", "Built with Effect v4 and @effect/ui — inspect Effect host code")
-      yield* play.click(byId("effect-sticker"))
+      yield* play.click(byId("badge-effect"))
+      yield* play.click(byId("inspect-effect"))
+      assert.isNull(play.root.model()?.activeBadge)
       yield* play.expect(byId("code-tab-host")).toHaveAttribute("aria-selected", "true")
       yield* play.expect(byId("host-effect")).toHaveAttribute("aria-pressed", "true")
-      yield* play.expect(byId("code-view")).toHaveText(/forkscript\/effect.*branchAll.*Context\.Service.*Host\.fn/su)
+      yield* play
+        .expect(byId("code-view"))
+        .toHaveText(/forkscript\/effect.*Context\.Service.*maze\.branchAll.*Host\.fn/su)
       yield* play.click(byId("host-plain"))
       yield* play.expect(byId("code-view")).toHaveText(/await runtime\.run/u)
       yield* play.click(byId("branch-astar"))
@@ -62,7 +85,9 @@ it.layer(appAt("/"), { buildPerTest: true })("App SSR, the Eurorack patchbay", (
       yield* play.click(byId("code-tab-code"))
       yield* play.click(byId("code-tab-host"))
       yield* play.expect(byId("host-plain")).toHaveAttribute("aria-pressed", "true")
-      yield* play.click(byId("effect-sticker"))
+      yield* play.click(byId("badge-effect"))
+      yield* play.click(byId("inspect-effect"))
+      assert.isNull(play.root.model()?.activeBadge)
       assert.strictEqual(play.root.model()?.hostStyle, "effect")
       yield* play.click(byId("host-plain"))
       yield* play.click(byId("host-effect"))

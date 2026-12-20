@@ -1,3 +1,4 @@
+import { BadgeSchema } from "#domain/badges"
 import type { WorkId } from "#domain/catalog"
 import { works } from "#domain/catalog"
 import type { BranchMode, JackId, ProgramId } from "#domain/patchbay"
@@ -57,10 +58,7 @@ export interface CartridgeLayout {
 }
 
 export interface CartridgeSlotLayout {
-  readonly bayRect: Rect2D
   readonly mouthRect: Rect2D
-  readonly ledCenter: Vec3
-  readonly labelY: number
 }
 
 export interface GuideAnchorSpec {
@@ -93,7 +91,6 @@ export interface RackLayoutSpec {
   readonly cableFloorMinY: number
   readonly cableRadius: number
   readonly headerRect: Rect2D
-  readonly effectSticker: Rect2D
   readonly modules: readonly ModuleLayout[]
   readonly codeCavityRect: Rect2D | null
   readonly codeGlassZ: number
@@ -198,7 +195,7 @@ export const CodeCavityRect: Rect2D = { x0: -7.68, y0: -2.47, x1: -0.34, y1: 4.6
 
 export const CodeGlassZ = -0.05
 
-export const PipelineRect: Rect2D = { x0: -7.83, y0: -5.96, x1: 3.32, y1: -5.41 }
+export const PipelineRect: Rect2D = { x0: -7.83, y0: -5.96, x1: 3.49, y1: -5.41 }
 
 export const CrtPlateRect: Rect2D = { x0: -0.12, y0: -3.25, x1: 7.83, y1: 5.96 }
 
@@ -207,10 +204,7 @@ export const CrtBezelRect: Rect2D = { x0: -0.06, y0: -3.19, x1: 7.77, y1: 5.9 }
 export const CrtGlassRect: Rect2D = { x0: 0.065, y0: -3.05, x1: 7.645, y1: 5.76 }
 
 export const CartridgeSlotDesktop: CartridgeSlotLayout = {
-  bayRect: { x0: 3.38, y0: -5.96, x1: 7.83, y1: -5.41 },
   mouthRect: { x0: 5.216, y0: -5.885, x1: 7.336, y1: -5.505 },
-  ledCenter: vec3(7.65, -5.68, 0.045),
-  labelY: -5.68,
 }
 
 export const DeskY = -6.34
@@ -501,7 +495,6 @@ export const LandscapeLayout: RackLayoutSpec = {
   cableFloorMinY: -5.06,
   cableRadius: 0.081,
   headerRect: HeaderRect,
-  effectSticker: { x0: -4.58, y0: 5.255, x1: -3.16, y1: 5.905 },
   modules: Modules,
   codeCavityRect: CodeCavityRect,
   codeGlassZ: CodeGlassZ,
@@ -611,7 +604,6 @@ export const PortraitLayout: RackLayoutSpec = {
   crtBouncePos: vec3(0, 3.8, 0.95),
   cableFloorMinY: -3.48,
   cableRadius: 0.083,
-  effectSticker: { x0: -2.05, y0: 6.17, x1: -0.72, y1: 6.95 },
   headerRect: { x0: -3.44, y0: 6.04, x1: 3.44, y1: 7.08 },
   modules: [
     { id: "code", rect: { x0: -3.44, y0: -3.42, x1: -2.26, y1: 1.02 } },
@@ -622,15 +614,12 @@ export const PortraitLayout: RackLayoutSpec = {
   ],
   codeCavityRect: null,
   codeGlassZ: -0.05,
-  pipelineRect: { x0: -3.44, y0: -4.16, x1: 1.38, y1: -3.54 },
+  pipelineRect: { x0: -3.44, y0: -4.16, x1: -0.14, y1: -3.54 },
   crtPlateRect: { x0: -3.44, y0: 1.14, x1: 3.44, y1: 5.94 },
   crtBezelRect: { x0: -3.34, y0: 1.22, x1: 3.34, y1: 5.86 },
   crtGlassRect: { x0: -3.18, y0: 1.72, x1: 3.18, y1: 5.7 },
   cartridgeSlot: {
-    bayRect: { x0: 1.44, y0: -4.16, x1: 3.44, y1: -3.54 },
     mouthRect: { x0: 1.6, y0: -4.03, x1: 2.96, y1: -3.67 },
-    ledCenter: vec3(3.22, -3.85, 0.045),
-    labelY: -3.85,
   },
   trayRect: PortraitTrayRect,
   trayInnerRect: {
@@ -698,6 +687,20 @@ export const PortraitLayout: RackLayoutSpec = {
     { id: "crt", worldPos: vec3(0, 3.88, 0.08) },
     { id: "tray", worldPos: vec3(0, -5.6, 0.08) },
   ],
+}
+
+export const badgeRects = (layout: RackLayoutSpec) => {
+  const { x1, y0, y1 } = layout.pipelineRect
+  const gap = layout.mode === "portrait" ? 0.055 : 0.09
+  const step = (-layout.pipelineRect.x0 - x1) / BadgeSchema.literals.length
+
+  return BadgeSchema.literals.map((badge, index) => ({
+    badge,
+    x0: x1 + step * index + gap,
+    x1: x1 + step * (index + 1),
+    y0,
+    y1,
+  }))
 }
 
 export const cartridgeDockOf = (layout: RackLayoutSpec) => {

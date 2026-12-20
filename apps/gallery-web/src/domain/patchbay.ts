@@ -1486,77 +1486,93 @@ const formatSingleRunHandlerSnippet = (
   ].join("\n")
 }
 
-export const formatHostSnippet = (
-  options: HandlerExpressionInput & {
-    readonly hostStyle: HostStyle
-    readonly seed: number
-    readonly stepChoices: readonly number[]
-  }
-): string => {
-  const resolved = resolvePatch(options.wiring)
-  const effect = options.hostStyle === "effect"
+const hostServices = {
+  maze: ["MazeMap", "maze"],
+  race: ["TaskQueue", "queue"],
+  odds: ["CombatLog", "combat"],
+  color: ["RegisterFile", "regs"],
+} as const
 
-  const imports = effect
-    ? ['import { Context, Effect } from "effect"', 'import { ForkScript, Host } from "forkscript/effect"']
-    : ['import { ForkScript } from "forkscript"', 'import { Host } from "forkscript"']
+export const formatHostSnippet = (options: HandlerExpressionInput & { readonly hostStyle: HostStyle }): string => {
+  const resolved = resolvePatch(options.wiring)
+  const { fnName } = programSpecs[options.programId]
 
   if (resolved.status !== "patched") {
     const output = resolved.status === "dangling-thru" ? "THRU" : "OUT"
 
+    return `// ${fnName} is on standby.
+// Connect ${output} to a handler to run the patch.`
+  }
+
+  const [service, instance] = hostServices[options.programId]
+  const method = resolved.handler === "branchAll" && options.branchMode === "astar" ? "aStar" : resolved.handler
+  const params: string[] = []
+  const values: string[] = []
+
+  if (method === "monteCarlo") {
+    params.push("samples: number")
+    values.push(String(options.samples))
+  } else if (method === "singleRun") {
+    params.push("mode: string")
+    values.push(`"${options.singleBias ?? "step"}"`)
+  }
+
+  if (resolved.middleware === "budgetCap") {
+    params.push("budgetCap: number")
+    values.push(String(options.budgetLimit))
+  }
+
+  const signature = `${method}(${params.join(", ")}):`
+  const call = `${instance}.${method}(${values.join(", ")})`
+  const guest = `declare function ${fnName}(): Promise<number>`
+
+  const serviceType = (result: string) => {
+    const line = `  ${signature} ${result}`
+
+    return [`interface ${service} {`, ...(line.length <= 54 ? [line] : [`  ${signature}`, `    ${result}`]), "}"]
+  }
+
+  if (options.hostStyle === "plain") {
     return [
-      ...imports,
+      'import { ForkScript, Host } from "forkscript"',
       "",
-      `// ${programSpecs[options.programId].fnName} is on standby.`,
-      `// Connect ${output} to a handler to run the patch.`,
+      ...serviceType("Promise<number>"),
+      "",
+      guest,
+      "",
+      `export async function run(${instance}: ${service}) {`,
+      "  const globals = () => ({",
+      `    ${fnName}: Host.fn(() =>`,
+      `      ${call}`,
+      "    ),",
+      "  })",
+      "",
+      "  const runtime = ForkScript.make({ globals })",
+      `  return await runtime.run(() => ${fnName}())`,
+      "}",
     ].join("\n")
   }
 
-  const search = resolved.handler === "branchAll" && options.branchMode === "astar"
-
-  const patch = [
-    "const patch = {",
-    `  programId: "${options.programId}", handler: "${resolved.handler}",`,
-    `  branchMode: "${options.branchMode ?? "all"}", traceScope: ${options.traceScope !== false},${search ? " // aStar" : ""}`,
-    `  middleware: "${resolved.middleware}", budgetLimit: ${options.budgetLimit},`,
-    `  samples: ${options.samples}, seed: ${options.seed}, singleBias: "${options.singleBias ?? "step"}",`,
-    ...(resolved.handler === "singleRun" && options.singleBias === "step"
-      ? [`  stepChoices: [${options.stepChoices.join(", ")}],`]
-      : []),
-    "} as const",
-    "",
-    "declare function forks(): Promise<number>",
-  ]
-
   return [
-    ...imports,
+    'import { Context, type Effect } from "effect"',
+    'import { ForkScript, Host } from "forkscript/effect"',
     "",
-    ...patch,
-    ...(effect
-      ? [
-          "type Play = (p: typeof patch) => Effect.Effect<number>",
-          "class Rack extends Context.Service<Rack,",
-          '  Play>()("Rack") {}',
-          "const globals = () => ({",
-          "  forks: Host.fn(() =>",
-          "    Effect.flatMap(Rack, play => play(patch))),",
-          "})",
-          "const runtime = ForkScript.make({ globals })",
-          "const task = runtime.run(async () => forks())",
-          "// Interrupt the fiber to cancel the host call.",
-          "export const start = (play: Play) => Effect.runFork(",
-          "  Effect.provideService(task, Rack, play))",
-        ]
-      : [
-          "type Play = (p: typeof patch) => Promise<number>",
-          "",
-          "export async function run(play: Play) {",
-          "  const globals = () => ({",
-          "    forks: Host.fn(() => play(patch)),",
-          "  })",
-          "  const runtime = ForkScript.make({ globals })",
-          "  return await runtime.run(async () => forks())",
-          "}",
-        ]),
+    ...serviceType("Effect.Effect<number>"),
+    `export const ${service} =`,
+    `  Context.Service<${service}>("${service}")`,
+    "",
+    `const hostCall = ${service}.use(${instance} =>`,
+    `  ${call}`,
+    ")",
+    "",
+    guest,
+    "const globals = () => ({",
+    `  ${fnName}: Host.fn(() => hostCall),`,
+    "})",
+    "const runtime = ForkScript.make({ globals })",
+    `// Effect<Result, never, ${service}>`,
+    "// Interrupt the fiber to cancel the host call.",
+    `export const task = runtime.run(() => ${fnName}())`,
   ].join("\n")
 }
 

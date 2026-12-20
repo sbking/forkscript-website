@@ -64,6 +64,7 @@ import {
   ApronSin,
   ApronCos,
   onApron,
+  badgeRects,
   cartridgeDockOf,
   DeskY,
   LiveAppsPlaqueRect,
@@ -332,33 +333,34 @@ export const dragPanelAt = (ray: Ray3, layout: RackLayoutSpec): Vec3 | null => {
 }
 
 const addCartridgeSlotHardware = (mb: MeshBuilder, layout: RackLayoutSpec): void => {
-  const { bayRect } = layout.cartridgeSlot
-  const fascia = mountedBuilder(mb, layout, bayRect.y0)
+  const fascia = mountedBuilder(mb, layout, layout.pipelineRect.y0)
 
   if (layout.mode === "portrait") {
     addBeveledBox(fascia, {
-      ...bayRect,
-      z0: -0.18,
-      z1: -0.01,
-      bevel: 0.02,
+      ...layout.pipelineRect,
+      x0: -layout.chassisHalfW + 0.15,
+      x1: layout.chassisHalfW - 0.15,
+      z0: -0.4,
+      z1: -0.048,
+      bevel: 0,
+      frontMat: MatId.darkAnodized,
+      sideMat: MatId.darkAnodized,
+      color: [0.115, 0.123, 0.13],
+    })
+  }
+
+  for (const rect of badgeRects(layout)) {
+    addBeveledBox(fascia, {
+      ...rect,
+      z0: -0.048,
+      z1: -0.026,
+      bevel: 0.005,
       frontMat: MatId.darkAtlas,
       sideMat: MatId.darkAnodized,
-      color: [1, 1, 1],
-      sideColor: DarkAnodizedSide,
+      color: [0.09, 0.09, 0.1],
       atlasFront: true,
       layout,
     })
-  } else {
-    addBeveledBox(fascia, {
-      ...bayRect,
-      z0: -0.12,
-      z1: 0.022,
-      bevel: 0.018,
-      frontMat: MatId.darkAnodized,
-      sideMat: MatId.darkAnodized,
-      color: [0.21, 0.225, 0.24],
-    })
-    addScrew(fascia, bayRect.x0 + 0.14, (bayRect.y0 + bayRect.y1) * 0.5, 0.022)
   }
 
   const dock = cartridgeDockOf(layout)
@@ -1405,11 +1407,6 @@ const addSwitchesAndLeds = (
 
     jewel(center, 0.042, isCode || jack.id === "cap-in" ? OrangeCableColor : CyanCableColor, lit)
   }
-
-  const activeCartWork = workById(state.launchingCartridge?.workId ?? state.hoveredCartridge)
-  const slotLedLit = activeCartWork !== undefined
-  const slotLedColor: RgbColor = activeCartWork === undefined ? [0.24, 0.85, 0.95] : activeCartWork.accentRgb
-  jewel(layout.cartridgeSlot.ledCenter, 0.068, slotLedColor, slotLedLit)
 }
 
 const FlightLaneZ = 2.15
@@ -2993,20 +2990,6 @@ export const projectUiAnchors = (
     }
   }
 
-  const sticker = layout.effectSticker
-  controls.set(
-    "effect-sticker",
-    withTouchMin(
-      projectWorldBox(
-        viewProj,
-        vec3(sticker.x0, sticker.y0, layout.panelZ),
-        vec3(sticker.x1, sticker.y1, layout.panelZ),
-        width,
-        height
-      )
-    )
-  )
-
   controls.set(
     layout.guideButton.id,
     withTouchMin(
@@ -3085,6 +3068,18 @@ export const projectUiAnchors = (
   }
 
   const lowerProjection = layout.mode === "landscape" ? mat4Mul(viewProj, apronMatrix) : viewProj
+
+  for (const rect of badgeRects(layout)) {
+    const box = projectWorldBox(
+      lowerProjection,
+      vec3(rect.x0, rect.y0, -0.026),
+      vec3(rect.x1, rect.y1, -0.026),
+      width,
+      height
+    )
+
+    controls.set(`badge-${rect.badge}`, box)
+  }
 
   for (const [btn, lowerZ] of [
     [layout.resetPatchButton, 0],

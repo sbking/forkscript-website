@@ -4,11 +4,13 @@ import { Cause, Match, Option, Schema } from "effect"
 import { AsyncResult } from "effect/reactivity"
 
 import { MountAudioEngine } from "#components/audio-mount"
+import { BadgeCard } from "#components/badge-card"
 import { MountRackAgentTools } from "#components/rack-agent-mount"
 import type { RackAgentState } from "#components/rack-agent-tools"
 import { isExecutionSettled } from "#components/rack-agent-tools"
 import { Rack3dStage } from "#components/rack3d-stage"
 import { SpecPlate } from "#components/spec-plate"
+import { BadgeSchema } from "#domain/badges"
 import type { WorkId } from "#domain/catalog"
 import { workById, WorkIdSchema, works } from "#domain/catalog"
 import type { OutputJackId, PatchFailed, PatchRun, PatchRunRequest } from "#domain/patchbay"
@@ -55,6 +57,7 @@ export const AppModelSchema = Schema.Struct({
   programId: ProgramIdSchema,
   codeTab: CodeScreenTabSchema,
   hostStyle: HostStyleSchema,
+  activeBadge: Schema.NullOr(BadgeSchema),
   guideOpen: Schema.Boolean,
   mobileCodeOpen: Schema.Boolean,
   wiring: PatchWiringSchema,
@@ -208,7 +211,6 @@ const UnifiedRack3dView = (h: Html.H<AppMessageType>, model: AppModel, shown: Sh
       layoutMode: model.viewportMode === "mobile" ? "portrait" : "landscape",
       programId: model.programId,
       codeTab: model.codeTab,
-      seed: model.seed,
       hostStyle: model.hostStyle,
       guideOpen: model.guideOpen,
       mobileCodeOpen: model.mobileCodeOpen,
@@ -244,7 +246,7 @@ const UnifiedRack3dView = (h: Html.H<AppMessageType>, model: AppModel, shown: Sh
       ClosedMobileCode: () => AppMessage.ClosedMobileCode(),
       SelectedProgram: ({ programId }) => AppMessage.SelectedProgram({ programId }),
       SelectedHostStyle: ({ style }) => AppMessage.SelectedHostStyle({ style }),
-      InspectedEffectHost: () => AppMessage.InspectedEffectHost(),
+      OpenedBadge: ({ badge }) => AppMessage.OpenedBadge({ badge }),
       SelectedCodeTab: ({ tab }) => AppMessage.SelectedCodeTab({ tab }),
       ResetDefaultPatch: () => AppMessage.ResetDefaultPatch(),
       ReseededMonteCarlo: () => AppMessage.ReseededMonteCarlo(),
@@ -291,7 +293,8 @@ const RackView = AppDef.fragment((h, model: AppModel, queries: AppQueries) => {
         .class("rack-viewport", "is-3d-desktop", model.viewportMode === "mobile" && "is-3d-mobile")
         .attrs({ "aria-labelledby": "rack-headline" })
         .children(UnifiedRack3dView(h, model, shown, activeRun)),
-      SpecPlate(h, model.copiedTarget)
+      SpecPlate(h, model.copiedTarget),
+      model.activeBadge === null ? undefined : BadgeCard(h, model.activeBadge)
     )
 })
 
@@ -358,6 +361,7 @@ export const AppNoDeps = AppDef.make({
     programId: "maze",
     codeTab: "code",
     hostStyle: "effect",
+    activeBadge: null,
     guideOpen: false,
     mobileCodeOpen: false,
     wiring: defaultWiring,
@@ -406,8 +410,17 @@ export const AppNoDeps = AppDef.make({
             ...withAudio($.model, AudioEventSchema.ProgramSwitch()),
           }),
     SelectedHostStyle: ($, { style }) => $.evolve({ hostStyle: style }),
+    OpenedBadge: ($, { badge }) =>
+      $.evolve({
+        activeBadge: badge,
+        guideOpen: false,
+        mobileCodeOpen: false,
+        ...withAudio($.model, AudioEventSchema.PaperTap()),
+      }),
+    ClosedBadge: ($) => $.evolve({ activeBadge: null }),
     InspectedEffectHost: ($) =>
       $.evolve({
+        activeBadge: null,
         codeTab: "host",
         hostStyle: "effect",
         mobileCodeOpen: $.model.viewportMode === "mobile",

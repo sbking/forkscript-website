@@ -16,6 +16,7 @@ export interface HighlightedLine {
 }
 
 const keywords = new Set([
+  "interface",
   "import",
   "from",
   "declare",
@@ -47,7 +48,10 @@ const effectNames = new Set([
   "Context",
   "ForkScript",
   "Host",
-  "Rack",
+  "MazeMap",
+  "TaskQueue",
+  "RegisterFile",
+  "CombatLog",
   "Promise",
   "Nav",
   "Sched",
@@ -65,6 +69,10 @@ const effectNames = new Set([
 ])
 
 const effectMethods = new Set([
+  "branchAll",
+  "aStar",
+  "monteCarlo",
+  "singleRun",
   "fn",
   "make",
   "Service",

@@ -2,6 +2,7 @@ import { Mount, UiSchema } from "@effect/ui"
 import { Html, HtmlSubscription } from "@effect/ui/html"
 import { Effect, Match, Queue, Schema, Stream } from "effect"
 
+import { BadgeSchema, badgeTitles } from "#domain/badges"
 import type { WorkId } from "#domain/catalog"
 import { workById, works, WorkIdSchema } from "#domain/catalog"
 import type {
@@ -2933,7 +2934,6 @@ export const Rack3dStagePropsSchema = Schema.Struct({
   programId: ProgramIdSchema,
   codeTab: CodeScreenTabSchema,
   hostStyle: HostStyleSchema,
-  seed: Schema.Int,
   guideOpen: Schema.Boolean,
   mobileCodeOpen: Schema.Boolean,
   copiedTarget: Schema.NullOr(CopyTargetSchema),
@@ -2975,7 +2975,7 @@ const Rack3dStageMessage = UiSchema.TaggedEnum({
   ClickedCycleProgram: {},
   ClickedCodeTab: { tab: CodeScreenTabSchema },
   ClickedHostStyle: { style: HostStyleSchema },
-  ClickedEffectSticker: {},
+  ClickedBadge: { badge: BadgeSchema },
   ClickedAudio: {},
   ClickedGuide: {},
   DismissedGuide: {},
@@ -3018,7 +3018,7 @@ export const Rack3dStageEvents = UiSchema.TaggedEnum({
   CycledProgram: {},
   SelectedCodeTab: { tab: CodeScreenTabSchema },
   SelectedHostStyle: { style: HostStyleSchema },
-  InspectedEffectHost: {},
+  OpenedBadge: { badge: BadgeSchema },
   ResetDefaultPatch: {},
   ReseededMonteCarlo: {},
   RerolledSingleRun: {},
@@ -4396,7 +4396,7 @@ export const Rack3dStage = Html.component({
         ? $.evolve({ guidePrevLimit: null }).emit(Rack3dStageEvents.SelectedProgram({ programId }))
         : $.model,
     ClickedCycleProgram: ($) => $.evolve({ guidePrevLimit: null }).emit(Rack3dStageEvents.CycledProgram()),
-    ClickedEffectSticker: ($) => $.emit(Rack3dStageEvents.InspectedEffectHost()),
+    ClickedBadge: ($, { badge }) => $.emit(Rack3dStageEvents.OpenedBadge({ badge })),
     ClickedHostStyle: ($, { style }) => $.emit(Rack3dStageEvents.SelectedHostStyle({ style })),
     ClickedCodeTab: ($, { tab }) => $.emit(Rack3dStageEvents.SelectedCodeTab({ tab })),
     ClickedAudio: ($) => $.emit(Rack3dStageEvents.ToggledAudio()),
@@ -4619,15 +4619,18 @@ export const Rack3dStage = Html.component({
                   })
                   .on("click", Rack3dStageMessage.ClickedTab({ programId: pid }))
               })),
-          h.button
-            .key("effect-sticker")
-            .class("rack3d-hit")
-            .attrs({
-              type: "button",
-              id: "effect-sticker",
-              "aria-label": "Built with Effect v4 and @effect/ui — inspect Effect host code",
-            })
-            .on("click", Rack3dStageMessage.ClickedEffectSticker()),
+          BadgeSchema.literals.map((badge) =>
+            h.button
+              .key(`badge-${badge}`)
+              .class("rack3d-hit", "rack-badge")
+              .attrs({
+                type: "button",
+                id: `badge-${badge}`,
+                "aria-label": `${badgeTitles[badge]} component specifications`,
+                "aria-haspopup": "dialog",
+              })
+              .on("click", Rack3dStageMessage.ClickedBadge({ badge }))
+          ),
           h.button
             .key("guide-toggle")
             .class("rack3d-hit", "rack3d-hit-btn")

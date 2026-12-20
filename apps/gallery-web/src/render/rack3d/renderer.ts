@@ -801,8 +801,6 @@ export const createRack3dRenderer = (
         audioEnabled: state.audioEnabled,
         guideOpen: state.guideOpen ?? false,
         mobileCodeOpen: state.mobileCodeOpen ?? false,
-        hoveredCartridge: state.hoveredCartridge,
-        launchingCartridge: state.launchingCartridge?.workId ?? null,
         run: state.run,
       }
 

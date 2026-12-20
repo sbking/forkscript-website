@@ -1,5 +1,6 @@
-import type { Work, WorkId } from "#domain/catalog"
-import { workById } from "#domain/catalog"
+import { badgeArt, stars, glints, effectLayers, effectBase, psychoScriptMark, alchemyTriangle } from "#domain/badges"
+import type { Badge } from "#domain/badges"
+import type { Work } from "#domain/catalog"
 import type { BranchMode, PatchRun, PatchWiring, ProgramId, SingleBias } from "#domain/patchbay"
 import {
   branchModeLabel,
@@ -19,6 +20,7 @@ import {
 import { paintCartridgeSilkscreen } from "./cartridge-art.ts"
 import {
   cartridgeStickerCell,
+  badgeRects,
   ChassisFontPresets,
   LandscapeLayout,
   LiveAppsPlaqueCell,
@@ -39,8 +41,6 @@ export interface PanelAtlasState {
   readonly audioEnabled: boolean
   readonly guideOpen: boolean
   readonly mobileCodeOpen: boolean
-  readonly hoveredCartridge: WorkId | null
-  readonly launchingCartridge: WorkId | null
   readonly run: PatchRun | null
 }
 
@@ -764,92 +764,6 @@ const drawHardwareButton = (
   ctx.restore()
 }
 
-const drawEffectSticker = (
-  ctx: CanvasRenderingContext2D,
-  proj: AtlasProjector,
-  rect: Rect2D,
-  preset: ChassisFontPreset
-): void => {
-  ctx.save()
-  ctx.translate(proj.x((rect.x0 + rect.x1) / 2), proj.y((rect.y0 + rect.y1) / 2))
-  ctx.scale(proj.aspectCompX, 1)
-  ctx.rotate(-Math.PI / 60)
-  ctx.scale(proj.h(rect.x1 - rect.x0) / 220, proj.h(rect.y1 - rect.y0) / 104)
-  ctx.translate(-110, -52)
-
-  const stock = ctx.createLinearGradient(0, 0, 24, 104)
-  stock.addColorStop(0, "#f7f0df")
-  stock.addColorStop(1, "#eadcc2")
-  ctx.beginPath()
-  ctx.moveTo(5, 0)
-  ctx.lineTo(215, 0)
-  ctx.quadraticCurveTo(220, 0, 220, 5)
-  ctx.lineTo(220, 78)
-  ctx.quadraticCurveTo(213, 96, 192, 104)
-  ctx.lineTo(5, 104)
-  ctx.quadraticCurveTo(0, 104, 0, 99)
-  ctx.lineTo(0, 5)
-  ctx.quadraticCurveTo(0, 0, 5, 0)
-  ctx.save()
-  ctx.shadowColor = "rgba(36, 15, 3, 0.95)"
-  ctx.shadowOffsetY = 4
-  ctx.shadowOffsetX = 2
-  ctx.shadowBlur = 6
-  ctx.fillStyle = stock
-  ctx.fill()
-  ctx.restore()
-  ctx.strokeStyle = "#fffbeb"
-  ctx.lineWidth = 1.6
-  ctx.stroke()
-  ctx.clip()
-
-  ctx.fillStyle = "#b6281d"
-  ctx.fillRect(5, 5, 210, 23)
-  ctx.textAlign = "center"
-  ctx.textBaseline = "alphabetic"
-  ctx.fillStyle = "#fff8e6"
-  ctx.font = monoWeightFontStr(preset, 700, 21)
-  drawTrackedText(ctx, "BUILT WITH", 110, 24, 4.5, 180)
-  ctx.fillStyle = "#191818"
-  ctx.font = headingFontStr(preset, 700, 46)
-  ctx.fillText("EFFECT v4", 110, 63, 204)
-  ctx.font = monoWeightFontStr(preset, 700, 19)
-  ctx.fillText("@effect/ui · ALCHEMY", 108, 83, 197)
-
-  let grain = 41
-
-  const random = () => {
-    grain = (grain * 16_807) % 2_147_483_647
-
-    return grain / 2_147_483_647
-  }
-
-  for (let x = 12; x < 191; x += 2 + Math.floor(random() * 4)) {
-    const bar = 1 + Math.floor(random() * 5)
-    ctx.fillRect(x, 89, bar, 10)
-    x += bar
-  }
-
-  for (let i = 0; i < 640; i += 1) {
-    ctx.fillStyle = i % 2 === 0 ? "rgba(92,47,13,0.09)" : "rgba(255,253,241,0.15)"
-    ctx.fillRect(random() * 220, random() * 104, 1 + random() * 5, 0.8)
-  }
-
-  const curl = ctx.createLinearGradient(198, 82, 212, 97)
-  curl.addColorStop(0, "#a97b4d")
-  curl.addColorStop(0.45, "#fff8dd")
-  curl.addColorStop(1, "#95765a")
-  ctx.fillStyle = curl
-  ctx.shadowColor = "rgba(70,37,9,0.65)"
-  ctx.shadowBlur = 5
-  ctx.beginPath()
-  ctx.moveTo(192, 104)
-  ctx.quadraticCurveTo(197, 81, 220, 78)
-  ctx.lineTo(220, 104)
-  ctx.fill()
-  ctx.restore()
-}
-
 const drawHeaderSilkscreen = (ctx: CanvasRenderingContext2D, proj: AtlasProjector, state: PanelAtlasState): void => {
   const { layout } = state
   const preset = presetOf(state)
@@ -872,20 +786,17 @@ const drawHeaderSilkscreen = (ctx: CanvasRenderingContext2D, proj: AtlasProjecto
   ctx.fillStyle = "rgba(0, 0, 0, 0.42)"
   ctx.fillRect(x0, y0 + h - Math.max(1.5, 1.8 * proj.scale), w, Math.max(1.5, 1.8 * proj.scale))
 
-  drawEffectSticker(ctx, proj, layout.effectSticker, preset)
-
   if (layout.mode === "portrait") {
-    const titleMaxW = proj.x(layout.effectSticker.x0) - x0 - 38 * proj.scale
+    const titleMaxW = Math.max(120, proj.x(layout.guideButton.rect.x0) - (x0 + 30 * proj.scale))
     ctx.textBaseline = "alphabetic"
     ctx.textAlign = "left"
     ctx.fillStyle = "#b4c2d0"
     ctx.font = monoWeightFontStr(preset, 700, 19 * proj.scale)
-    drawTrackedText(ctx, "FORKSCRIPT", x0 + 26 * proj.scale, y0 + h * 0.26, 4 * proj.scale, titleMaxW)
+    drawTrackedText(ctx, "FORKSCRIPT", x0 + 26 * proj.scale, y0 + 40 * proj.scale, 5.2 * proj.scale, titleMaxW)
 
     ctx.fillStyle = "#f1f6fb"
-    ctx.font = headingFontStr(preset, 600, 34 * proj.scale)
-    ctx.fillText("Fork code", x0 + 24 * proj.scale, y0 + h * 0.58, titleMaxW)
-    ctx.fillText("mid-loop.", x0 + 24 * proj.scale, y0 + h * 0.86, titleMaxW)
+    ctx.font = headingFontStr(preset, 500, 39 * proj.scale)
+    ctx.fillText("Fork code mid-loop.", x0 + 24 * proj.scale, y0 + 96 * proj.scale, titleMaxW)
 
     if (layout.mobileCodeButton !== null) {
       drawHardwareButton(ctx, proj, preset, layout.mobileCodeButton.rect, {
@@ -921,19 +832,27 @@ const drawHeaderSilkscreen = (ctx: CanvasRenderingContext2D, proj: AtlasProjecto
   drawTrackedText(ctx, "FORKSCRIPT", x0 + 30, y0 + h * 0.29, 4.6, w * 0.4, proj.aspectCompX)
 
   const titleX = x0 + 30
-  const titleMaxW = proj.x(layout.effectSticker.x0) - titleX - 16
+  const titleMaxW = w * 0.425
   ctx.fillStyle = "#f4f8fc"
   ctx.font = headingFontStr(preset, 600, 30)
   drawAspectText(ctx, "Fork running code mid-loop.", titleX, y0 + h * 0.79, proj.aspectCompX, titleMaxW)
 
+  const titleDrawnW = Math.min(titleMaxW, ctx.measureText("Fork running code mid-loop.").width * proj.aspectCompX)
+
   ctx.textAlign = "right"
   ctx.fillStyle = "#d2dde8"
-  ctx.font = headingFontStr(preset, 500, 16)
-  const noteRight = proj.x(layout.guideButton.rect.x0) - 16
-  const noteMaxW = noteRight - proj.x(layout.effectSticker.x1) - 14
-  drawAspectText(ctx, "One plain JS loop.", noteRight, y0 + h * 0.28, proj.aspectCompX, noteMaxW)
-  drawAspectText(ctx, "Drag a cable to branch,", noteRight, y0 + h * 0.56, proj.aspectCompX, noteMaxW)
-  drawAspectText(ctx, "fuzz, or prune every path.", noteRight, y0 + h * 0.84, proj.aspectCompX, noteMaxW)
+  ctx.font = headingFontStr(preset, 500, 15.2)
+  const noteRight = proj.x(layout.guideButton.rect.x0) - 18
+  const noteMaxW = Math.max(120, noteRight - (titleX + titleDrawnW + 28))
+  drawAspectText(
+    ctx,
+    "One plain JS loop. Drag a cable to",
+    noteRight,
+    y0 + h * 0.4,
+    proj.aspectCompX,
+    Math.max(noteMaxW, w * 0.34)
+  )
+  drawAspectText(ctx, "branch, fuzz, or prune every path.", noteRight, y0 + h * 0.74, proj.aspectCompX, noteMaxW)
 
   drawHardwareButton(ctx, proj, preset, layout.guideButton.rect, {
     label: "? WTF",
@@ -946,69 +865,6 @@ const drawHeaderSilkscreen = (ctx: CanvasRenderingContext2D, proj: AtlasProjecto
     hasLedBar: false,
     accentRim: state.guideOpen ? "rgba(92, 236, 250, 0.76)" : "rgba(202, 224, 238, 0.44)",
   })
-}
-
-const drawCartridgeSlotPlate = (ctx: CanvasRenderingContext2D, proj: AtlasProjector, state: PanelAtlasState): void => {
-  const { layout } = state
-  const preset = presetOf(state)
-  const { bayRect, mouthRect, labelY } = layout.cartridgeSlot
-  const x0 = proj.x(bayRect.x0)
-  const y0 = proj.y(bayRect.y1)
-  const w = proj.w(bayRect.x1 - bayRect.x0)
-  const h = proj.h(bayRect.y1 - bayRect.y0)
-
-  const grad = ctx.createLinearGradient(0, y0, 0, y0 + h)
-  grad.addColorStop(0, "#141920")
-  grad.addColorStop(0.5, "#0f141a")
-  grad.addColorStop(1, "#0b0f14")
-  ctx.fillStyle = grad
-  ctx.fillRect(x0, y0, w, h)
-
-  ctx.strokeStyle = "#2b333f"
-  ctx.lineWidth = Math.max(1.5, 2 * proj.scale)
-  ctx.strokeRect(x0 + 1, y0 + 1, w - 2, h - 2)
-
-  const activeWork = workById(state.launchingCartridge ?? state.hoveredCartridge)
-
-  if (layout.mode === "portrait") {
-    const padX = 12 * proj.scale
-    const ledClear = 36 * proj.scale
-    const innerW = Math.max(40, w - padX - ledClear)
-    const centerX = x0 + padX + innerW * 0.5
-    let topLine = "10 LIVE APPS"
-
-    if (activeWork !== undefined) {
-      topLine = state.launchingCartridge === null ? "SELECT" : "LOADING"
-    }
-
-    const botLine = activeWork === undefined ? "TAP CART ↓" : activeWork.label
-
-    ctx.textAlign = "center"
-    ctx.textBaseline = "middle"
-    ctx.fillStyle = activeWork === undefined ? "#88c8d8" : "#98b8cc"
-    ctx.font = monoWeightFontStr(preset, 600, 14.5 * proj.scale)
-    ctx.fillText(topLine, centerX, y0 + h * 0.34, innerW)
-
-    ctx.fillStyle = activeWork === undefined ? "#d8f6ff" : activeWork.bandTop
-    ctx.font = monoFontStr(preset, 17 * proj.scale, true)
-    ctx.fillText(botLine, centerX, y0 + h * 0.69, innerW)
-
-    return
-  }
-
-  if (activeWork === undefined) {
-    return
-  }
-
-  const textRight = proj.x(mouthRect.x0) - 20
-  const maxW = Math.max(40, textRight - (x0 + 14))
-  const labelText = state.launchingCartridge === null ? `INSERT ${activeWork.label}` : `LOADING ${activeWork.label}`
-
-  ctx.textAlign = "right"
-  ctx.textBaseline = "middle"
-  ctx.fillStyle = activeWork.bandTop
-  ctx.font = monoFontStr(preset, 16.5, true)
-  ctx.fillText(labelText, textRight, proj.y(labelY), maxW)
 }
 
 const drawToggleLegends = (ctx: CanvasRenderingContext2D, proj: AtlasProjector, state: PanelAtlasState): void => {
@@ -1714,6 +1570,156 @@ const drawModuleTitle = (
   )
 }
 
+const drawBadgeLogo = (ctx: CanvasRenderingContext2D, badge: Badge): void => {
+  ctx.save()
+  ctx.lineJoin = "round"
+  const fillPath = ctx.fill.bind(ctx)
+
+  if (badge === "psychoscript") {
+    ctx.translate(26, 48)
+    ctx.scale(0.153, 0.153)
+    ctx.translate(-64.1, 140.6)
+    ctx.fillStyle = "#f26a21"
+    ctx.strokeStyle = "#f26a21"
+    ctx.lineWidth = 14
+    const mark = new Path2D(psychoScriptMark)
+    fillPath(mark)
+    ctx.stroke(mark)
+  } else if (badge === "alchemy") {
+    ctx.translate(60, 3)
+    ctx.scale(2.5, 2.5)
+    ctx.strokeStyle = "#a3c473"
+    ctx.lineWidth = 1.5
+    ctx.beginPath()
+    ctx.arc(12, 12, 9.5, 0, 2 * Math.PI)
+    ctx.stroke()
+    ctx.stroke(new Path2D(alchemyTriangle))
+    ctx.beginPath()
+    ctx.arc(12, 12, 1.3, 0, 2 * Math.PI)
+    ctx.fillStyle = "#d8835a"
+    ctx.fill()
+  } else {
+    ctx.translate(badge === "effect" ? 32 : 90, badge === "effect" ? 33 : 29)
+    const scale = badge === "effect" ? 0.255 : 0.3
+    ctx.scale(scale, scale)
+    ctx.translate(-90, -90)
+    ctx.fillStyle = "white"
+    fillPath(new Path2D(effectLayers), "evenodd")
+    fillPath(new Path2D(effectBase))
+  }
+
+  ctx.restore()
+}
+
+const drawBadge = (ctx: CanvasRenderingContext2D, proj: AtlasProjector, rect: Rect2D, badge: Badge): void => {
+  const art = badgeArt[badge]
+  ctx.save()
+  ctx.translate(proj.x(rect.x0), proj.y(rect.y1))
+  ctx.scale(proj.w(rect.x1 - rect.x0) / 180, proj.h(rect.y1 - rect.y0) / 100)
+  ctx.translate(90, 50)
+  ctx.rotate((art.tilt * Math.PI) / 180)
+  ctx.translate(-90, -50)
+
+  const metal = ctx.createLinearGradient(0, 0, 172, 105)
+  metal.addColorStop(0, art.edge)
+  metal.addColorStop(0.22, "#ffffff")
+  metal.addColorStop(0.46, "#646771")
+  metal.addColorStop(0.8, art.edge)
+  metal.addColorStop(1, "#7b7975")
+  ctx.fillStyle = metal
+  ctx.shadowColor = "#000"
+  ctx.shadowBlur = 4
+  ctx.shadowOffsetY = 2
+  drawRoundedRect(ctx, 3, 2, 174, 94, 10)
+  ctx.fill()
+  ctx.shadowColor = "transparent"
+
+  const foil = ctx.createLinearGradient(20, 0, 162, 94)
+  foil.addColorStop(0, art.base)
+  foil.addColorStop(0.4, art.mid)
+  foil.addColorStop(1, art.end)
+  ctx.fillStyle = foil
+  drawRoundedRect(ctx, 6, 5, 168, 88, 7)
+  ctx.fill()
+  ctx.clip()
+
+  if (badge === "effect") {
+    const prism = ctx.createLinearGradient(10, 0, 155, 85)
+    prism.addColorStop(0, "#5759fd55")
+    prism.addColorStop(0.26, "#19c4ff44")
+    prism.addColorStop(0.44, "#152a7600")
+    prism.addColorStop(0.75, "#7841ed55")
+    prism.addColorStop(1, "#15c8ec44")
+    ctx.fillStyle = prism
+    ctx.fillRect(0, 0, 180, 100)
+    const colors = ["#44eaff", "#ad82ff", "#ffd97f"]
+
+    for (let i = 1; i < 94; i += 1) {
+      ctx.fillStyle = colors[i % 3] ?? "#fff"
+      ctx.globalAlpha = 0.35 + (i % 5) * 0.13
+      ctx.fillRect((i * 53) % 179, (i * i * 29) % 97, 1 + (i % 3), 2.5)
+    }
+
+    ctx.globalAlpha = 1
+    const fillStar = ctx.fill.bind(ctx, new Path2D(glints))
+
+    for (const [x, y, scale, color] of stars) {
+      ctx.save()
+      ctx.translate(x, y)
+      ctx.scale(scale, scale)
+      ctx.fillStyle = color
+      fillStar()
+      ctx.restore()
+    }
+
+    ctx.fillStyle = metal
+    ctx.fillRect(8, 57, 164, 4)
+  } else if (badge === "effect-ui") {
+    const chrome = ctx.createLinearGradient(0, 54, 180, 98)
+    chrome.addColorStop(0, "#9ca6b2")
+    chrome.addColorStop(0.38, "#edf4fc")
+    chrome.addColorStop(0.8, "#cfd6de")
+    chrome.addColorStop(1, "#9ca6b2")
+    ctx.fillStyle = chrome
+    ctx.fillRect(0, 54, 180, 46)
+    ctx.fillStyle = "#39404833"
+
+    for (let y = 55; y < 99; y += 2) {
+      ctx.fillRect(0, y, 180, 0.7)
+    }
+  } else if (badge === "alchemy") {
+    ctx.strokeStyle = "#ecd09933"
+    ctx.beginPath()
+
+    for (let x = -100; x < 180; x += 5) {
+      ctx.moveTo(x, 100)
+      ctx.lineTo(x + 100, 0)
+    }
+
+    ctx.stroke()
+    ctx.fillStyle = "#171812"
+    ctx.fillRect(0, 61, 180, 33)
+  } else {
+    ctx.fillStyle = "#c57748"
+    ctx.fillRect(45, 57, 119, 2)
+  }
+
+  drawBadgeLogo(ctx, badge)
+  ctx.textAlign = "center"
+  ctx.textBaseline = "alphabetic"
+  ctx.fillStyle = art.ink
+  ctx.font = `bold ${art.size}px Arial, sans-serif`
+  ctx.fillText(art.name, art.x, art.y, badge === "psychoscript" ? 118 : 154)
+
+  if (art.caption !== "") {
+    ctx.fillStyle = badge === "psychoscript" ? "#f9ab71" : "#dcf6ff"
+    ctx.font = "bold 26px Arial, sans-serif"
+    ctx.fillText(art.caption, badge === "psychoscript" ? 108 : 90, 86, 116)
+  }
+
+  ctx.restore()
+}
+
 const drawPipelineStrip = (ctx: CanvasRenderingContext2D, proj: AtlasProjector, state: PanelAtlasState): void => {
   const { layout } = state
   const preset = presetOf(state)
@@ -1749,18 +1755,25 @@ const drawPipelineStrip = (ctx: CanvasRenderingContext2D, proj: AtlasProjector, 
   })
 
   if (layout.mode === "portrait") {
-    const padX = Math.max(24, 28 * proj.scale)
+    const padX = 10 * proj.scale
     ctx.save()
     drawRoundedRect(ctx, frame.ix, frame.iy, frame.iw, frame.ih, frame.ir)
     ctx.clip()
-    drawVfdGlowText(ctx, expr, frame.ix + padX, frame.iy + frame.ih * 0.52, {
-      font: monoFontStr(preset, 24 * proj.scale, true),
-      color: isPatched ? "#8efee8" : "#ffd078",
-      glowColor: isPatched ? "rgba(72, 244, 202, 0.65)" : "rgba(255, 184, 72, 0.55)",
-      glowBlur: 7 * proj.scale,
-      align: "left",
-      maxWidth: frame.iw - padX * 2,
-    })
+    const trace = expr.indexOf(".use(trace")
+    const cut = trace === -1 ? expr.indexOf(".run(") : trace
+    const rows = cut < 0 ? [expr] : [expr.slice(0, cut), expr.slice(cut)]
+
+    for (const [index, line] of rows.entries()) {
+      drawVfdGlowText(ctx, line, frame.ix + padX, frame.iy + (frame.ih * (index + 0.5)) / rows.length, {
+        font: monoFontStr(preset, 24 * proj.scale, true),
+        color: isPatched ? "#8efee8" : "#ffd078",
+        glowColor: isPatched ? "rgba(72, 244, 202, 0.65)" : "rgba(255, 184, 72, 0.55)",
+        glowBlur: 7 * proj.scale,
+        align: "left",
+        maxWidth: frame.iw - padX * 2,
+      })
+    }
+
     ctx.restore()
     finishVfdWindow(ctx, frame)
 
@@ -1892,16 +1905,7 @@ export const paintLiveAppsPlaque = (
   ctx.restore()
 }
 
-export type AtlasWidgetId =
-  | "header"
-  | "code"
-  | "cap"
-  | "branch"
-  | "mc"
-  | "single"
-  | "pipeline"
-  | "cartridgeSlot"
-  | "toggleLegends"
+export type AtlasWidgetId = "header" | "code" | "cap" | "branch" | "mc" | "single" | "pipeline" | "toggleLegends"
 
 export interface AtlasPixelRect {
   readonly x: number
@@ -1976,10 +1980,6 @@ const widgetWorldRect = (layout: RackLayoutSpec, widget: AtlasWidgetId): Rect2D 
     return layout.pipelineRect
   }
 
-  if (widget === "cartridgeSlot") {
-    return layout.cartridgeSlot.bayRect
-  }
-
   if (widget === "toggleLegends") {
     return toggleLegendsWorldRect(layout)
   }
@@ -1995,7 +1995,6 @@ const AllAtlasWidgets: readonly AtlasWidgetId[] = [
   "mc",
   "single",
   "pipeline",
-  "cartridgeSlot",
   "toggleLegends",
 ]
 
@@ -2104,8 +2103,10 @@ const paintAtlasWidgets = (
     drawPipelineStrip(ctx, proj, state)
   }
 
-  if (shouldPaint("cartridgeSlot")) {
-    drawCartridgeSlotPlate(ctx, proj, state)
+  if (dirtyRects === null) {
+    for (const rect of badgeRects(layout)) {
+      drawBadge(ctx, proj, rect, rect.badge)
+    }
   }
 
   if (shouldPaint("toggleLegends")) {
@@ -2176,13 +2177,6 @@ const changedWorldRegions = (prev: PanelAtlasState, next: PanelAtlasState): read
 
   if (prev.guideOpen !== next.guideOpen || prev.mobileCodeOpen !== next.mobileCodeOpen) {
     regions.push(layout.headerRect)
-  }
-
-  const prevSlotWork = prev.launchingCartridge ?? prev.hoveredCartridge
-  const nextSlotWork = next.launchingCartridge ?? next.hoveredCartridge
-
-  if (prevSlotWork !== nextSlotWork || (prev.launchingCartridge === null) !== (next.launchingCartridge === null)) {
-    regions.push(layout.cartridgeSlot.bayRect)
   }
 
   if (forkCountOf(prev) !== forkCountOf(next)) {
