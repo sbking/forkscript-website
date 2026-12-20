@@ -521,30 +521,49 @@ describe("Patchbay truthfulness", () => {
   })
 
   it("keeps both host examples in sync with the wiring and inside the CRT", () => {
+    const settings = [
+      ["branchAll", "all", "step"],
+      ["branchAll", "astar", "step"],
+      ["monteCarlo", "all", "step"],
+      ["singleRun", "all", "step"],
+      ["singleRun", "all", "first"],
+      ["singleRun", "all", "random"],
+      ["singleRun", "all", "high"],
+    ] as const
+
     for (const programId of programIds) {
-      for (const handler of handlerKinds) {
+      for (const [handler, branchMode, singleBias] of settings) {
         for (const hostStyle of ["plain", "effect"] as const) {
           for (const cap of [true, false]) {
-            const code = formatHostSnippet({
+            const options = {
               hostStyle,
               programId,
               wiring: repatchHandler(handler, cap),
-              branchMode: "astar",
+              branchMode,
               samples: MaxSamples,
               budgetLimit: 83,
-              singleBias: "step",
-            })
+              singleBias,
+              stepDepth: 12,
+              traceScope: true,
+            }
 
-            const method = handler === "branchAll" ? "aStar" : handler
-            assert.include(code, `${programSpecs[programId].fnName}: Host.fn`)
-            assert.include(code, `.${method}(`)
+            const code = formatHostSnippet(options)
+            const { fnName } = programSpecs[programId]
+            assert.include(code, "Host.fn")
+            assert.notInclude(code, `${fnName}: Host.fn`)
+            assert.include(code.replaceAll(/\s+/gu, ""), handlerExpression(options))
             assert.strictEqual(code.includes("budgetCap"), cap)
-            assert.strictEqual(code.includes("83"), cap)
-            assert.strictEqual(code.includes(`monteCarlo(${MaxSamples}`), handler === "monteCarlo")
-            assert.strictEqual(code.includes('singleRun("step"'), handler === "singleRun")
-            assert.include(code, hostStyle === "effect" ? "Context.Service" : "await runtime.run")
-            assert.include(code, "ForkScript.make({ globals })")
-            assert.notInclude(code, "const patch")
+
+            if (hostStyle === "effect") {
+              assert.include(code, "extends Context.Service<")
+              assert.include(code, "Effect.Effect<number>")
+              assert.notInclude(code, "Promise")
+              assert.notInclude(code, "await")
+            } else {
+              assert.include(code, "await runtime.run")
+              assert.notInclude(code, "forkscript/effect")
+            }
+
             const lines = code.split("\n")
             assert.isAtMost(lines.length, 22)
 
@@ -935,7 +954,7 @@ describe("Patchbay truthfulness", () => {
     assert.include(allHrefs, "https://github.com/sbking/forkscript")
     assert.include(allHrefs, "https://www.npmjs.com/package/forkscript")
     assert.include(allHrefs, "https://crates.io/crates/forkscript")
-    assert.include(allHrefs, "https://github.com/sbking/forkscript/blob/master/interpreter-support.md")
+    assert.include(allHrefs, "https://github.com/sbking/forkscript/blob/main/interpreter-support.md")
     assert.include(allHrefs, "https://github.com/anomalyco/psychoscript")
     assert.notInclude(allHrefs, "https://anoma.ly")
   })

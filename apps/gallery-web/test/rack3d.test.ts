@@ -61,6 +61,8 @@ import {
 import type { RackLayoutSpec } from "../src/render/rack3d/layout.ts"
 import {
   Cartridges,
+  chassisBottomY,
+  badgeRects,
   cartridgeStickerCell,
   StickerAtlasWidth,
   StickerAtlasHeight,
@@ -191,12 +193,12 @@ const boundsForLayout = (layout: RackLayoutSpec, viewProj: Float32Array, width: 
   const hh = layout.chassisHalfH
 
   const corners = [
-    vec3(-hw, -hh, layout.chassisFrontZ),
-    vec3(hw, -hh, layout.chassisFrontZ),
+    vec3(-hw, chassisBottomY(layout), layout.chassisFrontZ),
+    vec3(hw, chassisBottomY(layout), layout.chassisFrontZ),
     vec3(-hw, hh, layout.chassisFrontZ),
     vec3(hw, hh, layout.chassisFrontZ),
-    vec3(-hw, -hh, layout.chassisBackZ),
-    vec3(hw, -hh, layout.chassisBackZ),
+    vec3(-hw, chassisBottomY(layout), layout.chassisBackZ),
+    vec3(hw, chassisBottomY(layout), layout.chassisBackZ),
     vec3(-hw, hh, layout.chassisBackZ),
     vec3(hw, hh, layout.chassisBackZ),
   ]
@@ -278,6 +280,18 @@ describe("Rack3D math, physics, geometry, controls, and layouts", () => {
     assert.isBelow(artAspect, 2.45)
   })
 
+  it("fits the full portrait sticker row between the pipeline and tray on the panel atlas", () => {
+    const layout = PortraitLayout
+    const strip = layout.pipelineRect
+    assert.strictEqual(strip.x1, layout.trayRect.x1)
+
+    for (const rect of badgeRects(layout)) {
+      assert.isAbove(rect.y0, layout.trayRect.y1)
+      assert.isBelow(rect.y1, strip.y0)
+      assert.isBelow(worldToAtlasUvFor(rect.x1, rect.y0, layout)[1], 1)
+    }
+  })
+
   it("projects four separate badge targets along the lower chassis", () => {
     for (const [layout, width, height] of [
       [LandscapeLayout, 1440, 900],
@@ -288,7 +302,7 @@ describe("Rack3D math, physics, geometry, controls, and layouts", () => {
       const { controls } = projectUiAnchors(mats.viewProjGl, width, height, [], layout)
       let right = 0
 
-      for (const id of ["effect", "effect-ui", "psychoscript", "alchemy"]) {
+      for (const id of ["effect", "effect-ui", "psychoscript", "alchemy"] as const) {
         const box = controls.get(`badge-${id}`)
 
         if (box === undefined) {
@@ -297,6 +311,16 @@ describe("Rack3D math, physics, geometry, controls, and layouts", () => {
 
         assert.isAbove(box.left, right)
         assert.isAbove(box.top, height * 0.6)
+        assert.deepStrictEqual(pickScene3D(mats.invViewProjGl, box.cx, box.cy, width, height, [], layout), {
+          kind: "badge",
+          badge: id,
+        })
+
+        if (layout.mode === "portrait") {
+          assert.isAtLeast(box.width, width * 0.17)
+          assert.isAtLeast(box.height, 40)
+        }
+
         assert.isAbove(box.width, 24)
         right = box.left + box.width
         assert.isBelow(right, width)
@@ -1406,7 +1430,7 @@ describe("Rack3D texture invalidation and recessed code glass", () => {
   it("keeps mobile glass at the end of the static buffer and reuses settled controls during a drag", () => {
     const layout = PortraitLayout
     assert.strictEqual(layout.atlasWidth, 1536)
-    assert.strictEqual(layout.atlasHeight, 960)
+    assert.strictEqual(layout.atlasHeight, 1088)
     const mesh = buildStaticHardwareMesh(layout)
     const glass = mesh.indices.filter((i) => mesh.vertices[i * VertexStrideFloats + 8] === MatId.crtGlass)
     assert.strictEqual(glass.length, 6)
@@ -2421,7 +2445,7 @@ describe("Direct on-cabinet sticky-note hit zones and peel affordances", () => {
       "https://crates.io/crates/forkscript",
     ])
     assert.deepStrictEqual(postitLinkHrefsOf(2), [
-      "https://github.com/sbking/forkscript/blob/master/interpreter-support.md",
+      "https://github.com/sbking/forkscript/blob/main/interpreter-support.md",
     ])
     assert.deepStrictEqual(postitLinkHrefsOf(3), ["https://github.com/anomalyco/psychoscript"])
   })

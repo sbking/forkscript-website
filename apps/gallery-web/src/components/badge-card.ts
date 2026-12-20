@@ -9,7 +9,7 @@ import {
   alchemyTriangle,
   effectBase,
   effectLayers,
-  psychoScriptMark,
+  psychoScriptArt,
   stars,
   glints,
 } from "#domain/badges"
@@ -126,15 +126,15 @@ const ShowInsert = Mount.make("ShowInsert", {}, (dialog: HTMLDialogElement) =>
 
 const logo = (h: H, badge: Badge) => {
   if (badge === "psychoscript") {
-    return h.svg.attrs({ x: "2", y: "12", width: "48", height: "72", viewBox: "-94.6 -367.5 317.4 453.8" }).children(
-      h.path.attrs({
-        d: psychoScriptMark,
-        fill: "#f26a21",
-        stroke: "#f26a21",
-        "stroke-width": "14",
-        "stroke-linejoin": "round",
-      })
-    )
+    return h.svg
+      .attrs({ viewBox: "0 0 180 100" })
+      .children(
+        psychoScriptArt.flatMap(({ x, y, angle, sx, sy, paths }) =>
+          paths.map(({ d, fill }) =>
+            h.path.key(d).attrs({ d, fill, transform: `translate(${x} ${y}) rotate(${angle}) scale(${sx} ${sy})` })
+          )
+        )
+      )
   }
 
   if (badge === "alchemy") {
@@ -200,9 +200,9 @@ const foil = (h: H, badge: Badge) => {
             ? undefined
             : h.svgText
                 .attrs({
-                  x: badge === "effect" ? "90" : "108",
+                  x: "90",
                   y: "86",
-                  fill: badge === "effect" ? "#dcf6ff" : "#f9ab71",
+                  fill: "#dcf6ff",
                   "font-size": "24",
                 })
                 .children(art.caption)

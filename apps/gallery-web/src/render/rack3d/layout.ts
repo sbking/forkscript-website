@@ -538,11 +538,13 @@ export const LandscapeLayout: RackLayoutSpec = {
   ],
 }
 
+const PortraitBadgeRow = 1.08
+
 const PortraitTrayRect: Rect2D = {
   x0: -3.44,
-  y0: -7.08,
+  y0: -7.08 - PortraitBadgeRow,
   x1: 3.44,
-  y1: -4.28,
+  y1: -4.28 - PortraitBadgeRow,
 }
 
 const PortraitCartridges: readonly CartridgeLayout[] = works.map((work, index) => {
@@ -553,7 +555,7 @@ const PortraitCartridges: readonly CartridgeLayout[] = works.map((work, index) =
   const innerX1 = PortraitTrayRect.x1 - 0.14
   const colSpan = (innerX1 - innerX0) / cols
   const rowHeight = 1.24
-  const rowCenterY = row === 0 ? -5.02 : -6.34
+  const rowCenterY = (row === 0 ? -5.02 : -6.34) - PortraitBadgeRow
   const cx = innerX0 + (col + 0.5) * colSpan
   const width = colSpan - 0.1
   const height = 1.06
@@ -578,29 +580,33 @@ const PortraitCartridges: readonly CartridgeLayout[] = works.map((work, index) =
 
 const PortraitAtlasGap = 4.9
 
-const PortraitPanelSpan = 7.28 + 4.26
+const PortraitAtlasBottom = PortraitTrayRect.y1 + 0.02
+
+const PortraitAtlasHeight = 1088
+
+const PortraitAtlasSpan = 7.28 - PortraitAtlasGap - PortraitAtlasBottom
 
 export const PortraitLayout: RackLayoutSpec = {
   mode: "portrait",
   width: 7.4,
-  height: 14.8,
+  height: 14.8 + PortraitBadgeRow,
   chassisHalfW: 3.62,
   chassisHalfH: 7.28,
   panelZ: 0,
   chassisFrontZ: 0.12,
   chassisBackZ: -0.52,
   atlasWidth: 1536,
-  atlasHeight: 960,
+  atlasHeight: PortraitAtlasHeight,
   atlasWorldX0: -3.62,
   atlasWorldX1: 3.62,
-  atlasWorldY0: -4.26,
+  atlasWorldY0: PortraitAtlasBottom,
   atlasWorldY1: 7.28 - PortraitAtlasGap,
   atlasUMax: 0.648,
-  atlasVMax: (1.656 * (PortraitPanelSpan - PortraitAtlasGap)) / PortraitPanelSpan,
-  cameraTarget: vec3(0, 0.02, 0.08),
+  atlasVMax: (PortraitAtlasSpan * 138) / PortraitAtlasHeight,
+  cameraTarget: vec3(0, 0.02 - PortraitBadgeRow / 2, 0.08),
   basePitch: -0.06,
   fitHalfW: 3.74,
-  fitHalfH: 7.52,
+  fitHalfH: 7.52 + PortraitBadgeRow / 2,
   crtBouncePos: vec3(0, 3.8, 0.95),
   cableFloorMinY: -3.48,
   cableRadius: 0.083,
@@ -614,7 +620,7 @@ export const PortraitLayout: RackLayoutSpec = {
   ],
   codeCavityRect: null,
   codeGlassZ: -0.05,
-  pipelineRect: { x0: -3.44, y0: -4.16, x1: -0.14, y1: -3.54 },
+  pipelineRect: { x0: -3.44, y0: -4.16, x1: 3.44, y1: -3.54 },
   crtPlateRect: { x0: -3.44, y0: 1.14, x1: 3.44, y1: 5.94 },
   crtBezelRect: { x0: -3.34, y0: 1.22, x1: 3.34, y1: 5.86 },
   crtGlassRect: { x0: -3.18, y0: 1.72, x1: 3.18, y1: 5.7 },
@@ -685,21 +691,28 @@ export const PortraitLayout: RackLayoutSpec = {
     { id: "cap", worldPos: vec3(-1.32, -0.78, 0.08) },
     { id: "handlers", worldPos: vec3(1.5, -0.58, 0.08) },
     { id: "crt", worldPos: vec3(0, 3.88, 0.08) },
-    { id: "tray", worldPos: vec3(0, -5.6, 0.08) },
+    { id: "tray", worldPos: vec3(0, -5.6 - PortraitBadgeRow, 0.08) },
   ],
 }
 
+export const chassisBottomY = (layout: RackLayoutSpec): number =>
+  layout.mode === "portrait" ? layout.trayRect.y0 - 0.2 : -layout.chassisHalfH
+
+export const BadgeFaceZ = -0.026
+
 export const badgeRects = (layout: RackLayoutSpec) => {
-  const { x1, y0, y1 } = layout.pipelineRect
-  const gap = layout.mode === "portrait" ? 0.055 : 0.09
-  const step = (-layout.pipelineRect.x0 - x1) / BadgeSchema.literals.length
+  const strip = layout.pipelineRect
+  const portrait = layout.mode === "portrait"
+  const gap = 0.09
+  const left = portrait ? strip.x0 - gap : strip.x1
+  const step = (-strip.x0 - left) / BadgeSchema.literals.length
 
   return BadgeSchema.literals.map((badge, index) => ({
     badge,
-    x0: x1 + step * index + gap,
-    x1: x1 + step * (index + 1),
-    y0,
-    y1,
+    x0: left + step * index + gap,
+    x1: left + step * (index + 1),
+    y0: portrait ? layout.trayRect.y1 + 0.14 : strip.y0,
+    y1: portrait ? strip.y0 - 0.12 : strip.y1,
   }))
 }
 

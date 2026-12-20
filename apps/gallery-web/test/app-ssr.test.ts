@@ -77,7 +77,9 @@ it.layer(appAt("/"), { buildPerTest: true })("App SSR, the Eurorack patchbay", (
       yield* play.expect(byId("host-effect")).toHaveAttribute("aria-pressed", "true")
       yield* play
         .expect(byId("code-view"))
-        .toHaveText(/forkscript\/effect.*Context\.Service.*maze\.branchAll.*Host\.fn/su)
+        .toHaveText(
+          /forkscript\/effect.*Context\.Service.*Host\.fn.*readEnergy\(\).*Fx\.use\(branchAll\).*\.run\(findExit\)/su
+        )
       yield* play.click(byId("host-plain"))
       yield* play.expect(byId("code-view")).toHaveText(/await runtime\.run/u)
       yield* play.click(byId("branch-astar"))

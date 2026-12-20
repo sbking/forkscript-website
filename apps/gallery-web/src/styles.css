@@ -4907,8 +4907,8 @@ html:has(.component-insert[open]) {
 .foil-psychoscript {
   border-color: #d28d58;
   background:
-    linear-gradient(90deg, #c57748, #ffd6a1, #ba7246) 76% 57% / 66% 2% no-repeat,
-    linear-gradient(128deg, #1d1614, #38231a, #1d1614);
+    linear-gradient(90deg, #c57748, #ffd6a1, #ba7246) 87% 58% / 43% 1.5% no-repeat,
+    linear-gradient(128deg, #1d1614, #78412b, #1d1614);
 }
 .foil-alchemy {
   border-color: #e6ce8c;

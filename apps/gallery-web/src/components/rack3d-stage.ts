@@ -2277,6 +2277,14 @@ const MountRack3dCanvas = Mount.makeStream(
         }
 
         const dispatchButtonHitDown = (hit: ReturnType<typeof renderer.pick>): boolean => {
+          if (hit.kind === "badge") {
+            const button = cachedElement(stage, domCache, `badge-${hit.badge}`)
+            button?.focus({ preventScroll: true })
+            button?.click()
+
+            return true
+          }
+
           if (hit.kind === "audioToggle") {
             if (args.layoutMode === "portrait") {
               triggerButtonPulse("audio-toggle")
@@ -3431,7 +3439,7 @@ const renderCodeScreenBody = (h: Html.H<Rack3dStageMessageType>, props: Rack3dSt
 
   const activeSource = Match.value(props.codeTab).pipe(
     Match.when("code", () => programSources[props.programId]),
-    Match.when("host", () => formatHostSnippet(props)),
+    Match.when("host", () => formatHostSnippet({ ...props, stepDepth: props.stepChoices.length })),
     Match.orElse((tab) =>
       formatHandlerSnippet(tab, handlerSources[tab === "branch" && aStar ? "aStar" : tab], {
         programId: props.programId,
@@ -3948,7 +3956,7 @@ const ManualCoverRows: readonly {
     body: "Runs a confined ES/TS interpreter with async/await, classes, generators, Map/Set, and Fx — no eval, Proxy, #private, fetch, fs, or timers unless injected by the host. ",
     link: {
       id: "guide-support-matrix-link",
-      href: "https://github.com/sbking/forkscript/blob/master/interpreter-support.md",
+      href: "https://github.com/sbking/forkscript/blob/main/interpreter-support.md",
       label: "Support matrix ↗",
     },
   },

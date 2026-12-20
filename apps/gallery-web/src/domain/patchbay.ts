@@ -1487,10 +1487,10 @@ const formatSingleRunHandlerSnippet = (
 }
 
 const hostServices = {
-  maze: ["MazeMap", "maze"],
-  race: ["TaskQueue", "queue"],
-  odds: ["CombatLog", "combat"],
-  color: ["RegisterFile", "regs"],
+  maze: ["Maze", "energy"],
+  race: ["Bank", "balance"],
+  odds: ["Hero", "health"],
+  color: ["Chip", "budget"],
 } as const
 
 export const formatHostSnippet = (options: HandlerExpressionInput & { readonly hostStyle: HostStyle }): string => {
@@ -1504,51 +1504,39 @@ export const formatHostSnippet = (options: HandlerExpressionInput & { readonly h
 // Connect ${output} to a handler to run the patch.`
   }
 
-  const [service, instance] = hostServices[options.programId]
-  const method = resolved.handler === "branchAll" && options.branchMode === "astar" ? "aStar" : resolved.handler
-  const params: string[] = []
-  const values: string[] = []
+  const [service, field] = hostServices[options.programId]
+  const read = `read${field.charAt(0).toUpperCase()}${field.slice(1)}`
+  const effect = options.hostStyle === "effect"
+  const indent = effect ? "  " : "    "
+  const primary = handlerCallName(resolved.handler, options)
+  const cap = resolved.middleware === "budgetCap" ? `.use(budgetCap(${options.budgetLimit}))` : ""
+  const trace = options.traceScope === true ? ".use(trace())" : ""
 
-  if (method === "monteCarlo") {
-    params.push("samples: number")
-    values.push(String(options.samples))
-  } else if (method === "singleRun") {
-    params.push("mode: string")
-    values.push(`"${options.singleBias ?? "step"}"`)
-  }
+  const guest = [
+    `const start = ${read}()`,
+    "// … program and handlers from the rack tabs …",
+    `${primary === "aStar" ? "const traces =" : "return"} Fx.use(${primary})`,
+    ...(cap || trace ? [`  ${cap}${trace}`] : []),
+    `  .run(${fnName})`,
+    ...(primary === "aStar" ? ["search(traces)", "return traces"] : []),
+  ].map((line) => indent + line)
 
-  if (resolved.middleware === "budgetCap") {
-    params.push("budgetCap: number")
-    values.push(String(options.budgetLimit))
-  }
-
-  const signature = `${method}(${params.join(", ")}):`
-  const call = `${instance}.${method}(${values.join(", ")})`
-  const guest = `declare function ${fnName}(): Promise<number>`
-
-  const serviceType = (result: string) => {
-    const line = `  ${signature} ${result}`
-
-    return [`interface ${service} {`, ...(line.length <= 54 ? [line] : [`  ${signature}`, `    ${result}`]), "}"]
-  }
-
-  if (options.hostStyle === "plain") {
+  if (!effect) {
     return [
       'import { ForkScript, Host } from "forkscript"',
       "",
-      ...serviceType("Promise<number>"),
+      `declare function ${read}(): number`,
       "",
-      guest,
-      "",
-      `export async function run(${instance}: ${service}) {`,
-      "  const globals = () => ({",
-      `    ${fnName}: Host.fn(() =>`,
-      `      ${call}`,
-      "    ),",
+      `export async function run(${field}: () => number) {`,
+      "  const runtime = ForkScript.make({",
+      "    globals: () => ({",
+      `      ${read}: Host.fn(() => ${field}()),`,
+      "    }),",
       "  })",
       "",
-      "  const runtime = ForkScript.make({ globals })",
-      `  return await runtime.run(() => ${fnName}())`,
+      "  return await runtime.run(({ Fx }) => {",
+      ...guest,
+      "  })",
       "}",
     ].join("\n")
   }
@@ -1557,22 +1545,19 @@ export const formatHostSnippet = (options: HandlerExpressionInput & { readonly h
     'import { Context, type Effect } from "effect"',
     'import { ForkScript, Host } from "forkscript/effect"',
     "",
-    ...serviceType("Effect.Effect<number>"),
-    `export const ${service} =`,
-    `  Context.Service<${service}>("${service}")`,
+    `export class ${service} extends Context.Service<`,
+    `  ${service}, { ${field}: Effect.Effect<number> }`,
+    `>()("${service}") {}`,
     "",
-    `const hostCall = ${service}.use(${instance} =>`,
-    `  ${call}`,
-    ")",
-    "",
-    guest,
+    `declare function ${read}(): number`,
     "const globals = () => ({",
-    `  ${fnName}: Host.fn(() => hostCall),`,
+    `  ${read}: Host.fn(() =>`,
+    `    ${service}.use(s => s.${field})),`,
     "})",
     "const runtime = ForkScript.make({ globals })",
-    `// Effect<Result, never, ${service}>`,
-    "// Interrupt the fiber to cancel the host call.",
-    `export const task = runtime.run(() => ${fnName}())`,
+    "export const task = runtime.run(({ Fx }) => {",
+    ...guest,
+    "})",
   ].join("\n")
 }
 

@@ -1,4 +1,4 @@
-import { badgeArt, stars, glints, effectLayers, effectBase, psychoScriptMark, alchemyTriangle } from "#domain/badges"
+import { badgeArt, stars, glints, effectLayers, effectBase, psychoScriptArt, alchemyTriangle } from "#domain/badges"
 import type { Badge } from "#domain/badges"
 import type { Work } from "#domain/catalog"
 import type { BranchMode, PatchRun, PatchWiring, ProgramId, SingleBias } from "#domain/patchbay"
@@ -1576,15 +1576,19 @@ const drawBadgeLogo = (ctx: CanvasRenderingContext2D, badge: Badge): void => {
   const fillPath = ctx.fill.bind(ctx)
 
   if (badge === "psychoscript") {
-    ctx.translate(26, 48)
-    ctx.scale(0.153, 0.153)
-    ctx.translate(-64.1, 140.6)
-    ctx.fillStyle = "#f26a21"
-    ctx.strokeStyle = "#f26a21"
-    ctx.lineWidth = 14
-    const mark = new Path2D(psychoScriptMark)
-    fillPath(mark)
-    ctx.stroke(mark)
+    for (const { x, y, angle, sx, sy, paths } of psychoScriptArt) {
+      ctx.save()
+      ctx.translate(x, y)
+      ctx.rotate((angle * Math.PI) / 180)
+      ctx.scale(sx, sy)
+
+      for (const { d, fill } of paths) {
+        ctx.fillStyle = fill
+        fillPath(new Path2D(d))
+      }
+
+      ctx.restore()
+    }
   } else if (badge === "alchemy") {
     ctx.translate(60, 3)
     ctx.scale(2.5, 2.5)
@@ -1701,7 +1705,7 @@ const drawBadge = (ctx: CanvasRenderingContext2D, proj: AtlasProjector, rect: Re
     ctx.fillRect(0, 61, 180, 33)
   } else {
     ctx.fillStyle = "#c57748"
-    ctx.fillRect(45, 57, 119, 2)
+    ctx.fillRect(89, 58, 77, 1.5)
   }
 
   drawBadgeLogo(ctx, badge)
@@ -1709,12 +1713,13 @@ const drawBadge = (ctx: CanvasRenderingContext2D, proj: AtlasProjector, rect: Re
   ctx.textBaseline = "alphabetic"
   ctx.fillStyle = art.ink
   ctx.font = `bold ${art.size}px Arial, sans-serif`
-  ctx.fillText(art.name, art.x, art.y, badge === "psychoscript" ? 118 : 154)
+
+  ctx.fillText(art.name, art.x, art.y, 154)
 
   if (art.caption !== "") {
-    ctx.fillStyle = badge === "psychoscript" ? "#f9ab71" : "#dcf6ff"
+    ctx.fillStyle = "#dcf6ff"
     ctx.font = "bold 26px Arial, sans-serif"
-    ctx.fillText(art.caption, badge === "psychoscript" ? 108 : 90, 86, 116)
+    ctx.fillText(art.caption, 90, 86, 116)
   }
 
   ctx.restore()
@@ -1765,7 +1770,7 @@ const drawPipelineStrip = (ctx: CanvasRenderingContext2D, proj: AtlasProjector, 
 
     for (const [index, line] of rows.entries()) {
       drawVfdGlowText(ctx, line, frame.ix + padX, frame.iy + (frame.ih * (index + 0.5)) / rows.length, {
-        font: monoFontStr(preset, 24 * proj.scale, true),
+        font: monoFontStr(preset, 30 * proj.scale, true),
         color: isPatched ? "#8efee8" : "#ffd078",
         glowColor: isPatched ? "rgba(72, 244, 202, 0.65)" : "rgba(255, 184, 72, 0.55)",
         glowBlur: 7 * proj.scale,

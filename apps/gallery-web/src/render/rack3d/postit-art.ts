@@ -306,7 +306,7 @@ const NoteHitZones: readonly (readonly PostitHitZone[])[] = [
       u1: 0.78,
       v1: 0.81,
       kind: "link",
-      href: "https://github.com/sbking/forkscript/blob/master/interpreter-support.md",
+      href: "https://github.com/sbking/forkscript/blob/main/interpreter-support.md",
     },
     PeelZone,
   ],

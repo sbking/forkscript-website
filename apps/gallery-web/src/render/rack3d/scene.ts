@@ -1,3 +1,4 @@
+import type { Badge } from "#domain/badges"
 import type { WorkId } from "#domain/catalog"
 import { workById } from "#domain/catalog"
 import type {
@@ -65,6 +66,8 @@ import {
   ApronCos,
   onApron,
   badgeRects,
+  BadgeFaceZ,
+  chassisBottomY,
   cartridgeDockOf,
   DeskY,
   LiveAppsPlaqueRect,
@@ -338,6 +341,7 @@ const addCartridgeSlotHardware = (mb: MeshBuilder, layout: RackLayoutSpec): void
   if (layout.mode === "portrait") {
     addBeveledBox(fascia, {
       ...layout.pipelineRect,
+      y0: layout.trayRect.y1,
       x0: -layout.chassisHalfW + 0.15,
       x1: layout.chassisHalfW - 0.15,
       z0: -0.4,
@@ -353,7 +357,7 @@ const addCartridgeSlotHardware = (mb: MeshBuilder, layout: RackLayoutSpec): void
     addBeveledBox(fascia, {
       ...rect,
       z0: -0.048,
-      z1: -0.026,
+      z1: BadgeFaceZ,
       bevel: 0.005,
       frontMat: MatId.darkAtlas,
       sideMat: MatId.darkAnodized,
@@ -849,10 +853,11 @@ export const buildStaticHardwareMesh = (
 
   const hw = layout.chassisHalfW
   const hh = layout.chassisHalfH
+  const bottom = chassisBottomY(layout)
 
   addBeveledBox(mb, {
     x0: -hw,
-    y0: -hh,
+    y0: bottom,
     x1: hw,
     y1: hh,
     z0: layout.chassisBackZ,
@@ -866,8 +871,8 @@ export const buildStaticHardwareMesh = (
 
   addBeveledFrame(
     mb,
-    { x0: -hw, y0: -hh, x1: hw, y1: hh },
-    { x0: -hw + 0.16, y0: -hh + 0.14, x1: hw - 0.16, y1: hh - 0.14 },
+    { x0: -hw, y0: bottom, x1: hw, y1: hh },
+    { x0: -hw + 0.16, y0: bottom + 0.14, x1: hw - 0.16, y1: hh - 0.14 },
     layout.chassisFrontZ,
     layout.mode === "portrait" ? -0.03 : -0.06,
     layout.chassisBackZ,
@@ -876,7 +881,7 @@ export const buildStaticHardwareMesh = (
     true
   )
 
-  for (const y of [-hh + 0.029, hh - 0.103]) {
+  for (const y of [bottom + 0.029, hh - 0.103]) {
     addBeveledBox(mb, {
       x0: -hw + 0.12,
       x1: hw - 0.12,
@@ -1080,7 +1085,7 @@ export const buildStaticHardwareMesh = (
     addJackSocket(mountedBuilder(mb, layout, jack.center.y), jack.center, jack.radius)
   }
 
-  const floor = layout.mode === "landscape" ? DeskY : -hh - 0.06
+  const floor = layout.mode === "landscape" ? DeskY : bottom - 0.06
   addFlatQuad(
     mb,
     vec3(-180, floor, 70),
@@ -2580,6 +2585,7 @@ export const buildDynamicHardwareMeshes = (
 }
 
 export type PickResult3D =
+  | { readonly kind: "badge"; readonly badge: Badge }
   | { readonly kind: "jack"; readonly jackId: JackId }
   | { readonly kind: "knob"; readonly knobId: "limit" | "samples" }
   | { readonly kind: "audioToggle" }
@@ -2621,6 +2627,16 @@ const pickModuleButtons3D = (ray: Ray3, layout: RackLayoutSpec, pad: number): Pi
   }
 
   const lowerRay = layout.mode === "landscape" ? apronRay(ray) : ray
+
+  const face = intersectRayPlaneZ(lowerRay, BadgeFaceZ)
+
+  if (face !== null) {
+    for (const rect of badgeRects(layout)) {
+      if (face.x >= rect.x0 && face.x <= rect.x1 && face.y >= rect.y0 && face.y <= rect.y1) {
+        return { kind: "badge", badge: rect.badge }
+      }
+    }
+  }
 
   if (hitButtonBox(lowerRay, layout.reseedButton.rect, layout.reseedButton.z, pad)) {
     return { kind: "reseedMc" }
@@ -2780,7 +2796,8 @@ export const pickScene3D = (
   if (
     chassisHit !== null &&
     Math.abs(chassisHit.x) <= layout.chassisHalfW &&
-    Math.abs(chassisHit.y) <= layout.chassisHalfH
+    chassisHit.y >= chassisBottomY(layout) &&
+    chassisHit.y <= layout.chassisHalfH
   ) {
     return { kind: "chassis" }
   }
@@ -3072,13 +3089,13 @@ export const projectUiAnchors = (
   for (const rect of badgeRects(layout)) {
     const box = projectWorldBox(
       lowerProjection,
-      vec3(rect.x0, rect.y0, -0.026),
-      vec3(rect.x1, rect.y1, -0.026),
+      vec3(rect.x0, rect.y0, BadgeFaceZ),
+      vec3(rect.x1, rect.y1, BadgeFaceZ),
       width,
       height
     )
 
-    controls.set(`badge-${rect.badge}`, box)
+    controls.set(`badge-${rect.badge}`, withTouchMin(box))
   }
 
   for (const [btn, lowerZ] of [
