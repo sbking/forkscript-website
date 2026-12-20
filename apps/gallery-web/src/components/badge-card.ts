@@ -28,7 +28,7 @@ const inserts = {
     rows: [
       [
         "forkscript/effect",
-        "First-class Effect v4 host bindings (while base forkscript stays zero-dependency). Host.fn and Host.fx return Effect<A, E, R> directly — no Promises in guest code, typed requirements, and fiber-safe cancellation.",
+        "First-class Effect v4 host bindings (while base forkscript stays zero-dependency). Host.fn and Host.fx return Effect<A, E, R> directly, with typed requirements, fiber-safe cancellation, and no Promises needed in guest code.",
       ],
       ["On this site", "This gallery and all 10 live apps run guest bytecode through forkscript/effect on Effect v4."],
     ],
@@ -44,7 +44,7 @@ const inserts = {
     rows: [
       [
         "This site",
-        "This entire 3D Eurorack gallery and all 10 live cartridge apps are built on @effect/ui — SSR on first load, then client hydration.",
+        "This entire 3D Eurorack gallery and all 10 live cartridge apps are built on @effect/ui, with SSR on first load and client hydration.",
       ],
       [
         "Rack & UI kit",
@@ -62,7 +62,7 @@ const inserts = {
     rows: [
       [
         "Origin",
-        "ForkScript is an independent MIT-licensed fork of Anomaly’s PsychoScript — the confined bytecode VM with pause and stack/heap snapshots powering every demo here.",
+        "ForkScript is an independent MIT-licensed fork of Anomaly’s PsychoScript, the confined bytecode VM with pause and stack/heap snapshots powering every demo here.",
       ],
       [
         "Built on top",
@@ -82,7 +82,7 @@ const inserts = {
         "Deploy",
         "All 11 apps on forkscript.com deploy to Cloudflare from a single 25-line Effect v4 stack in infra/alchemy.run.ts.",
       ],
-      ["Why Alchemy", "Infrastructure is just typed Effect code — no Terraform HCL, YAML, or separate deploy scripts."],
+      ["Why Alchemy", "Infrastructure is just typed Effect code, with no Terraform HCL, YAML, or separate deploy scripts."],
     ],
     links: [
       ["alchemy.run", "https://alchemy.run"],

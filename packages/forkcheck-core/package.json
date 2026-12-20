@@ -22,8 +22,8 @@
     "forkcheck": "node src/cli.ts"
   },
   "dependencies": {
-    "@effect/platform-node": "4.1.7",
+    "@effect/platform-node": "4.2.1",
     "@forkscript-website/forkscript-runtime": "workspace:*",
-    "effect": "4.1.7"
+    "effect": "4.2.1"
   }
 }
