@@ -278,6 +278,27 @@ describe("Rack3D math, physics, geometry, controls, and layouts", () => {
     assert.isBelow(artAspect, 2.45)
   })
 
+  it("keeps the projected paper label clear of the header controls", () => {
+    for (const [layout, width, height] of [
+      [LandscapeLayout, 1440, 900],
+      [PortraitLayout, 390, 844],
+      [PortraitLayout, 320, 568],
+    ] as const) {
+      const mats = computeCameraMatrices(createCameraRig(layout), width, height, layout)
+      const { controls } = projectUiAnchors(mats.viewProjGl, width, height, [], layout)
+      const label = controls.get("effect-sticker")
+      const next = controls.get(layout.mobileCodeButton?.id ?? layout.guideButton.id)
+
+      if (label === undefined || next === undefined) {
+        throw new Error("Missing projected header control")
+      }
+
+      assert.isBelow(label.left + label.width, next.left)
+      assert.isAbove(layout.effectSticker.y0, layout.headerRect.y0)
+      assert.isBelow(layout.effectSticker.y1, layout.headerRect.y1)
+    }
+  })
+
   it("keeps the ALL and A* targets separate and ray-picks each projected button on both layouts", () => {
     for (const [layout, width, height] of [
       [LandscapeLayout, 1440, 900],

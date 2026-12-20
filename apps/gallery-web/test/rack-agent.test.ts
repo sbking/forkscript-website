@@ -30,6 +30,7 @@ const baseState: RackAgentState = {
   viewportMode: "desktop",
   programId: "maze",
   codeTab: "code",
+  hostStyle: "effect",
   guideOpen: false,
   mobileCodeOpen: false,
   audioEnabled: true,
@@ -221,11 +222,15 @@ describe("rack WebMCP tools", () => {
       const mobile = recordingPort({ ...baseState, viewportMode: "mobile" })
 
       yield* call(desktop.port, "forkscript_rack_show_code_tab", { tab: "mc" })
-      yield* call(mobile.port, "forkscript_rack_show_code_tab", { tab: "cap" })
+      yield* call(mobile.port, "forkscript_rack_show_code_tab", { tab: "host", hostStyle: "plain" })
 
       assert.deepStrictEqual(desktop.dispatched, [[AppMessage.SelectedCodeTab({ tab: "mc" })]])
       assert.deepStrictEqual(mobile.dispatched, [
-        [AppMessage.SelectedCodeTab({ tab: "cap" }), AppMessage.ToggledMobileCode()],
+        [
+          AppMessage.SelectedCodeTab({ tab: "host" }),
+          AppMessage.SelectedHostStyle({ style: "plain" }),
+          AppMessage.ToggledMobileCode(),
+        ],
       ])
     })
   )

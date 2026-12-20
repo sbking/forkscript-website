@@ -14,6 +14,8 @@ import {
   BranchModeSchema,
   codeScreenTabs,
   CodeScreenTabSchema,
+  HostStyleSchema,
+  hostStyles,
   handlerModeSummary,
   HandlerKindSchema,
   isAStar,
@@ -48,6 +50,7 @@ export const RackAgentStateSchema = Schema.Struct({
   viewportMode: ViewportModeSchema,
   programId: ProgramIdSchema,
   codeTab: CodeScreenTabSchema,
+  hostStyle: HostStyleSchema,
   guideOpen: Schema.Boolean,
   mobileCodeOpen: Schema.Boolean,
   audioEnabled: Schema.Boolean,
@@ -248,6 +251,7 @@ export const rackStateOf = (state: RackAgentState) => ({
     seed: state.seed,
   },
   codeTab: state.codeTab,
+  hostStyle: state.hostStyle,
   codeTabs: codeScreenTabs,
   guideOpen: state.guideOpen,
   mobileCodeOpen: state.mobileCodeOpen,
@@ -280,7 +284,7 @@ const ControlsInput = Schema.Struct({
   traceScope: Schema.optional(Schema.Boolean),
 })
 
-const CodeTabInput = Schema.Struct({ tab: CodeScreenTabSchema })
+const CodeTabInput = Schema.Struct({ tab: CodeScreenTabSchema, hostStyle: Schema.optional(HostStyleSchema) })
 
 const GuideInput = Schema.Struct({ open: Schema.optional(Schema.Boolean) })
 
@@ -519,9 +523,12 @@ const showCodeTabTool = (port: RackAgentPort): WebMcpToolDefinition => ({
   name: "forkscript_rack_show_code_tab",
   title: "Show a handler on the code screen",
   description:
-    "Switches the recessed code screen to a tab: code (the program), cap (budgetCap middleware), branch (branchAll or aStar handler), mc (monteCarlo handler) or single (singleRun handler). On a phone-sized layout this also opens the code panel.",
+    "Switches the recessed code screen to a tab: code (the program), cap (budgetCap middleware), branch (branchAll or aStar handler), mc (monteCarlo handler) single (singleRun handler), or host (Effect v4 or plain TypeScript). On a phone-sized layout this also opens the code panel.",
   inputSchema: objectSchema(
-    { tab: { type: "string", enum: codeScreenTabs, description: "code, cap, branch, mc or single." } },
+    {
+      tab: { type: "string", enum: codeScreenTabs, description: "Program, handler, or host code." },
+      hostStyle: { type: "string", enum: hostStyles, description: "Style for the host tab." },
+    },
     ["tab"]
   ),
   annotations: { readOnlyHint: false, destructiveHint: false, idempotentHint: true },
@@ -534,9 +541,13 @@ const showCodeTabTool = (port: RackAgentPort): WebMcpToolDefinition => ({
           return invalidInput("forkscript_rack_show_code_tab", decoded.failure.message)
         }
 
-        const { tab } = decoded.success
+        const { tab, hostStyle } = decoded.success
         const before = port.current()
         const messages: AppMessageType[] = [AppMessage.SelectedCodeTab({ tab })]
+
+        if (tab === "host" && hostStyle !== undefined) {
+          messages.push(AppMessage.SelectedHostStyle({ style: hostStyle }))
+        }
 
         if (before.viewportMode === "mobile" && !before.mobileCodeOpen) {
           messages.push(AppMessage.ToggledMobileCode())

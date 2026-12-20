@@ -18,6 +18,7 @@ import {
   clampBudgetLimitFor,
   clampSamples,
   CodeScreenTabSchema,
+  HostStyleSchema,
   connectCable,
   DefaultBudgetLimit,
   DefaultSamples,
@@ -53,6 +54,7 @@ export const AppModelSchema = Schema.Struct({
   viewportMode: ViewportModeSchema,
   programId: ProgramIdSchema,
   codeTab: CodeScreenTabSchema,
+  hostStyle: HostStyleSchema,
   guideOpen: Schema.Boolean,
   mobileCodeOpen: Schema.Boolean,
   wiring: PatchWiringSchema,
@@ -152,6 +154,7 @@ export const rackAgentStateOf = (model: AppModel, queries: AppQueries): RackAgen
     viewportMode: model.viewportMode,
     programId: model.programId,
     codeTab: model.codeTab,
+    hostStyle: model.hostStyle,
     guideOpen: model.guideOpen,
     mobileCodeOpen: model.mobileCodeOpen,
     audioEnabled: model.audioEnabled,
@@ -205,6 +208,8 @@ const UnifiedRack3dView = (h: Html.H<AppMessageType>, model: AppModel, shown: Sh
       layoutMode: model.viewportMode === "mobile" ? "portrait" : "landscape",
       programId: model.programId,
       codeTab: model.codeTab,
+      seed: model.seed,
+      hostStyle: model.hostStyle,
       guideOpen: model.guideOpen,
       mobileCodeOpen: model.mobileCodeOpen,
       copiedTarget: model.copiedTarget,
@@ -238,6 +243,8 @@ const UnifiedRack3dView = (h: Html.H<AppMessageType>, model: AppModel, shown: Sh
       ToggledMobileCode: () => AppMessage.ToggledMobileCode(),
       ClosedMobileCode: () => AppMessage.ClosedMobileCode(),
       SelectedProgram: ({ programId }) => AppMessage.SelectedProgram({ programId }),
+      SelectedHostStyle: ({ style }) => AppMessage.SelectedHostStyle({ style }),
+      InspectedEffectHost: () => AppMessage.InspectedEffectHost(),
       SelectedCodeTab: ({ tab }) => AppMessage.SelectedCodeTab({ tab }),
       ResetDefaultPatch: () => AppMessage.ResetDefaultPatch(),
       ReseededMonteCarlo: () => AppMessage.ReseededMonteCarlo(),
@@ -284,7 +291,7 @@ const RackView = AppDef.fragment((h, model: AppModel, queries: AppQueries) => {
         .class("rack-viewport", "is-3d-desktop", model.viewportMode === "mobile" && "is-3d-mobile")
         .attrs({ "aria-labelledby": "rack-headline" })
         .children(UnifiedRack3dView(h, model, shown, activeRun)),
-      SpecPlate(h, model.copiedTarget, model.viewportMode !== "mobile")
+      SpecPlate(h, model.copiedTarget)
     )
 })
 
@@ -350,6 +357,7 @@ export const AppNoDeps = AppDef.make({
     viewportMode: "desktop",
     programId: "maze",
     codeTab: "code",
+    hostStyle: "effect",
     guideOpen: false,
     mobileCodeOpen: false,
     wiring: defaultWiring,
@@ -397,6 +405,15 @@ export const AppNoDeps = AppDef.make({
             codeTab: tab,
             ...withAudio($.model, AudioEventSchema.ProgramSwitch()),
           }),
+    SelectedHostStyle: ($, { style }) => $.evolve({ hostStyle: style }),
+    InspectedEffectHost: ($) =>
+      $.evolve({
+        codeTab: "host",
+        hostStyle: "effect",
+        mobileCodeOpen: $.model.viewportMode === "mobile",
+        guideOpen: false,
+        ...withAudio($.model, AudioEventSchema.PaperTap()),
+      }),
     ToggledGuide: ($) => {
       const nextOpen = !$.model.guideOpen
 

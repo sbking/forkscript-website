@@ -92,6 +92,10 @@ test.layer(appAt("/", warmExplain), { buildPerTest: true })("Guide and workflow 
         yield* p.click(guideToggle)
         yield* p.expect(byClass("guide-popup")).toHaveCount(1)
         yield* p.expect(byClass("guide-section")).toHaveCount(4)
+        const credit = inside(byClass("guide-popup"), Locator.attr("href", "https://effect.website"))
+        yield* p.expect(credit).toHaveText("Built with Effect v4 & @effect/ui")
+        yield* p.expect(credit).toHaveAttribute("rel", "noopener noreferrer")
+        yield* p.expect(credit).toHaveAttribute("target", "_blank")
         yield* p.expect(inside(byClass("guide-popup"), byClass("dialog-lead"))).toHaveText(guideLead)
         const text = p.root.text()
 

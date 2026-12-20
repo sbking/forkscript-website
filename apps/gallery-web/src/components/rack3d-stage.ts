@@ -25,9 +25,12 @@ import {
   clampSamples,
   codeScreenTabs,
   CodeScreenTabSchema,
+  HostStyleSchema,
   expansionLabel,
   formatBudgetValue,
   formatHandlerSnippet,
+  formatHostSnippet,
+  hostStyles,
   formatTracePath,
   handlerExpression,
   InputJackIdSchema,
@@ -2929,6 +2932,8 @@ export const Rack3dStagePropsSchema = Schema.Struct({
   layoutMode: LayoutModeSchema,
   programId: ProgramIdSchema,
   codeTab: CodeScreenTabSchema,
+  hostStyle: HostStyleSchema,
+  seed: Schema.Int,
   guideOpen: Schema.Boolean,
   mobileCodeOpen: Schema.Boolean,
   copiedTarget: Schema.NullOr(CopyTargetSchema),
@@ -2969,6 +2974,8 @@ const Rack3dStageMessage = UiSchema.TaggedEnum({
   ClickedTab: { programId: Schema.String },
   ClickedCycleProgram: {},
   ClickedCodeTab: { tab: CodeScreenTabSchema },
+  ClickedHostStyle: { style: HostStyleSchema },
+  ClickedEffectSticker: {},
   ClickedAudio: {},
   ClickedGuide: {},
   DismissedGuide: {},
@@ -3010,6 +3017,8 @@ export const Rack3dStageEvents = UiSchema.TaggedEnum({
   SelectedProgram: { programId: ProgramIdSchema },
   CycledProgram: {},
   SelectedCodeTab: { tab: CodeScreenTabSchema },
+  SelectedHostStyle: { style: HostStyleSchema },
+  InspectedEffectHost: {},
   ResetDefaultPatch: {},
   ReseededMonteCarlo: {},
   RerolledSingleRun: {},
@@ -3367,6 +3376,10 @@ const codeTabMeta = (tab: CodeScreenTab, props: Rack3dStageProps, flags: ActiveC
     return handlerTabMeta("MONTE", "HANDLER", `monteCarlo(${props.samples})`, flags.mcActive, "gold", "STANDBY")
   }
 
+  if (tab === "host") {
+    return handlerTabMeta("HOST", "HOST", spec.fnName, props.codeTab === "host", "cyan", "STANDBY")
+  }
+
   const singleSig = singleBiasHeaderText(props.singleBias, props.stepChoices.length)
 
   return handlerTabMeta("SINGLE", "HANDLER", singleSig, flags.singleActive, "silver", "STANDBY")
@@ -3416,36 +3429,35 @@ const renderCodeScreenBody = (h: Html.H<Rack3dStageMessageType>, props: Rack3dSt
   const flags: ActiveCodeFlags = { isPatched, capActive, branchActive, aStar, mcActive, singleActive }
   const primaryLive = isPrimaryTapLive(props.codeTab, flags)
 
-  const activeSource =
-    props.codeTab === "code"
-      ? programSources[props.programId]
-      : formatHandlerSnippet(
-          props.codeTab,
-          handlerSources[props.codeTab === "branch" && aStar ? "aStar" : props.codeTab],
-          {
-            programId: props.programId,
-            budgetLimit: props.budgetLimit,
-            samples: props.samples,
-            branchMode: props.branchMode,
-            singleBias: props.singleBias,
-            stepDepth: props.stepChoices.length,
-            capActive,
-            traceScope: props.traceScope,
-            activeHandler: isPatched ? resolved.handler : null,
-            wiringStatus: resolved.status,
-          }
-        )
+  const activeSource = Match.value(props.codeTab).pipe(
+    Match.when("code", () => programSources[props.programId]),
+    Match.when("host", () => formatHostSnippet(props)),
+    Match.orElse((tab) =>
+      formatHandlerSnippet(tab, handlerSources[tab === "branch" && aStar ? "aStar" : tab], {
+        programId: props.programId,
+        budgetLimit: props.budgetLimit,
+        samples: props.samples,
+        branchMode: props.branchMode,
+        singleBias: props.singleBias,
+        stepDepth: props.stepChoices.length,
+        capActive,
+        traceScope: props.traceScope,
+        activeHandler: isPatched ? resolved.handler : null,
+        wiringStatus: resolved.status,
+      })
+    )
+  )
 
   const lines = highlightTypeScript(activeSource)
   const meta = codeTabMeta(props.codeTab, props, flags)
   const density = codeDensityOf(lines)
-  const isScrollable = idPrefix !== "" && lines.length > 21
+  const isScrollable = idPrefix !== "" && props.codeTab !== "host" && lines.length > 21
 
   return [
     h.span.class("code-lcd-sweep").attr("aria-hidden", "true"),
     h.div
       .class("code-tab-strip")
-      .attrs({ role: "tablist", "aria-label": "Program and effect handler implementations" })
+      .attrs({ role: "tablist", "aria-label": "Program, effect handlers and host code" })
       .children(
         codeScreenTabs.map((tab) => {
           const item = codeTabMeta(tab, props, flags)
@@ -3480,10 +3492,27 @@ const renderCodeScreenBody = (h: Html.H<Rack3dStageMessageType>, props: Rack3dSt
             h.span.class("code-effect-sep").attr("aria-hidden", "true").children("·"),
             h.span.class("code-effect-sig").children(meta.headerSignature)
           ),
-        h.span
-          .class("code-setup-pip", `is-tone-${meta.headerRightTone}`)
-          .attrs({ "data-trace-count": String(traceCount) })
-          .children(meta.headerRight)
+        props.codeTab === "host"
+          ? h.div
+              .class("host-switch")
+              .attrs({ role: "group", "aria-label": "Host implementation" })
+              .children(
+                hostStyles.map((style) =>
+                  h.button
+                    .key(style)
+                    .attrs({
+                      type: "button",
+                      id: `${idPrefix}host-${style}`,
+                      "aria-pressed": ariaBool(props.hostStyle === style),
+                    })
+                    .on("click", Rack3dStageMessage.ClickedHostStyle({ style }))
+                    .children(style === "effect" ? "EFFECT v4" : "PLAIN TS")
+                )
+              )
+          : h.span
+              .class("code-setup-pip", `is-tone-${meta.headerRightTone}`)
+              .attrs({ "data-trace-count": String(traceCount) })
+              .children(meta.headerRight)
       ),
     h.pre
       .class("code-pre")
@@ -4275,7 +4304,7 @@ const MobileCodeSheetView = (h: Html.H<Rack3dStageMessageType>, props: Rack3dSta
 
   return h.div
     .class("mobile-code-sheet")
-    .attrs({ id: "mobile-code-sheet", role: "dialog", "aria-label": "Program and effect handler source" })
+    .attrs({ id: "mobile-code-sheet", role: "dialog", "aria-label": "Program, effect handlers and host code" })
     .children(
       h.div.class("mobile-sheet-bar").children(
         h.div.class("mobile-sheet-progs").children(
@@ -4367,6 +4396,8 @@ export const Rack3dStage = Html.component({
         ? $.evolve({ guidePrevLimit: null }).emit(Rack3dStageEvents.SelectedProgram({ programId }))
         : $.model,
     ClickedCycleProgram: ($) => $.evolve({ guidePrevLimit: null }).emit(Rack3dStageEvents.CycledProgram()),
+    ClickedEffectSticker: ($) => $.emit(Rack3dStageEvents.InspectedEffectHost()),
+    ClickedHostStyle: ($, { style }) => $.emit(Rack3dStageEvents.SelectedHostStyle({ style })),
     ClickedCodeTab: ($, { tab }) => $.emit(Rack3dStageEvents.SelectedCodeTab({ tab })),
     ClickedAudio: ($) => $.emit(Rack3dStageEvents.ToggledAudio()),
     ClickedGuide: ($) => $.evolve({ guideStep: 0, guidePrevLimit: null }).emit(Rack3dStageEvents.ToggledGuide()),
@@ -4588,6 +4619,15 @@ export const Rack3dStage = Html.component({
                   })
                   .on("click", Rack3dStageMessage.ClickedTab({ programId: pid }))
               })),
+          h.button
+            .key("effect-sticker")
+            .class("rack3d-hit")
+            .attrs({
+              type: "button",
+              id: "effect-sticker",
+              "aria-label": "Built with Effect v4 and @effect/ui — inspect Effect host code",
+            })
+            .on("click", Rack3dStageMessage.ClickedEffectSticker()),
           h.button
             .key("guide-toggle")
             .class("rack3d-hit", "rack3d-hit-btn")

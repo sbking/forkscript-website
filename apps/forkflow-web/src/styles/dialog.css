@@ -63,6 +63,22 @@
   color: var(--cobalt);
   border-color: var(--cobalt);
 }
+.guide-popup {
+  white-space: normal;
+}
+.guide-popup .eyebrow {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.25em 1em;
+  padding-right: 40px;
+}
+.guide-credit {
+  color: var(--slate);
+  text-transform: none;
+  letter-spacing: normal;
+  text-underline-offset: 3px;
+}
+
 .guide-section {
   margin: 0 var(--pad);
   padding: 17px 0;

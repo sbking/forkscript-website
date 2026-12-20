@@ -68,9 +68,9 @@ const CommandPlate = (
     )
   )
 
-export const SpecPlate = (h: H, copiedTarget: CopyTarget | null, desktop: boolean) =>
+export const SpecPlate = (h: H, copiedTarget: CopyTarget | null) =>
   h.footer
-    .class("spec-plate-wrap", desktop && "desktop-spec-fallback")
+    .class("spec-plate-wrap")
     .attrs({ id: "spec-plate", "aria-labelledby": "spec-plate-title" })
     .children(
       h.div.class("spec-plate").children(
@@ -91,7 +91,8 @@ export const SpecPlate = (h: H, copiedTarget: CopyTarget | null, desktop: boolea
                   rel: "noopener noreferrer",
                 })
                 .children("PsychoScript"),
-              ". On top of PsychoScript's resumable VM, ForkScript adds algebraic effects with swappable handlers and multi-shot branching with isolated per-branch state across matching TypeScript and Rust runtimes."
+              ". On top of PsychoScript's resumable VM, ForkScript adds algebraic effects with swappable handlers and multi-shot branching with isolated per-branch state across matching TypeScript and Rust runtimes. ",
+              h.span.class("spec-credit").children("Built with Effect v4, @effect/ui, forkscript/effect, and Alchemy.")
             ),
             h.nav
               .class("spec-links")
@@ -121,6 +122,10 @@ export const SpecPlate = (h: H, copiedTarget: CopyTarget | null, desktop: boolea
                     rel: "noopener noreferrer",
                   })
                   .children("crates.io ↗"),
+                h.a
+                  .class("spec-link")
+                  .attrs({ href: "https://effect.website", target: "_blank", rel: "noopener noreferrer" })
+                  .children("Effect ↗"),
                 h.a
                   .class("spec-link")
                   .attrs({

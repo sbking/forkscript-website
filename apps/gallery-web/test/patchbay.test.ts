@@ -17,6 +17,7 @@ import {
   disconnectCable,
   formatBudgetValue,
   formatHandlerSnippet,
+  formatHostSnippet,
   handlerExpression,
   handlerModeSummary,
   InputJackIdSchema,
@@ -243,7 +244,9 @@ const handlerKinds: readonly HandlerKind[] = ["branchAll", "monteCarlo", "single
 
 const biases: readonly SingleBias[] = ["step", "first", "random", "low", "high"]
 
-const handlerTabs = codeScreenTabs.filter((tab): tab is Exclude<CodeScreenTab, "code"> => tab !== "code")
+const handlerTabs = codeScreenTabs.filter(
+  (tab): tab is Exclude<CodeScreenTab, "code" | "host"> => tab !== "code" && tab !== "host"
+)
 
 const observationClause = {
   maze: "step: (ev, energy, k) =>",
@@ -511,6 +514,43 @@ describe("Patchbay truthfulness", () => {
             assert.include(code, "d6: (k) => enqueue(d6Sides, k)")
           } else {
             assert.include(code, `${spec.forkMethod}: enqueue`)
+          }
+        }
+      }
+    }
+  })
+
+  it("keeps both host examples in sync with the wiring and inside the CRT", () => {
+    for (const programId of programIds) {
+      for (const handler of handlerKinds) {
+        for (const hostStyle of ["plain", "effect"] as const) {
+          for (const cap of [true, false]) {
+            const code = formatHostSnippet({
+              hostStyle,
+              programId,
+              wiring: repatchHandler(handler, cap),
+              branchMode: "astar",
+              samples: MaxSamples,
+              budgetLimit: 83,
+              seed: 999_999,
+              singleBias: "step",
+              stepChoices: [1, 0, 1],
+            })
+
+            assert.include(code, `programId: "${programId}"`)
+            assert.include(code, `handler: "${handler}"`)
+            assert.include(code, `middleware: "${cap ? "budgetCap" : "none"}"`)
+            assert.include(code, "budgetLimit: 83")
+            assert.include(code, `samples: ${MaxSamples}`)
+            assert.strictEqual(code.includes("aStar"), handler === "branchAll")
+            assert.strictEqual(code.includes("stepChoices: [1, 0, 1]"), handler === "singleRun")
+            assert.include(code, hostStyle === "effect" ? "Effect.provideService" : "await runtime.run")
+            const lines = code.split("\n")
+            assert.isAtMost(lines.length, 24)
+
+            for (const line of lines) {
+              assert.isAtMost(line.length, 54, line)
+            }
           }
         }
       }

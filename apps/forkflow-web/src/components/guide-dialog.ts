@@ -7,7 +7,7 @@ import type { H } from "./desk-facts.ts"
 import type { ExplainTopic } from "./guide.ts"
 
 export const guideLead =
-  "Each workflow is a synchronous TypeScript function executing inside the ForkScript VM. Every flow.ask(...) suspends the live call stack instead of replaying from line 1."
+  "The forkscript/effect host runs each TypeScript workflow in the ForkScript VM. At flow.ask(...), the VM suspends the call stack so it can resume on that line."
 
 export const guideSections = [
   {
@@ -74,7 +74,15 @@ export const GuideDialog = (h: H, model: AppModel) =>
               h.header
                 .class("dialog-head")
                 .children(
-                  h.p.class("eyebrow").children("Clearing Desk Guide"),
+                  h.p
+                    .class("eyebrow")
+                    .children(
+                      "Clearing Desk Guide",
+                      h.a
+                        .class("guide-credit")
+                        .attrs({ href: "https://effect.website", target: "_blank", rel: "noopener noreferrer" })
+                        .children("Built with Effect v4 & @effect/ui")
+                    ),
                   dialog.title(h.h2).children("How ForkFlow Runs Plain TypeScript"),
                   dialog.description(h.p.class("dialog-lead")).children(guideLead),
                   dialog

@@ -309,11 +309,17 @@ export const singlePolicyArg = (bias: SingleBias): SinglePolicyArg => {
   return "first"
 }
 
-export const CodeScreenTabSchema = Schema.Literals(["code", "cap", "branch", "mc", "single"])
+export const codeScreenTabs = ["code", "cap", "branch", "mc", "single", "host"] as const
+
+export const CodeScreenTabSchema = Schema.Literals(codeScreenTabs)
 
 export type CodeScreenTab = typeof CodeScreenTabSchema.Type
 
-export const codeScreenTabs: readonly CodeScreenTab[] = ["code", "cap", "branch", "mc", "single"]
+export const hostStyles = ["effect", "plain"] as const
+
+export const HostStyleSchema = Schema.Literals(hostStyles)
+
+export type HostStyle = typeof HostStyleSchema.Type
 
 export const OutputJackIdSchema = Schema.Literals(["code-out", "cap-thru"])
 
@@ -1480,8 +1486,82 @@ const formatSingleRunHandlerSnippet = (
   ].join("\n")
 }
 
+export const formatHostSnippet = (
+  options: HandlerExpressionInput & {
+    readonly hostStyle: HostStyle
+    readonly seed: number
+    readonly stepChoices: readonly number[]
+  }
+): string => {
+  const resolved = resolvePatch(options.wiring)
+  const effect = options.hostStyle === "effect"
+
+  const imports = effect
+    ? ['import { Context, Effect } from "effect"', 'import { ForkScript, Host } from "forkscript/effect"']
+    : ['import { ForkScript } from "forkscript"', 'import { Host } from "forkscript"']
+
+  if (resolved.status !== "patched") {
+    const output = resolved.status === "dangling-thru" ? "THRU" : "OUT"
+
+    return [
+      ...imports,
+      "",
+      `// ${programSpecs[options.programId].fnName} is on standby.`,
+      `// Connect ${output} to a handler to run the patch.`,
+    ].join("\n")
+  }
+
+  const search = resolved.handler === "branchAll" && options.branchMode === "astar"
+
+  const patch = [
+    "const patch = {",
+    `  programId: "${options.programId}", handler: "${resolved.handler}",`,
+    `  branchMode: "${options.branchMode ?? "all"}", traceScope: ${options.traceScope !== false},${search ? " // aStar" : ""}`,
+    `  middleware: "${resolved.middleware}", budgetLimit: ${options.budgetLimit},`,
+    `  samples: ${options.samples}, seed: ${options.seed}, singleBias: "${options.singleBias ?? "step"}",`,
+    ...(resolved.handler === "singleRun" && options.singleBias === "step"
+      ? [`  stepChoices: [${options.stepChoices.join(", ")}],`]
+      : []),
+    "} as const",
+    "",
+    "declare function forks(): Promise<number>",
+  ]
+
+  return [
+    ...imports,
+    "",
+    ...patch,
+    ...(effect
+      ? [
+          "type Play = (p: typeof patch) => Effect.Effect<number>",
+          "class Rack extends Context.Service<Rack,",
+          '  Play>()("Rack") {}',
+          "const globals = () => ({",
+          "  forks: Host.fn(() =>",
+          "    Effect.flatMap(Rack, play => play(patch))),",
+          "})",
+          "const runtime = ForkScript.make({ globals })",
+          "const task = runtime.run(async () => forks())",
+          "// Interrupt the fiber to cancel the host call.",
+          "export const start = (play: Play) => Effect.runFork(",
+          "  Effect.provideService(task, Rack, play))",
+        ]
+      : [
+          "type Play = (p: typeof patch) => Promise<number>",
+          "",
+          "export async function run(play: Play) {",
+          "  const globals = () => ({",
+          "    forks: Host.fn(() => play(patch)),",
+          "  })",
+          "  const runtime = ForkScript.make({ globals })",
+          "  return await runtime.run(async () => forks())",
+          "}",
+        ]),
+  ].join("\n")
+}
+
 export const formatHandlerSnippet = (
-  tab: Exclude<CodeScreenTab, "code">,
+  tab: Exclude<CodeScreenTab, "code" | "host">,
   _template: string,
   options: {
     readonly programId: ProgramId

@@ -93,6 +93,7 @@ export interface RackLayoutSpec {
   readonly cableFloorMinY: number
   readonly cableRadius: number
   readonly headerRect: Rect2D
+  readonly effectSticker: Rect2D
   readonly modules: readonly ModuleLayout[]
   readonly codeCavityRect: Rect2D | null
   readonly codeGlassZ: number
@@ -500,6 +501,7 @@ export const LandscapeLayout: RackLayoutSpec = {
   cableFloorMinY: -5.06,
   cableRadius: 0.081,
   headerRect: HeaderRect,
+  effectSticker: { x0: -4.58, y0: 5.255, x1: -3.16, y1: 5.905 },
   modules: Modules,
   codeCavityRect: CodeCavityRect,
   codeGlassZ: CodeGlassZ,
@@ -609,6 +611,7 @@ export const PortraitLayout: RackLayoutSpec = {
   crtBouncePos: vec3(0, 3.8, 0.95),
   cableFloorMinY: -3.48,
   cableRadius: 0.083,
+  effectSticker: { x0: -2.05, y0: 6.17, x1: -0.72, y1: 6.95 },
   headerRect: { x0: -3.44, y0: 6.04, x1: 3.44, y1: 7.08 },
   modules: [
     { id: "code", rect: { x0: -3.44, y0: -3.42, x1: -2.26, y1: 1.02 } },
@@ -674,7 +677,7 @@ export const PortraitLayout: RackLayoutSpec = {
   audioLedCenter: vec3(2.13, 6.58, 0.04),
   audioButtonRect: { x0: 1.48, y0: 6.21, x1: 2.4, y1: 6.86 },
   guideButton: { id: "guide-toggle", rect: { x0: 0.49, y0: 6.26, x1: 1.39, y1: 6.86 }, z: 0.03 },
-  mobileCodeButton: { id: "mobile-code-toggle", rect: { x0: -0.72, y0: 6.26, x1: 0.39, y1: 6.86 }, z: 0.03 },
+  mobileCodeButton: { id: "mobile-code-toggle", rect: { x0: -0.6, y0: 6.26, x1: 0.39, y1: 6.86 }, z: 0.03 },
   mobileProgramButton: { id: "mobile-prog-cycle", rect: { x0: -3.34, y0: -0.82, x1: -2.36, y1: 0.18 }, z: 0 },
   programTabLayouts: null,
   resetPatchButton: { id: "reset-patch", rect: { x0: -3.32, y0: -1.86, x1: -2.38, y1: -1.36 }, z: 0 },

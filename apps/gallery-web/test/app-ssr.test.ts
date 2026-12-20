@@ -30,8 +30,6 @@ const bannedVisitorTerms: readonly RegExp[] = [
   /FRKSEAL1/u,
   /k\.abort\(\)/u,
   /effscript/iu,
-  /Effect v4/u,
-  /@effect\/ui/u,
   /Rat Stack/u,
   /effect-tsgo/u,
   /Save-scum/iu,
@@ -46,6 +44,32 @@ it("does not fetch the audio bank on a DOM without Web Audio", () => {
 })
 
 it.layer(appAt("/"), { buildPerTest: true })("App SSR, the Eurorack patchbay", (testIt) => {
+  testIt.effect("opens the Effect host from the label and keeps the host controls live", () =>
+    Effect.gen(function* inspectHost() {
+      const play = yield* HtmlPlay.make(App, Router.props(AppRouteSchema))
+      yield* play.expect(Locator.className("code-tab-btn")).toHaveCount(6)
+      yield* play
+        .expect(byId("effect-sticker"))
+        .toHaveAttribute("aria-label", "Built with Effect v4 and @effect/ui — inspect Effect host code")
+      yield* play.click(byId("effect-sticker"))
+      yield* play.expect(byId("code-tab-host")).toHaveAttribute("aria-selected", "true")
+      yield* play.expect(byId("host-effect")).toHaveAttribute("aria-pressed", "true")
+      yield* play.expect(byId("code-view")).toHaveText(/forkscript\/effect.*branchAll.*Context\.Service.*Host\.fn/su)
+      yield* play.click(byId("host-plain"))
+      yield* play.expect(byId("code-view")).toHaveText(/await runtime\.run/u)
+      yield* play.click(byId("branch-astar"))
+      yield* play.expect(byId("code-view")).toHaveText(/aStar/u)
+      yield* play.click(byId("code-tab-code"))
+      yield* play.click(byId("code-tab-host"))
+      yield* play.expect(byId("host-plain")).toHaveAttribute("aria-pressed", "true")
+      yield* play.click(byId("effect-sticker"))
+      assert.strictEqual(play.root.model()?.hostStyle, "effect")
+      yield* play.click(byId("host-plain"))
+      yield* play.click(byId("host-effect"))
+      yield* play.expect(byId("host-effect")).toHaveAttribute("aria-pressed", "true")
+    }).pipe(Effect.scoped)
+  )
+
   testIt.effect("patches the selected branch mode from SINGLE RUN and restores ALL on reset", () =>
     Effect.gen(function* playBranchButtons() {
       const play = yield* HtmlPlay.make(App, Router.props(AppRouteSchema))
@@ -110,6 +134,13 @@ it.layer(appAt("/"), { buildPerTest: true })("App SSR, the Eurorack patchbay", (
       assert.notInclude(result.html, "anoma.ly")
       assert.notInclude(result.html, "Anomaly's")
       assert.notInclude(result.html, "Anomaly")
+      const effectLink = result.container.querySelector('.spec-links a[href="https://effect.website"]')
+      assert.strictEqual(effectLink?.textContent, "Effect ↗")
+      assert.strictEqual(effectLink?.getAttribute("rel"), "noopener noreferrer")
+      assert.include(
+        result.container.querySelector(".spec-copy")?.textContent ?? "",
+        "Built with Effect v4, @effect/ui, forkscript/effect, and Alchemy."
+      )
       const author = result.container.querySelector('.spec-links a.spec-link[href="https://x.com/sbkingio"]')
       assert.strictEqual(author?.textContent, "@sbkingio ↗")
       assert.strictEqual(author?.getAttribute("target"), "_blank")

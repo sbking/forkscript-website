@@ -764,6 +764,92 @@ const drawHardwareButton = (
   ctx.restore()
 }
 
+const drawEffectSticker = (
+  ctx: CanvasRenderingContext2D,
+  proj: AtlasProjector,
+  rect: Rect2D,
+  preset: ChassisFontPreset
+): void => {
+  ctx.save()
+  ctx.translate(proj.x((rect.x0 + rect.x1) / 2), proj.y((rect.y0 + rect.y1) / 2))
+  ctx.scale(proj.aspectCompX, 1)
+  ctx.rotate(-Math.PI / 60)
+  ctx.scale(proj.h(rect.x1 - rect.x0) / 220, proj.h(rect.y1 - rect.y0) / 104)
+  ctx.translate(-110, -52)
+
+  const stock = ctx.createLinearGradient(0, 0, 24, 104)
+  stock.addColorStop(0, "#f7f0df")
+  stock.addColorStop(1, "#eadcc2")
+  ctx.beginPath()
+  ctx.moveTo(5, 0)
+  ctx.lineTo(215, 0)
+  ctx.quadraticCurveTo(220, 0, 220, 5)
+  ctx.lineTo(220, 78)
+  ctx.quadraticCurveTo(213, 96, 192, 104)
+  ctx.lineTo(5, 104)
+  ctx.quadraticCurveTo(0, 104, 0, 99)
+  ctx.lineTo(0, 5)
+  ctx.quadraticCurveTo(0, 0, 5, 0)
+  ctx.save()
+  ctx.shadowColor = "rgba(36, 15, 3, 0.95)"
+  ctx.shadowOffsetY = 4
+  ctx.shadowOffsetX = 2
+  ctx.shadowBlur = 6
+  ctx.fillStyle = stock
+  ctx.fill()
+  ctx.restore()
+  ctx.strokeStyle = "#fffbeb"
+  ctx.lineWidth = 1.6
+  ctx.stroke()
+  ctx.clip()
+
+  ctx.fillStyle = "#b6281d"
+  ctx.fillRect(5, 5, 210, 23)
+  ctx.textAlign = "center"
+  ctx.textBaseline = "alphabetic"
+  ctx.fillStyle = "#fff8e6"
+  ctx.font = monoWeightFontStr(preset, 700, 21)
+  drawTrackedText(ctx, "BUILT WITH", 110, 24, 4.5, 180)
+  ctx.fillStyle = "#191818"
+  ctx.font = headingFontStr(preset, 700, 46)
+  ctx.fillText("EFFECT v4", 110, 63, 204)
+  ctx.font = monoWeightFontStr(preset, 700, 19)
+  ctx.fillText("@effect/ui · ALCHEMY", 108, 83, 197)
+
+  let grain = 41
+
+  const random = () => {
+    grain = (grain * 16_807) % 2_147_483_647
+
+    return grain / 2_147_483_647
+  }
+
+  for (let x = 12; x < 191; x += 2 + Math.floor(random() * 4)) {
+    const bar = 1 + Math.floor(random() * 5)
+    ctx.fillRect(x, 89, bar, 10)
+    x += bar
+  }
+
+  for (let i = 0; i < 640; i += 1) {
+    ctx.fillStyle = i % 2 === 0 ? "rgba(92,47,13,0.09)" : "rgba(255,253,241,0.15)"
+    ctx.fillRect(random() * 220, random() * 104, 1 + random() * 5, 0.8)
+  }
+
+  const curl = ctx.createLinearGradient(198, 82, 212, 97)
+  curl.addColorStop(0, "#a97b4d")
+  curl.addColorStop(0.45, "#fff8dd")
+  curl.addColorStop(1, "#95765a")
+  ctx.fillStyle = curl
+  ctx.shadowColor = "rgba(70,37,9,0.65)"
+  ctx.shadowBlur = 5
+  ctx.beginPath()
+  ctx.moveTo(192, 104)
+  ctx.quadraticCurveTo(197, 81, 220, 78)
+  ctx.lineTo(220, 104)
+  ctx.fill()
+  ctx.restore()
+}
+
 const drawHeaderSilkscreen = (ctx: CanvasRenderingContext2D, proj: AtlasProjector, state: PanelAtlasState): void => {
   const { layout } = state
   const preset = presetOf(state)
@@ -786,17 +872,20 @@ const drawHeaderSilkscreen = (ctx: CanvasRenderingContext2D, proj: AtlasProjecto
   ctx.fillStyle = "rgba(0, 0, 0, 0.42)"
   ctx.fillRect(x0, y0 + h - Math.max(1.5, 1.8 * proj.scale), w, Math.max(1.5, 1.8 * proj.scale))
 
+  drawEffectSticker(ctx, proj, layout.effectSticker, preset)
+
   if (layout.mode === "portrait") {
-    const titleMaxW = Math.max(120, proj.x(layout.guideButton.rect.x0) - (x0 + 30 * proj.scale))
+    const titleMaxW = proj.x(layout.effectSticker.x0) - x0 - 38 * proj.scale
     ctx.textBaseline = "alphabetic"
     ctx.textAlign = "left"
     ctx.fillStyle = "#b4c2d0"
     ctx.font = monoWeightFontStr(preset, 700, 19 * proj.scale)
-    drawTrackedText(ctx, "FORKSCRIPT", x0 + 26 * proj.scale, y0 + 40 * proj.scale, 5.2 * proj.scale, titleMaxW)
+    drawTrackedText(ctx, "FORKSCRIPT", x0 + 26 * proj.scale, y0 + h * 0.26, 4 * proj.scale, titleMaxW)
 
     ctx.fillStyle = "#f1f6fb"
-    ctx.font = headingFontStr(preset, 500, 39 * proj.scale)
-    ctx.fillText("Fork code mid-loop.", x0 + 24 * proj.scale, y0 + 96 * proj.scale, titleMaxW)
+    ctx.font = headingFontStr(preset, 600, 34 * proj.scale)
+    ctx.fillText("Fork code", x0 + 24 * proj.scale, y0 + h * 0.58, titleMaxW)
+    ctx.fillText("mid-loop.", x0 + 24 * proj.scale, y0 + h * 0.86, titleMaxW)
 
     if (layout.mobileCodeButton !== null) {
       drawHardwareButton(ctx, proj, preset, layout.mobileCodeButton.rect, {
@@ -832,27 +921,19 @@ const drawHeaderSilkscreen = (ctx: CanvasRenderingContext2D, proj: AtlasProjecto
   drawTrackedText(ctx, "FORKSCRIPT", x0 + 30, y0 + h * 0.29, 4.6, w * 0.4, proj.aspectCompX)
 
   const titleX = x0 + 30
-  const titleMaxW = w * 0.425
+  const titleMaxW = proj.x(layout.effectSticker.x0) - titleX - 16
   ctx.fillStyle = "#f4f8fc"
   ctx.font = headingFontStr(preset, 600, 30)
   drawAspectText(ctx, "Fork running code mid-loop.", titleX, y0 + h * 0.79, proj.aspectCompX, titleMaxW)
 
-  const titleDrawnW = Math.min(titleMaxW, ctx.measureText("Fork running code mid-loop.").width * proj.aspectCompX)
-
   ctx.textAlign = "right"
   ctx.fillStyle = "#d2dde8"
-  ctx.font = headingFontStr(preset, 500, 15.2)
-  const noteRight = proj.x(layout.guideButton.rect.x0) - 18
-  const noteMaxW = Math.max(120, noteRight - (titleX + titleDrawnW + 28))
-  drawAspectText(
-    ctx,
-    "One plain JS loop. Drag a cable to",
-    noteRight,
-    y0 + h * 0.4,
-    proj.aspectCompX,
-    Math.max(noteMaxW, w * 0.34)
-  )
-  drawAspectText(ctx, "branch, fuzz, or prune every path.", noteRight, y0 + h * 0.74, proj.aspectCompX, noteMaxW)
+  ctx.font = headingFontStr(preset, 500, 16)
+  const noteRight = proj.x(layout.guideButton.rect.x0) - 16
+  const noteMaxW = noteRight - proj.x(layout.effectSticker.x1) - 14
+  drawAspectText(ctx, "One plain JS loop.", noteRight, y0 + h * 0.28, proj.aspectCompX, noteMaxW)
+  drawAspectText(ctx, "Drag a cable to branch,", noteRight, y0 + h * 0.56, proj.aspectCompX, noteMaxW)
+  drawAspectText(ctx, "fuzz, or prune every path.", noteRight, y0 + h * 0.84, proj.aspectCompX, noteMaxW)
 
   drawHardwareButton(ctx, proj, preset, layout.guideButton.rect, {
     label: "? WTF",

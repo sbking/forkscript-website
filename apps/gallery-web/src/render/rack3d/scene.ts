@@ -2993,6 +2993,20 @@ export const projectUiAnchors = (
     }
   }
 
+  const sticker = layout.effectSticker
+  controls.set(
+    "effect-sticker",
+    withTouchMin(
+      projectWorldBox(
+        viewProj,
+        vec3(sticker.x0, sticker.y0, layout.panelZ),
+        vec3(sticker.x1, sticker.y1, layout.panelZ),
+        width,
+        height
+      )
+    )
+  )
+
   controls.set(
     layout.guideButton.id,
     withTouchMin(

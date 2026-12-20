@@ -115,9 +115,10 @@
 }
 .quickstart-links {
   display: flex;
+  flex-wrap: wrap;
   align-items: center;
-  gap: 18px;
-  font: 13px/2 var(--mono);
+  gap: 0 clamp(10px, 2.6vw, 18px);
+  font: clamp(12px, 3vw, 13px)/2 var(--mono);
 }
 .quickstart-links a:hover {
   color: var(--ink);
