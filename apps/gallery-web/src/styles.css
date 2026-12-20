@@ -4855,16 +4855,17 @@ html:has(.component-insert[open]) {
 .insert-foil::after {
   content: "";
   position: absolute;
-  inset: 0;
+  /* The layer extends 80% past the clip. Its largest translation is 26% of 260%, or 67.6%. */
+  inset: -80%;
   pointer-events: none;
-  background:
-    linear-gradient(116deg, transparent 32%, #fff1 41%, #fff9 48%, transparent 53%),
-    linear-gradient(140deg, transparent 44%, #c8efff33 50%, transparent 60%);
-  background-size: 200% 180%;
-  background-position: var(--foil-x, 35%) var(--foil-y, 55%);
+  background-image:
+    linear-gradient(116deg, transparent 38%, #fff2 44%, #fff9 50%, #fff2 56%, transparent 62%),
+    linear-gradient(140deg, transparent 42%, #c8efff33 50%, transparent 58%);
+  background-repeat: no-repeat;
+  transform: translate3d(var(--foil-x, 6%), var(--foil-y, -2%), 0);
   opacity: 0.5;
   mix-blend-mode: screen;
-  transition: background-position 160ms ease-out;
+  transition: transform 160ms ease-out;
 }
 
 .foil-effect {

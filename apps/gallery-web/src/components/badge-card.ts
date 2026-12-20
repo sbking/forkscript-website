@@ -112,10 +112,10 @@ const ShowInsert = Mount.make("ShowInsert", {}, (dialog: HTMLDialogElement) =>
       }
 
       const rect = dialog.getBoundingClientRect()
-      const sweep = (event.clientX - rect.left) / rect.width
-      const tilt = (event.clientY - rect.top) / rect.height
-      slot.style.setProperty("--foil-x", `${120 - 140 * sweep}%`)
-      slot.style.setProperty("--foil-y", `${105 - 110 * tilt}%`)
+      const sweep = Math.max(0, Math.min(1, (event.clientX - rect.left) / rect.width))
+      const tilt = Math.max(0, Math.min(1, (event.clientY - rect.top) / rect.height))
+      slot.style.setProperty("--foil-x", `${52 * sweep - 26}%`)
+      slot.style.setProperty("--foil-y", `${34 * tilt - 17}%`)
     }
 
     const backend = document.querySelector<HTMLCanvasElement>("#rack3d-canvas")?.dataset.renderer
