@@ -43,8 +43,8 @@ const drawBadgeLogo = (ctx: CanvasRenderingContext2D, badge: Badge): void => {
       ctx.restore()
     }
   } else if (badge === "alchemy") {
-    ctx.translate(60, 3)
-    ctx.scale(2.5, 2.5)
+    ctx.translate(66, 5)
+    ctx.scale(2, 2)
     ctx.strokeStyle = "#a3c473"
     ctx.lineWidth = 1.5
     ctx.beginPath()
@@ -122,7 +122,7 @@ export const drawBadge = (
     ctx.fillRect(0, 54, 180, 46)
   } else if (badge === "alchemy") {
     ctx.fillStyle = "#171812"
-    ctx.fillRect(0, 61, 180, 33)
+    ctx.fillRect(0, 54, 180, 40)
   } else {
     ctx.fillStyle = "#c57748"
     ctx.fillRect(89, 58, 77, 1.5)
@@ -132,9 +132,15 @@ export const drawBadge = (
   ctx.textAlign = "center"
   ctx.textBaseline = "alphabetic"
   ctx.fillStyle = art.ink
-  ctx.font = `bold ${art.size}px Arial, sans-serif`
 
-  ctx.fillText(art.name, art.x, art.y, 154)
+  if ("wordmark" in art) {
+    const fillPath = ctx.fill.bind(ctx)
+
+    fillPath(new Path2D(art.wordmark))
+  } else {
+    ctx.font = `bold ${art.size}px Arial, sans-serif`
+    ctx.fillText(art.name, art.x, art.y, 154)
+  }
 
   if (art.caption !== "") {
     ctx.fillStyle = "#dcf6ff"

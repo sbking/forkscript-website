@@ -173,7 +173,7 @@ vec3 foilSurface(int mid, vec3 print, vec3 local, vec3 normal, vec3 tangent, vec
   vec3 alloy = mix(vec3(0.99, 0.57, 0.16), vec3(0.095, 0.74, 0.38), diffraction);
   float security = foilLobe(halfSlope - vec2(0.707107, -0.707107) * (0.046 + groove * 0.3), vec2(0.707107, -0.707107), width * 1.7);
   vec3 gold = base * 0.8 + alloy * (0.054 + 0.14 * security * nk + 0.14 * returnLight) * (1.0 + 0.54 * engraving);
-  float foil = smoothstep(0.37, 0.41, uv.y) * (1.0 - smoothstep(0.32, 0.59, lum));
+  float foil = smoothstep(0.44, 0.48, uv.y) * (1.0 - smoothstep(0.32, 0.59, lum));
   return mix(ink, gold, foil) + 0.31 * glint;
 }
 

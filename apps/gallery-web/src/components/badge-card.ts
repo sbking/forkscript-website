@@ -149,10 +149,10 @@ const logo = (h: H, badge: Badge) => {
   if (badge === "alchemy") {
     return h.svg
       .attrs({
-        x: "60",
-        y: "3",
-        width: "60",
-        height: "60",
+        x: "66",
+        y: "5",
+        width: "48",
+        height: "48",
         viewBox: "0 0 24 24",
         fill: "none",
         stroke: "#a3c473",
@@ -214,10 +214,15 @@ const foil = (h: H, badge: Badge) => {
                   .attrs({ d: glints, transform: `translate(${x} ${y}) scale(${scale})`, fill: color })
               )
             : undefined,
+          badge === "alchemy"
+            ? h.path.attrs({ d: "M6 54H174V86Q174 93 167 93H13Q6 93 6 86Z", fill: "#171812" })
+            : undefined,
           logo(h, badge),
-          h.svgText
-            .attrs({ x: String(art.x), y: String(art.y), fill: art.ink, "font-size": String(art.size) })
-            .children(art.name),
+          "wordmark" in art
+            ? h.path.attrs({ d: art.wordmark, fill: art.ink })
+            : h.svgText
+                .attrs({ x: String(art.x), y: String(art.y), fill: art.ink, "font-size": String(art.size) })
+                .children(art.name),
           art.caption === ""
             ? undefined
             : h.svgText
