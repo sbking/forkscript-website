@@ -92,7 +92,7 @@ export const SpecPlate = (h: H, copiedTarget: CopyTarget | null) =>
                 })
                 .children("PsychoScript"),
               ". On top of PsychoScript's resumable VM, ForkScript adds algebraic effects with swappable handlers and multi-shot branching with isolated per-branch state across matching TypeScript and Rust runtimes. ",
-              h.span.class("spec-credit").children("Built with Effect v4, @effect/ui, forkscript/effect, and Alchemy.")
+              h.span.class("spec-credit").children("Built with Effect v4, Effect UI, forkscript/effect, and Alchemy.")
             ),
             h.nav
               .class("spec-links")

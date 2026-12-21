@@ -50,7 +50,7 @@ it.layer(appAt("/"), { buildPerTest: true })("App SSR, the Eurorack patchbay", (
 
       for (const [id, title] of [
         ["effect", "Effect v4"],
-        ["effect-ui", "@effect/ui"],
+        ["effect-ui", "Effect UI"],
         ["psychoscript", "PsychoScript"],
         ["alchemy", "Alchemy v2"],
       ] as const) {
@@ -61,10 +61,11 @@ it.layer(appAt("/"), { buildPerTest: true })("App SSR, the Eurorack patchbay", (
         yield* play.expect(byId("insert-title")).toHaveText(title)
 
         if (id === "effect-ui") {
-          yield* play.expect(byId("insert-subtitle")).toHaveText("APP FRAMEWORK · ALL 11 APPS")
+          yield* play.expect(byId("insert-subtitle")).toHaveText("effect/ui · All 11 apps")
+          yield* play.expect(Locator.attr("href", "https://ui.effect.website")).toHaveText("ui.effect.website ↗")
           yield* play
             .expect(byId("badge-card"))
-            .toHaveText(/This entire 3D Eurorack gallery and all 10 live cartridge apps are built on @effect\/ui/u)
+            .toHaveText(/Effect UI renders this 3D Eurorack gallery and all 10 live cartridge apps/u)
         }
 
         yield* play.click(byId("close-badge"))
@@ -174,7 +175,7 @@ it.layer(appAt("/"), { buildPerTest: true })("App SSR, the Eurorack patchbay", (
       assert.strictEqual(effectLink?.getAttribute("rel"), "noopener noreferrer")
       assert.include(
         result.container.querySelector(".spec-copy")?.textContent ?? "",
-        "Built with Effect v4, @effect/ui, forkscript/effect, and Alchemy."
+        "Built with Effect v4, Effect UI, forkscript/effect, and Alchemy."
       )
       const author = result.container.querySelector('.spec-links a.spec-link[href="https://x.com/sbkingio"]')
       assert.strictEqual(author?.textContent, "@sbkingio ↗")

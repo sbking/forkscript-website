@@ -6,7 +6,7 @@ export type Badge = typeof BadgeSchema.Type
 
 export const badgeTitles = {
   effect: "Effect v4",
-  "effect-ui": "@effect/ui",
+  "effect-ui": "Effect UI",
   psychoscript: "PsychoScript",
   alchemy: "Alchemy v2",
 } as const
@@ -75,7 +75,7 @@ export const badgeArt = {
     base: "#171a1f",
     mid: "#2c3035",
     end: "#101215",
-    name: "@effect/ui",
+    name: "effect/ui",
     size: 30,
     x: 90,
     y: 86,

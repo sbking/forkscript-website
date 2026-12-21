@@ -42,19 +42,19 @@ const inserts = {
   },
   "effect-ui": {
     number: "02",
-    subtitle: "APP FRAMEWORK · ALL 11 APPS",
+    subtitle: "effect/ui · All 11 apps",
     rows: [
       [
         "This site",
-        "This entire 3D Eurorack gallery and all 10 live cartridge apps are built on @effect/ui, with SSR on first load and client hydration.",
+        "Effect UI renders this 3D Eurorack gallery and all 10 live cartridge apps to HTML at build time, then hydrates them in the browser.",
       ],
       [
         "Rack & UI kit",
-        "Cables, knobs, tabs, and Web Worker patch queries all live in @effect/ui state, with Mount driving the WebGPU/WebGL2 stage and @effect/ui-kit powering dialogs and tabs.",
+        "Effect UI tracks cables and knobs while a Web Worker runs patch queries. Mount drives the WebGPU/WebGL2 stage, and Effect UI Kit supplies dialogs and tabs.",
       ],
     ],
     links: [
-      ["Effect-TS/ui", "https://github.com/Effect-TS/ui"],
+      ["ui.effect.website", "https://ui.effect.website"],
       ["app.ts", `${source}apps/gallery-web/src/app.ts`],
     ],
   },
