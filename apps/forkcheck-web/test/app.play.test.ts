@@ -114,10 +114,12 @@ it.layer(playAt("/"), { buildPerTest: true, excludeTestServices: true })("Schedu
         const contents = yield* Ref.make("")
         const clipboard = Clipboard.of({ writeText: (text) => Ref.set(contents, text) })
         const p = yield* play.pipe(Effect.provideService(Clipboard, clipboard))
-        const commands = "npx forkcheck scenario fencing-lock\nnpx forkcheck init --skill\nnpx forkcheck model.ts"
+
+        const commands =
+          "npx forkcheck scenario fencing-lock\nnpx forkcheck init --skill\nnpx forkcheck model.ts --strategy hybrid"
 
         const prompt =
-          "Read https://forkscript.com/forkcheck/llms.txt, then use ForkCheck to model-check the concurrent TypeScript flows in this repo. Show me each failing schedule with its replay command, and ask before changing code."
+          "Read https://forkscript.com/forkcheck/llms.txt and use the ForkCheck v0.2 CLI to check this repo’s concurrent TypeScript flows. Model I/O arrivals with check.io inside exploreAsync and keep FIFO microtasks. Show each failure with its replay command. Flag TRUNCATED or VACUOUS results and ask before changing code."
 
         const copyCommands = Locator.attr("aria-label", "Copy CLI commands")
         const copyPrompt = Locator.attr("aria-label", "Copy coding agent prompt")

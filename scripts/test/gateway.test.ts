@@ -76,7 +76,7 @@ describe("HTTP gateway", () => {
       for (const [pathname, source, type] of [
         ["/llms.txt", "scripts/agent-docs/llms.txt", "text/plain"],
         ["/forkcheck/llms.txt", "scripts/agent-docs/forkcheck/llms.txt", "text/plain"],
-        ["/forkcheck/SKILL.md", "skills/forkcheck/SKILL.md", "text/markdown"],
+        ["/forkcheck/SKILL.md", "scripts/agent-docs/forkcheck/SKILL.md", "text/markdown"],
       ] as const) {
         const expected = yield* Effect.promise(() => readFile(new URL(`../../${source}`, import.meta.url)))
         const head = yield* probe(url, pathname, { method: "HEAD" })

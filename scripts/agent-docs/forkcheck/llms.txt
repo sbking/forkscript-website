@@ -1,27 +1,47 @@
-# ForkCheck
+# ForkCheck v0.2 for coding agents
 
-> ForkCheck is a bounded concurrency and fault-injection model checker for imperative TypeScript actors and real `async/await` on the ForkScript VM.
+> Use the standalone ForkCheck CLI to find and replay concurrency bugs in JavaScript and TypeScript. The [browser demo](https://forkscript.com/forkcheck/web/) has its own engine and examples. Use the CLI for the API and flags below.
 
-## Quickstart
+## Reproduce a lost deposit
 
-Use Node.js 22 or newer. Run these commands separately with no global install.
+Use Node.js 22 or newer. Check the installed version with `npx forkcheck --version`. Run each command separately.
 
-- `npx forkcheck scenario fencing-lock` finds a stale write by design (exit 1). Add `--variant fixed` to check the fix.
-- `npx forkcheck guide` prints the [ForkCheck skill](https://forkscript.com/forkcheck/SKILL.md) without writing files.
-- `npx skills add sbking/forkcheck --skill forkcheck` installs just the skill.
-- `npx forkcheck init --skill` creates `example.forkcheck.ts` and installs the skill in `.agents/skills/forkcheck/`.
-- `npx forkcheck <file.ts>` checks a model. Try `npx forkcheck example.forkcheck.ts` after initialization.
+- `npx forkcheck scenario bank-transfer` finds a lost deposit (exit 1). Copy the printed replay command, prefixing it with `npx` if needed.
+- `npx forkcheck scenario bank-transfer --variant fixed` checks both arrival orders after the fix.
+- `npx forkcheck show bank-transfer` prints the model. Compare it with `npx forkcheck show bank-transfer --variant fixed`.
 
-## Find and replay a failure
+## Start a model
 
-Read the code and tests first. Name the invariant and model shared state in a synchronous default export. Use `check.spawn` and `check.yield` for actors, `check.exploreAsync` for Promise schedules, and `check.maybe` or `check.choose` for faults. Check the invariant with `check.assert` or the async verdict.
+Run `npx forkcheck init --skill` to create `example.forkcheck.ts` and install the [ForkCheck skill](https://forkscript.com/forkcheck/SKILL.md) in `.agents/skills/forkcheck/`. Run `npx forkcheck example.forkcheck.ts` to check the starter. For just the skill, run `npx skills add sbking/forkcheck --skill forkcheck`. Use `npx forkcheck guide` to read the installed guide offline.
 
-Run the printed replay command against the same model, prefixing it with `npx` if needed. With `--json`, use the full `counterexamples[0].decisions` list for replay. Report the failing schedule, assumptions, and bounds. After a fix, rerun without `--replay` and keep the original assertion.
+Read the target code and tests. Name the invariant, identify the shared state, and mark where an operation can pause or fail. Write a synchronous default export accepting `check: CheckAPI`. File models can import pure relative JS and TS helpers. Model storage, timers and network effects explicitly. The VM cannot perform host I/O.
 
-## Limits
+- For actors, use `check.spawn` with synchronous bodies. Pause at `check.yield` or `check.waitUntil`. Call `check.join()` before the final `check.assert`.
+- For Promises, call `check.exploreAsync(work, verdict)`. Choose faults with `check.maybe` or `check.choose` before entering the async work. Allocate mutable state inside `work`, which must return a Promise. The only CheckAPI call allowed there is `check.io(label, fn)`. Return the observed data to `verdict(value, schedule)`. Its return type is `string | null`. Return a failure message or `null` for success. An omitted return is an error.
 
-The VM runs pure JavaScript and erasable TypeScript. File models can import relative JS and TS helpers. Model I/O, timers, and process failures explicitly. A pass (exit 0) covers only the modeled choices and bounds. Check that branches completed. A truncated search (exit 2) is inconclusive. Exit 3 indicates an error.
+## Explore arrivals
 
-- [Interactive schedule oscilloscope](https://forkscript.com/forkcheck/web/)
+By default ForkCheck drains ready Promise jobs in ECMA-262 FIFO order. Already fulfilled promises alone give one schedule. When the queue empties, ForkCheck tries each pending I/O operation as the next arrival, then drains the resulting jobs before choosing again. In `await check.io("read", () => balance)`, the callback reads the balance at arrival. A throw rejects the Promise.
+
+Use `--microtask-order adversarial` to stress arbitrary ready-job orders. Some are impossible in JavaScript. Confirm findings with realistic arrivals under `--microtask-order fifo`. A per-call `microtaskOrder` option overrides the flag.
+
+## Bound the search
+
+- `--strategy hybrid|bfs|dfs` selects the search order. The default `hybrid` explores shallow layers breadth first, then switches to depth first to bound the frontier. Choose `bfs` for a shortest counterexample or `dfs` for depth first throughout.
+- `--max-branches` defaults to 4,096 and also limits schedules per async region unless that call supplies `{ maxBranches }`. `--max-depth` defaults to 48 decisions per path. Use `--timeout-ms` for real elapsed time and `--max-live-objects` for the VM object limit.
+- Register one pure reader with `check.stateKey(read)`, for example `check.stateKey(() => [phase, count])`. This checks for revisits at choices, steps, actor turns and completion. For an explicit checkpoint, `check.dedup(key)` uses only the supplied key. Equal keys must imply identical possible futures. Include relevant locals and loop positions. Test a known failure before trusting the reduction.
+- The default `--vm auto` prefers the optional native Rust runner (`@forkcheck/runner-<platform>-<arch>`). If discovery or launch fails, the CLI announces a fallback to TypeScript. Errors after launch surface directly. Use `--vm rust` to require Rust or `--vm ts` to force TypeScript.
+
+## Read the result and replay
+
+- Exit 0, `PASS`. Check that the intended paths ran. A finite cycle closed by deduplication alone can pass with zero completions. Inspect `metrics.statesVisited` and `metrics.dedupPruned`.
+- Exit 1, `COUNTEREXAMPLE`. Report the invariant, trace, replay command, assumptions and bounds.
+- Exit 2, `TRUNCATED` or `VACUOUS`. A truncated search is inconclusive. Check the reported limit. If assumptions or explicit pruning discard every path, investigate `metrics.assumptionsPruned` before opting into `--allow-vacuous`.
+- Exit 3, `ERROR`. Resolve the input, configuration or execution error.
+
+Replay with the same model and complete printed command. Both VMs freeze `Date.now()` at Unix epoch zero and seed `Math.random()` with zero by default. Preserve overrides such as `--now-ms=1234 --seed 42` along with the VM, microtask order and limits. With `--json`, use the full `counterexamples[0].decisions` array. `branchPath` omits the Promise schedule. Replay bypasses state deduplication.
+
+After a fix, rerun the full search without `--replay`. Keep the invariant and faults intact. A pass covers only the modeled behavior and bounds.
+
 - [CLI and API reference](https://www.npmjs.com/package/forkcheck)
 - [Source](https://github.com/sbking/forkcheck)

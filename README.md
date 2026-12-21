@@ -38,12 +38,12 @@
 
 ## ForkCheck CLI & Coding Agents (60-second quickstart)
 
-With Node.js 22 or newer, run each command separately. The fencing-lock example deliberately finds a stale write (exit 1). Copy the printed replay command and prefix it with `npx` to see the same failure again.
+With Node.js 22 or newer and the standalone ForkCheck v0.2 CLI, run each command separately. The fencing-lock example deliberately finds a stale write (exit 1). Copy the printed replay command and prefix it with `npx` to see the same failure again.
 
 ```sh
 npx forkcheck scenario fencing-lock
 npx forkcheck init --skill
-npx forkcheck model.ts
+npx forkcheck model.ts --strategy hybrid
 ```
 
 `init --skill` creates `example.forkcheck.ts` and installs the skill in `.agents/skills/forkcheck/`. Use your own model for the last command, or run `npx forkcheck example.forkcheck.ts` to check the starter.
@@ -52,7 +52,7 @@ To install just the [ForkCheck skill](https://github.com/sbking/forkcheck), run 
 
 Paste this prompt into a coding agent that can read the [ForkCheck guide](https://forkscript.com/forkcheck/llms.txt).
 
-> Read https://forkscript.com/forkcheck/llms.txt, then use ForkCheck to model-check the concurrent TypeScript flows in this repo. Show me each failing schedule with its replay command, and ask before changing code.
+> Read https://forkscript.com/forkcheck/llms.txt and use the ForkCheck v0.2 CLI to check this repo’s concurrent TypeScript flows. Model I/O arrivals with check.io inside exploreAsync and keep FIFO microtasks. Show each failure with its replay command. Flag TRUNCATED or VACUOUS results and ask before changing code.
 
 ## Workspace Structure
 
@@ -62,8 +62,9 @@ packages/
   forkscript-runtime/   Browser/worker VM bridge, TypeScript stripping, guest bundler
   forkcheck-core/       Shared concurrency model checker engine, CLI, and models
 forkcheck/              Original CLI, models, and optional native Rust runner
-skills/forkcheck/       Coding agent skill served by the site and embedded in the CLI
+skills/forkcheck/       Skill embedded in the workspace CLI by forkcheck-core
 scripts/
+  agent-docs/           Hosted guides and skill for the standalone ForkCheck CLI
   gateway/              Node HTTP adapter, route manifest, SSR mounts and cache policy
   serve-ssr.mjs         Local SSR entry point
   smoke-ssr.ts          HTTP probes for every entry point and its client assets

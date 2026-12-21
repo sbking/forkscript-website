@@ -6,9 +6,13 @@ export const GuideSection = Schema.Literals(["schedule", "quickstart"])
 export const CopyTarget = Schema.Literals(["replay", "commands", "prompt"])
 
 export const quickstart = {
-  commands: ["npx forkcheck scenario fencing-lock", "npx forkcheck init --skill", "npx forkcheck model.ts"].join("\n"),
+  commands: [
+    "npx forkcheck scenario fencing-lock",
+    "npx forkcheck init --skill",
+    "npx forkcheck model.ts --strategy hybrid",
+  ].join("\n"),
   prompt:
-    "Read https://forkscript.com/forkcheck/llms.txt, then use ForkCheck to model-check the concurrent TypeScript flows in this repo. Show me each failing schedule with its replay command, and ask before changing code.",
+    "Read https://forkscript.com/forkcheck/llms.txt and use the ForkCheck v0.2 CLI to check this repo’s concurrent TypeScript flows. Model I/O arrivals with check.io inside exploreAsync and keep FIFO microtasks. Show each failure with its replay command. Flag TRUNCATED or VACUOUS results and ask before changing code.",
 }
 
 export interface ScenarioWalkthrough {
