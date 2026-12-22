@@ -6,82 +6,68 @@ export type Preset = typeof PresetSchema.Type
 
 export const presets = {
   "invoice-approval": {
-    title: "Invoice approval",
-    brief: "Reads an invoice from R2, then freezes until someone approves or rejects it.",
+    title: "Wait for approval",
+    brief: "Reads an invoice, then waits for someone to approve or reject it.",
     code: `const invoice = readInvoice("inv-4091.json")
-const vote = Alchemy.waitForWebhook("finance.approval", {
-  payload: {
-    vendor: invoice.vendor, amountUsd: invoice.amountUsd,
-    risk: invoice.risk,
-  },
-  mode: "fork", ttlMs: 300_000,
-})
-if (!vote?.approved) {
-  const reason = vote?.note ?? "rejected"
-  return { status: "held", invoice: invoice.id, reason }
+const vote = Alchemy.waitForWebhook(
+  "approval",
+  { payload: invoice, mode: "fork", ttlMs: 300_000 }
+)
+if (!vote.approved) {
+  return { status: "held", reason: vote.note }
 }
 return {
-  status: "paid", invoice: invoice.id,
-  amountUsd: invoice.amountUsd, approver: vote.approver,
+  status: "paid", amountUsd: invoice.amountUsd,
+  approver: vote.approver,
 }`,
     resume: '{"approved": true,\n "approver": "cfo@acme.io"}',
     fork: '{"approved": false,\n "note": "missing PO number"}',
-    label: "reject-branch",
+    label: "reject",
     choices: ["Approve", "Reject"],
-    actions: ["Resume · Approve", "Fork · Reject"],
-    notes: ["cfo@acme.io", "missing PO number"],
-    paused: "Approve it, fire the signed webhook, or fork the rejection from this exact line.",
-    again: "with the other answer",
+    actions: ["Approve", "Reject"],
+    paused: "Approve or reject the invoice.",
+    again: "Go back and reject it",
   },
   "retry-alarm": {
-    title: "Retry alarm",
-    brief: "Backs off for 3 seconds, twice. A Durable Object alarm wakes the same loop.",
+    title: "Sleep and retry",
+    brief: "Sleeps 3 seconds between attempts, inside an ordinary for loop.",
     code: `const invoice = readInvoice("inv-4093.json")
-const log = []
-for (let attempt = 1; attempt <= 2; attempt++) {
-  const name = invoice.vendor
-  log.push(\`attempt \${attempt}: gateway 503 for \${name}\`)
-  Alchemy.sleep("3s", {
-    attempt, invoiceId: invoice.id,
-    reason: "upstream-503",
-  })
+const attempts = []
+for (let n = 1; n <= 2; n++) {
+  attempts.push("attempt " + n + ": gateway 503")
+  Alchemy.sleep("3s")
 }
 return {
-  status: "settled-after-backoff",
-  invoice: invoice.id, attempts: log,
+  status: "settled", invoice: invoice.id, attempts,
 }`,
     resume: "null",
     fork: "null",
     label: "retry",
     choices: ["Wake now", "Retry"],
-    actions: ["Wake now", "Fork retry"],
-    notes: ["skip the alarm", "same attempt, new timeline"],
-    paused: "Wait for the DO alarm, wake it now, or fork the retry from this exact line.",
-    again: "on a new timeline",
+    actions: ["Wake it now", "Run a second copy"],
+    paused: "A timer will wake it.",
+    again: "Run it from there again",
   },
   "speculative-fork": {
-    title: "Speculative fork",
-    brief: "Freezes at one routing choice. Resume one payment rail, fork the other, compare.",
+    title: "Try both answers",
+    brief: "Pauses at a choice, so you can run it both ways and compare.",
     code: `const invoice = readInvoice("inv-4092.json")
-const route = Alchemy.suspend("treasury.route", {
-  vendor: invoice.vendor,
-  amountUsd: invoice.amountUsd,
+const route = Alchemy.suspend("payment", {
   options: ["wire-instant", "ach-batch"],
 })
-const feeUsd = route?.rail === "wire-instant" ? 35 : 0
-const etaHours = route?.rail === "wire-instant" ? 1 : 48
+const wire = route.rail === "wire-instant"
 return {
-  invoice: invoice.id, rail: route?.rail ?? "ach-batch",
-  totalUsd: invoice.amountUsd + feeUsd, etaHours,
+  rail: route.rail,
+  totalUsd: invoice.amountUsd + (wire ? 35 : 0),
+  etaHours: wire ? 1 : 48,
 }`,
     resume: '{"rail": "wire-instant"}',
     fork: '{"rail": "ach-batch"}',
     label: "ach-batch",
     choices: ["wire-instant", "ach-batch"],
-    actions: ["Resume · wire-instant", "Fork · ach-batch"],
-    notes: ["$35 fee, 1 hour", "no fee, 48 hours"],
-    paused: "Resume with one payment rail, then fork the other from this exact line.",
-    again: "with the other rail",
+    actions: ["Pay by wire", "Pay by ACH"],
+    paused: "Pick how to pay.",
+    again: "Go back and pay by ACH",
   },
 } as const
 

@@ -1,4 +1,11 @@
-import { AuthorProfile, CargoInstallCommand, ForkScriptRepository, NpmInstallCommand } from "#domain/install"
+import {
+  AuthorProfile,
+  CargoInstallCommand,
+  CratesPackage,
+  ForkScriptRepository,
+  NpmInstallCommand,
+  NpmPackage,
+} from "#domain/install"
 
 export const PostitStockRgb = [
   [0.969, 0.89, 0.443],
@@ -229,14 +236,14 @@ const PackageLinks = [
     id: "link-npm",
     kind: "link",
     label: "npm",
-    href: "https://www.npmjs.com/package/forkscript",
+    href: NpmPackage,
     ...noteArea(390, 394, 622, 504),
   },
   {
     id: "link-crates",
     kind: "link",
     label: "crates.io",
-    href: "https://crates.io/crates/forkscript",
+    href: CratesPackage,
     ...noteArea(32, 513, 371, 623),
   },
   {

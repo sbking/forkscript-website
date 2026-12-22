@@ -626,6 +626,94 @@
   line-height: 1.3;
 }
 
+.om-get {
+  margin: 14px 0 0;
+  background-color: rgba(255, 253, 248, 0.6);
+  border: 1.5px solid var(--om-ink);
+  border-radius: 3px;
+}
+
+.om-get-line {
+  display: grid;
+  grid-template-columns: 94px minmax(0, 1fr) auto;
+  align-items: center;
+  border-bottom: 1px solid var(--om-hairline);
+}
+
+.om-get-label {
+  padding-left: 12px;
+  font-size: 16px;
+  font-weight: 700;
+}
+
+.om-get code {
+  padding: 0 12px;
+  font-family: var(--om-mono);
+  font-size: 15px;
+  font-weight: 600;
+  overflow-wrap: anywhere;
+}
+
+.om-card .om-copy {
+  align-self: stretch;
+  min-width: 78px;
+  min-height: 38px;
+  background-color: transparent;
+  border: 0;
+  border-left: 1px solid var(--om-hairline);
+  font-size: 15px;
+  font-weight: 600;
+  transition: background-color 120ms ease-out;
+}
+
+.om-card .om-copy:hover {
+  background-color: var(--om-divider);
+}
+
+.om-card .om-copy.is-copied {
+  background-color: var(--om-teal);
+  color: var(--om-knockout);
+}
+
+.om-get-links {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  gap: 0 18px;
+  padding: 0 12px;
+}
+
+.om-get-link {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  padding-block: 9px;
+  color: var(--om-ink);
+  font-size: 16px;
+  font-weight: 600;
+  text-decoration: none;
+  white-space: nowrap;
+  transition: color 120ms ease-out;
+}
+
+.om-get-link svg {
+  flex: none;
+  width: 17px;
+  height: 17px;
+  fill: currentColor;
+}
+
+.om-get-link span {
+  text-decoration: underline;
+  text-decoration-color: var(--om-signal);
+  text-decoration-thickness: 1.5px;
+  text-underline-offset: 3px;
+}
+
+.om-get-link:hover {
+  color: var(--om-signal-ink);
+}
+
 .om-specs {
   margin: 14px 0 0;
 }
@@ -955,6 +1043,26 @@
   margin-top: 10px;
 }
 
+.owners-manual.is-portrait .om-get code {
+  padding-inline: 4px;
+  font-size: 14px;
+}
+
+.owners-manual.is-portrait .om-card .om-copy {
+  min-width: 64px;
+  min-height: 44px;
+}
+
+.owners-manual.is-portrait .om-get-links {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+}
+
+.owners-manual.is-portrait .om-get-link {
+  min-height: 44px;
+  padding-block: 0;
+}
+
 .owners-manual.is-portrait .om-link {
   display: inline-block;
   padding-block: 4px;
@@ -968,6 +1076,16 @@
   .owners-manual.is-portrait .om-specs > div {
     grid-template-columns: 72px minmax(0, 1fr);
     gap: 10px;
+  }
+}
+
+@media (max-width: 379px) {
+  .owners-manual.is-portrait .om-get-line {
+    grid-template-columns: 86px minmax(0, 1fr) auto;
+  }
+
+  .owners-manual.is-portrait .om-get code {
+    font-size: 12.5px;
   }
 }
 

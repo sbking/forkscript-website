@@ -1,40 +1,20 @@
 import { Mount } from "@effect/ui"
 import type { Html } from "@effect/ui/html"
-import { Effect, Queue, Schema, Stream } from "effect"
 
-import { AuthorProfile, CargoInstallCommand, ForkScriptRepository, NpmInstallCommand } from "#domain/install"
+import {
+  AuthorProfile,
+  CargoInstallCommand,
+  CratesPackage,
+  ForkScriptRepository,
+  NpmInstallCommand,
+  NpmPackage,
+} from "#domain/install"
 
 import type { AppMessageType, CopyTarget } from "../app-message.ts"
-import { AppMessage, CopyTargetSchema } from "../app-message.ts"
+import { AppMessage } from "../app-message.ts"
+import { MountCopyButton } from "./copy-button.ts"
 
 type H = Html.H<AppMessageType>
-
-const MountCopyButton = Mount.makeStream(
-  "MountCopyButton",
-  { args: { text: Schema.String, target: CopyTargetSchema } },
-  (node: HTMLButtonElement, initial) =>
-    Stream.callback<CopyTarget>(
-      Effect.fnUntraced(function* attachCopy(queue) {
-        const onClick = () => {
-          if (globalThis.navigator?.clipboard?.writeText !== undefined) {
-            void globalThis.navigator.clipboard.writeText(initial.text)
-          }
-
-          Queue.offerUnsafe(queue, initial.target)
-        }
-
-        yield* Effect.acquireRelease(
-          Effect.sync(() => {
-            node.addEventListener("click", onClick)
-          }),
-          () =>
-            Effect.sync(() => {
-              node.removeEventListener("click", onClick)
-            })
-        )
-      })
-    )
-)
 
 const CommandPlate = (
   h: H,
@@ -107,7 +87,7 @@ export const SpecPlate = (h: H, copiedTarget: CopyTarget | null) =>
                 h.a
                   .class("spec-link")
                   .attrs({
-                    href: "https://www.npmjs.com/package/forkscript",
+                    href: NpmPackage,
                     target: "_blank",
                     rel: "noopener noreferrer",
                   })
@@ -115,7 +95,7 @@ export const SpecPlate = (h: H, copiedTarget: CopyTarget | null) =>
                 h.a
                   .class("spec-link")
                   .attrs({
-                    href: "https://crates.io/crates/forkscript",
+                    href: CratesPackage,
                     target: "_blank",
                     rel: "noopener noreferrer",
                   })

@@ -7,6 +7,8 @@ import { Predicate, Schema } from "effect"
 import { Miniflare } from "miniflare"
 
 import { presets } from "../../apps/gallery-web/src/alchemy/presets.ts"
+import { workbenchLimit } from "../alchemy.run.ts"
+import { visitorKey } from "../src/routing.ts"
 import { bundleWorker } from "./bundle.ts"
 
 const { bundle, compatibility } = await bundleWorker()
@@ -31,6 +33,7 @@ const runtime = new Miniflare({
           WORKBENCH_DO: { type: "durable-object", worker: "forkscript", exportName: "Workbench" },
           INVOICES: { type: "r2", name: "forkscript-alchemy-invoices" },
           WORKBENCH_KEY: { type: "text", value: "miniflare-demo-signing-key" },
+          WORKBENCH_LIMIT: { type: "rate-limit", namespace: "workbench", simple: workbenchLimit.simple },
         },
       },
     },
@@ -175,9 +178,9 @@ void test("invoice approval resumes, forks and accepts a signed webhook without 
   await runtime.unsafeEvictDurableObject("forkscript", "Workbench", { name: visitor })
 
   const approved = await post(`${path}/resume`, { value: { approved: true, approver: "cfo@acme.io" } })
-  completed(approved.outcome, { status: "paid", invoice: "inv-4091", amountUsd: 18_400, approver: "cfo@acme.io" })
-  const rejected = await post(`${path}/fork`, { value: { approved: false }, label: "reject" })
-  completed(rejected.outcome, { status: "held", invoice: "inv-4091", reason: "rejected" })
+  completed(approved.outcome, { status: "paid", amountUsd: 18_400, approver: "cfo@acme.io" })
+  const rejected = await post(`${path}/fork`, { value: { approved: false, note: "no PO" }, label: "reject" })
+  completed(rejected.outcome, { status: "held", reason: "no PO" })
   assert.deepEqual(
     rejected.tree.map((node) => node.outcome),
     [approved.outcome, rejected.outcome]
@@ -243,4 +246,41 @@ void test("method, payload and capability checks reject invalid requests", async
   await send(`${path}/fail`, "POST", 400, {})
   const failed = await post(`${path}/fail`, { error: "denied" })
   completed(failed.outcome, "caught")
+})
+
+const requestFrom = (address: string, path = "run", method = "POST") =>
+  runtime.dispatchFetch(new URL(path, api).href, {
+    method,
+    headers: { "cf-connecting-ip": address, "content-type": "application/json", "x-alchemy-session": visitor },
+    body: method === "POST" ? JSON.stringify({ code: "" }) : null,
+  })
+
+void test("one address runs out of guest runs while other visitors and polling carry on", async () => {
+  const { limit, period } = workbenchLimit.simple
+  const moreThanTwoWindows = limit * 2 + 1
+  const replies = await Promise.all(Array.from({ length: moreThanTwoWindows }, () => requestFrom("203.0.113.7")))
+  const blocked = replies.filter((reply) => reply.status === 429)
+  const [first] = blocked
+
+  assert.ok(first)
+  assert.ok(replies.length - blocked.length >= limit)
+  assert.equal(first.headers.get("retry-after"), String(period))
+  assert.equal(first.headers.get("cache-control"), "no-store")
+  assert.deepEqual(await first.json(), { error: "Too many runs. Try again in a minute." })
+
+  const other = await requestFrom("203.0.113.8")
+  const poll = await requestFrom("203.0.113.7", "roots/missing/tree", "GET")
+  assert.equal(other.status, 400)
+  assert.equal(poll.status, 404)
+})
+
+const keyFor = (address: string) =>
+  visitorKey(new Request("https://forkscript.com/", { headers: { "cf-connecting-ip": address } }))
+
+void test("IPv6 visitors share a key per /64", () => {
+  assert.equal(keyFor("2001:db8:1:2:aaaa::1"), "2001:db8:1:2")
+  assert.equal(keyFor("2001:db8:1:2::9"), keyFor("2001:db8:1:2:ffff:ffff:ffff:ffff"))
+  assert.equal(keyFor("2001:db8::1"), "2001:db8:0:0")
+  assert.equal(keyFor("::1"), "0:0:0:0")
+  assert.equal(keyFor("203.0.113.7"), "203.0.113.7")
 })

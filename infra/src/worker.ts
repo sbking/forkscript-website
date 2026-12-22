@@ -1,6 +1,6 @@
 import { readyPath, resolveRoute, routes } from "../../scripts/gateway/routes.ts"
 import { listInvoices } from "./invoices.ts"
-import { domain, indexRequest } from "./routing.ts"
+import { domain, indexRequest, visitorKey } from "./routing.ts"
 
 export { Workbench } from "./alchemy-workbench.ts"
 
@@ -9,6 +9,7 @@ interface Bindings {
   readonly INVOICES: R2Bucket
   readonly WORKBENCH_DO: DurableObjectNamespace
   readonly WORKBENCH_KEY: string
+  readonly WORKBENCH_LIMIT: RateLimit
 }
 
 const htmlCache = "public, max-age=60, s-maxage=3600, stale-while-revalidate=86400"
@@ -87,6 +88,19 @@ const alchemyApi = async (request: Request, env: Bindings, path: string) => {
 
   if (session === null || session === undefined || !/^[a-zA-Z0-9_-]{8,64}$/u.test(session)) {
     return Response.json({ error: "invalid session" }, { status: 400 })
+  }
+
+  const runsGuestCode = !tree
+
+  if (runsGuestCode) {
+    const { success } = await env.WORKBENCH_LIMIT.limit({ key: visitorKey(request) })
+
+    if (!success) {
+      return Response.json(
+        { error: "Too many runs. Try again in a minute." },
+        { status: 429, headers: { "retry-after": "60" } }
+      )
+    }
   }
 
   const namespace = env.WORKBENCH_DO

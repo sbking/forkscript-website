@@ -13,6 +13,11 @@ export const workerProps = (stage: string) =>
     workersDev: stage !== "prod",
   }) satisfies Cloudflare.WorkerProps
 
+export const workbenchLimit = {
+  namespaceId: 4301,
+  simple: { limit: 60, period: 60 },
+} satisfies Cloudflare.RateLimitProps
+
 export default Alchemy.Stack(
   "ForkScript",
   { providers: Cloudflare.providers(), state: Alchemy.localState() },
@@ -32,6 +37,7 @@ export default Alchemy.Stack(
         INVOICES: invoices,
         WORKBENCH_DO: Cloudflare.DurableObject("Workbench", { storage: "sqlite" }),
         WORKBENCH_KEY: signingKey,
+        WORKBENCH_LIMIT: Cloudflare.RateLimit("WORKBENCH_LIMIT", workbenchLimit),
       },
     })
 

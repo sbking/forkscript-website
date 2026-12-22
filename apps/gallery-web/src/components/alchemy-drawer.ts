@@ -25,9 +25,9 @@ const packageLinks = [
 const adapters = ["/cloudflare", "/aws", "/sql", "/ai"] as const
 
 const tabLabels = {
-  "Guest.ts": ["Test live board", "Guest.ts"],
-  "Alchemy.run.ts": ["How it wires in Effect", "Alchemy.run.ts"],
-  "Fork tree": ["Fork tree", "Saved timelines"],
+  "Guest.ts": "Try it",
+  "Alchemy.run.ts": "Set it up",
+  "Fork tree": "Fork tree",
 } as const
 
 const reasons = [
@@ -88,7 +88,7 @@ const Wordmark = (h: H) =>
 
 const Plate = (h: H, model: Model) =>
   h.div.class("plate").children(
-    h.h1.children(Crest(h), Wordmark(h), h.span.children("Installation Guide")),
+    h.h1.children(Crest(h), Wordmark(h), h.span.children("+ ForkScript")),
     h.button
       .attr("id", "close-chassis")
       .attrs({ type: "button", "aria-label": "Close chassis", "aria-keyshortcuts": "Escape" })
@@ -97,13 +97,21 @@ const Plate = (h: H, model: Model) =>
     h.span
       .class("status", model.live && "live")
       .attr("role", "status")
-      .children(model.live ? "Live Worker · DO + R2" : "API standby")
+      .children(model.live ? "Live Worker" : "API standby")
   )
 
-const About = (h: H) => h.p.class("about").children("Effect-native cloud infra + forkable JS sandboxes")
+const About = (h: H) =>
+  h.div
+    .class("about")
+    .children(
+      h.h2.children("Pause a function and resume it later"),
+      h.p.children(
+        "A TypeScript sandbox for Alchemy apps. Code can stop for an approval or a timer, and nothing runs while it waits."
+      )
+    )
 
 const Install = (h: H) =>
-  h.div.class("install").children(
+  h.footer.class("install").children(
     h.code.class("command").children(installCommand),
     h.p.class("adapters").children(
       "Adapters",
@@ -118,7 +126,7 @@ const Install = (h: H) =>
       )
   )
 
-const Header = (h: H, model: Model) => h.header.class("rail").children(Plate(h, model), About(h), Install(h))
+const Header = (h: H, model: Model) => h.header.class("rail").children(Plate(h, model), About(h))
 
 interface Control {
   readonly action: Action
@@ -139,11 +147,12 @@ const forkControl = (model: Model): Control => {
   const preset = presets[model.preset]
   const node = selected(model)
   const custom = model.fork !== preset.fork
+  const label = node?.status === "suspended" ? preset.actions[1] : preset.again
 
   return {
     action: "fork",
-    label: custom ? "Fork · custom JSON" : preset.actions[1],
-    note: custom ? "from the box below" : preset.notes[1],
+    label: custom ? "Fork with custom JSON" : label,
+    note: "sandbox.fork()",
     disabled: model.busy !== null || node === undefined || node.status === "aborted",
   }
 }
@@ -168,10 +177,16 @@ const Scenarios = (h: H, model: Model) =>
 
 const branchesOf = (tree: readonly WorkbenchNode[]) => [...new Map(tree.map((node) => [node.branchId, node])).values()]
 
+const cardName = (node: WorkbenchNode, tree: readonly WorkbenchNode[]) => {
+  const name = branchName(node, tree)
+
+  return name.startsWith("FORK") ? name : name.replace(/ · .*$/u, "")
+}
+
 const lineOf = (node?: WorkbenchNode) => (node?.location ? `line ${node.location.line}` : "the pause")
 
 interface Story {
-  readonly tone: "idle" | "busy" | "frozen" | "done" | "forked" | "halted"
+  readonly tone: "busy" | "frozen" | "done" | "forked" | "halted"
   readonly step: string
   readonly text: string
 }
@@ -182,24 +197,24 @@ const forkedStory = (tree: readonly WorkbenchNode[]): Story => {
 
   return {
     tone: "forked",
-    step: `Forked ×${branches.length} from one frozen checkpoint`,
+    step: `${branches.length} results from one pause`,
     text: frozen
-      ? `${branchName(frozen, tree)} is still frozen at ${lineOf(frozen)}. Continue it, or compare the timelines below.`
-      : "Same paused line, separate outcomes in DO SQLite. Compare them below or open the Fork tree.",
+      ? `${cardName(frozen, tree)} is still waiting at ${lineOf(frozen)}.`
+      : `Each one continued from ${lineOf(tree[0])} without starting over.`,
   }
 }
 
-const completedStory = (model: Model, node?: WorkbenchNode): Story =>
+const completedStory = (node?: WorkbenchNode): Story =>
   node
     ? {
         tone: "done",
-        step: "Step 3/3 · Resumed! Now fork the same checkpoint",
-        text: `MAIN finished, and its checkpoint is still intact in SQLite. Fork it below to continue from ${lineOf(node)} again, ${presets[model.preset].again}.`,
+        step: `Finished from ${lineOf(node)}`,
+        text: "The pause is still saved, so you can go back to it.",
       }
     : {
         tone: "done",
         step: "Finished without pausing",
-        text: "No checkpoint was saved. Add Alchemy.suspend, Alchemy.sleep or Alchemy.waitForWebhook to freeze one.",
+        text: "Add Alchemy.suspend, Alchemy.sleep or Alchemy.waitForWebhook to make it wait.",
       }
 
 const narrate = (model: Model): Story => {
@@ -207,39 +222,32 @@ const narrate = (model: Model): Story => {
   const tree = model.reply?.tree ?? []
 
   return Match.value(executionState(model)).pipe(
-    Match.when("running", (): Story => ({
-      tone: "busy",
-      step: "Running on the Worker",
-      text: "U1 (ForkScript.Sandbox) is executing the guest inside this site's Durable Object.",
-    })),
     Match.when("failed", (): Story => ({
       tone: "halted",
-      step: "The guest failed",
+      step: "The code failed",
       text: node
-        ? "Its checkpoint is still in SQLite. Fork it to try another answer, or edit the code and re-run."
-        : "Nothing was frozen. Edit the code and run it again.",
+        ? "The pause is still saved. Fork it to try another answer, or edit the code and run it again."
+        : "Edit the code and run it again.",
     })),
     Match.when("aborted", (): Story => ({
       tone: "halted",
-      step: "Timeline aborted",
-      text: "The guest's finally blocks ran, and this checkpoint can no longer fork. Re-run to freeze a new one.",
+      step: "Aborted",
+      text: "The code's finally blocks ran, and this pause can't be used again.",
     })),
     Match.when("suspended", (): Story =>
       node === undefined || branchesOf(tree).length > 1
         ? forkedStory(tree)
         : {
             tone: "frozen",
-            step: `Step 2/3 · Frozen at ${lineOf(node)} (${bytes(node.byteLength)} B in U2 DO SQLite)`,
-            text: `The guest has exited, and its paused call stack lives in SQLite. ${presets[model.preset].paused}`,
+            step: `Stopped at ${lineOf(node)}`,
+            text: `Saved to SQLite, nothing running. ${presets[model.preset].paused}`,
           }
     ),
-    Match.when("completed", (): Story =>
-      branchesOf(tree).length > 1 ? forkedStory(tree) : completedStory(model, node)
-    ),
-    Match.when("idle", (): Story => ({
-      tone: "idle",
-      step: "Step 1/3 · Run the guest",
-      text: "Click Run on Worker ▶ to execute this TypeScript inside U1 (ForkScript.Sandbox) on the real Cloudflare Worker behind this site.",
+    Match.when("completed", (): Story => (branchesOf(tree).length > 1 ? forkedStory(tree) : completedStory(node))),
+    Match.whenOr("idle", "running", (): Story => ({
+      tone: "busy",
+      step: "Running",
+      text: "Your code is running on this site's Worker.",
     })),
     Match.exhaustive
   )
@@ -280,25 +288,31 @@ interface CodeView {
   readonly editable: boolean
   readonly checkpoint?: number | undefined
   readonly frozen?: boolean
+  readonly pause?: number | undefined
   readonly marks?: ReadonlyMap<number, string>
 }
 
-const CodeLines = (h: H, { lines, editable, checkpoint, frozen = false, marks }: CodeView) =>
+const CodeLines = (h: H, { lines, editable, checkpoint, frozen = false, pause, marks }: CodeView) =>
   h.div
     .class("mirror")
     .attr("aria-hidden", editable ? "true" : undefined)
     .children(
       lines.map((line, i) => {
         const held = i + 1 === checkpoint
+        const ahead = frozen && checkpoint !== undefined && i + 1 > checkpoint
+        const pauses = checkpoint === undefined && i === pause
         const mark = marks?.get(i)
 
-        return h.div.class("row", held && "stop", held && !frozen && "spent").children(
-          h.span
-            .class("gutter", held && "paused", mark !== undefined && "mark")
-            .attr("aria-hidden", "true")
-            .children(mark ?? String(i + 1)),
-          h.span.class("statement").children(sourceLine(h, line || " "))
-        )
+        return h.div
+          .class("row", held && "stop", held && !frozen && "spent", ahead && "ahead", pauses && "pauses")
+          .children(
+            h.span
+              .class("gutter", held && "paused", mark !== undefined && "mark")
+              .attr("aria-hidden", "true")
+              .children(mark ?? String(i + 1)),
+            h.span.class("statement").children(sourceLine(h, line || " ")),
+            (pauses || held) && h.span.class("tag").children(held && frozen ? "waiting here" : "pauses here")
+          )
       })
     )
 
@@ -309,16 +323,16 @@ const Editor = (h: H, model: Model) => {
   const checkpoint = unchanged ? node?.location?.line : undefined
   const frozen = node?.status === "suspended"
 
+  const pause = lines.findIndex((line) => /\bAlchemy\.(?:suspend|sleep|schedule|waitForWebhook)\(/u.test(line))
+
   const position =
-    checkpoint === undefined
-      ? `${lines.length} lines · TypeScript`
-      : `${frozen ? "Paused" : "Checkpoint"} at line ${checkpoint}`
+    checkpoint === undefined ? "You can edit this code" : `${frozen ? "Paused" : "Checkpoint"} at line ${checkpoint}`
 
   return h.div.class("editor").children(
     h.div.class("tools", unchanged && "ran").children(
       control(h, {
         action: "run",
-        label: unchanged ? "Re-run ▶" : "Run on Worker ▶",
+        label: unchanged ? "Run again ▶" : "Run it ▶",
         disabled: model.busy !== null || !model.code.trim(),
       }),
       h.span.class("position", checkpoint !== undefined && "held").children(position),
@@ -329,7 +343,7 @@ const Editor = (h: H, model: Model) => {
         .children("Reset")
     ),
     h.div.class("source").children(
-      CodeLines(h, { lines, editable: true, checkpoint, frozen }),
+      CodeLines(h, { lines, editable: true, checkpoint, frozen, pause }),
       h.textarea
         .class("code")
         .attrs({
@@ -425,7 +439,7 @@ const Card = (h: H, model: Model, node: WorkbenchNode) => {
     .key(node.branchId)
     .class("card", node.branchId === tree[0]?.branchId && "main-branch", halted && "halted")
     .children(
-      h.span.children(branchName(node, tree)),
+      h.span.children(cardName(node, tree)),
       h.strong.children(title),
       h.p.children(detail),
       node.status === "suspended" &&
@@ -490,16 +504,18 @@ const input = (h: H, model: Model, field: "resume" | "fork") => {
   )
 }
 
-const Advanced = (h: H, model: Model, suspended: boolean) =>
+const Advanced = (h: H, model: Model, node: WorkbenchNode, suspended: boolean) =>
   h.details
     .class("advanced")
     .children(
-      h.summary.children(suspended ? "Custom JSON · Fail · Abort" : "Custom JSON"),
+      h.summary.children(suspended ? "More ways to resume" : "Custom JSON"),
       h.div.class("inputs").children(suspended && input(h, model, "resume"), input(h, model, "fork")),
       suspended &&
         h.div
           .class("secondary")
           .children(
+            model.webhooks[node.id] !== undefined &&
+              control(h, { action: "webhook", label: "Fire signed webhook", disabled: model.busy !== null }),
             control(h, { action: "fail", label: "Fail", disabled: model.busy !== null }),
             control(h, { action: "abort", label: "Abort", disabled: model.busy !== null })
           )
@@ -531,19 +547,11 @@ const Actions = (h: H, model: Model, node: WorkbenchNode) => {
     suspended &&
       control(h, {
         action: "resume",
-        label: custom ? "Resume · custom JSON" : preset.actions[0],
-        note: custom ? "from the box below" : preset.notes[0],
+        label: custom ? "Resume with custom JSON" : preset.actions[0],
+        note: "sandbox.resume()",
         disabled: model.busy !== null,
       }),
-    control(h, forkControl(model)),
-    suspended &&
-      model.webhooks[node.id] !== undefined &&
-      control(h, {
-        action: "webhook",
-        label: "Fire signed webhook",
-        note: "HMAC-SHA256 → J2",
-        disabled: model.busy !== null,
-      })
+    control(h, forkControl(model))
   )
 }
 
@@ -560,14 +568,14 @@ const Continuation = (h: H, model: Model) => {
     .attr("aria-label", "Continue from the checkpoint")
     .children(
       Countdown(h, model),
-      actionable && Actions(h, model, node),
       Outcomes(h, model),
-      actionable && Advanced(h, model, node.status === "suspended")
+      actionable && Actions(h, model, node),
+      actionable && Advanced(h, model, node, node.status === "suspended")
     )
 }
 
 const Bench = (h: H, model: Model) =>
-  h.div.class("guest").children(Scenarios(h, model), Narrator(h, model), Editor(h, model), Continuation(h, model))
+  h.div.class("guest").children(Scenarios(h, model), Editor(h, model), Narrator(h, model), Continuation(h, model))
 
 const Legend = (h: H, model: Model) => {
   const { storedCount, webhookActive, alarmRemainingMs } = boardState(model)
@@ -751,9 +759,7 @@ const Trace = (h: H, model: Model) => {
   })
 
   if (events.length === 0) {
-    return h.div
-      .class("trace", "quiet")
-      .children(h.h2.children("Capability trace"), h.span.children("Host calls appear here after a run"))
+    return false
   }
 
   return h.details.class("trace").children(
@@ -794,14 +800,9 @@ const Trace = (h: H, model: Model) => {
 }
 
 const TabLabel = (h: H, model: Model, value: (typeof tabs)[number]) => {
-  const [title, caption] = tabLabels[value]
   const { branchCount } = boardState(model)
 
-  return [
-    title,
-    value === tabs[2] && branchCount > 0 && h.b.class("count").children(String(branchCount)),
-    h.span.children(caption),
-  ]
+  return [tabLabels[value], value === tabs[2] && branchCount > 0 && h.b.class("count").children(String(branchCount))]
 }
 
 const Console = (h: H, model: Model) =>
@@ -850,4 +851,4 @@ export const AlchemyDrawer = (h: H, model: Model) =>
   h.aside
     .class("service-bay", model.reply !== null && "has-run", model.busy === "tree" && "polling")
     .attrs({ id: "alchemy-drawer", "aria-label": "Alchemy Installation Guide" })
-    .children(Header(h, model), Console(h, model))
+    .children(Header(h, model), Console(h, model), Install(h))

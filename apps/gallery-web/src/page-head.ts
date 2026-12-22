@@ -11,16 +11,19 @@ export const pageHead = (route: AppRoute) => {
 
   const open = Predicate.isTagged(route, "Alchemy")
   const url = open ? "https://forkscript.com/alchemy/" : "https://forkscript.com/"
-  const title = open ? "Alchemy PCB · ForkScript" : "ForkScript — Fork running code mid-loop"
+
+  const title = open
+    ? "Pause a function and resume it later · ForkScript for Alchemy"
+    : "ForkScript — Fork running code mid-loop"
 
   const description = open
-    ? "Run TypeScript on a Cloudflare Worker. Inspect a frozen continuation, resume it and fork a second branch from the same checkpoint."
+    ? "A TypeScript sandbox for Alchemy apps. Code can stop for an approval or a timer, and nothing runs while it waits."
     : "Swappable algebraic effect handlers and isolated multi-shot branching in TypeScript and pure Rust. Patch the live 3D bench and explore 10 interactive VM apps."
 
-  const image = open ? "https://forkscript.com/og/alchemy-v2.png" : "https://forkscript.com/og/rack-hero-v2.png"
+  const image = open ? "https://forkscript.com/og/alchemy-v3.png" : "https://forkscript.com/og/rack-hero-v2.png"
 
   const alt = open
-    ? "Open ForkScript Eurorack chassis with two glowing branches on the Alchemy PCB."
+    ? "Pause a function and resume it later. An open ForkScript chassis shows the Alchemy circuit board inside."
     : "ForkScript 3D Eurorack effect patchbay with glowing cyan and orange patch cables, a vector CRT maze scope, and a walnut rack of ten live apps."
 
   return [

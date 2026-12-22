@@ -135,11 +135,11 @@ for (const { base, redirects } of routes) {
 void test("Alchemy serves the opened gallery with shared client assets", async () => {
   const response = await send("/alchemy/")
   const html = await response.text()
-  assert.match(html, /Alchemy PCB · ForkScript/u)
+  assert.match(html, /Pause a function and resume it later · ForkScript for Alchemy/u)
   assert.ok(html.includes('id="rack3d-canvas"'))
   assert.ok(html.includes('id="alchemy-drawer"'))
   assert.ok(html.includes("/assets/index-"))
-  assert.ok(html.includes("/og/alchemy-v2.png"))
+  assert.ok(html.includes("/og/alchemy-v3.png"))
 })
 
 void test("ForkFlow save links return the cold question with no server-side save data", async () => {

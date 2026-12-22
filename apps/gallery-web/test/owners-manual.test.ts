@@ -6,9 +6,17 @@ import { assert, describe, it } from "@effect/vitest"
 import { Effect, Schema } from "effect"
 
 import { works } from "#domain/catalog"
-import { CargoInstallCommand, NpmInstallCommand } from "#domain/install"
+import {
+  AuthorProfile,
+  CargoInstallCommand,
+  CratesPackage,
+  ForkScriptRepository,
+  NpmInstallCommand,
+  NpmPackage,
+} from "#domain/install"
 import { defaultWiring, handlerExpression, PatchWiringSchema } from "#domain/patchbay"
 
+import { CopyTargetSchema } from "../src/app-message.ts"
 import { OwnersManual, pruneRun } from "../src/components/owners-manual.ts"
 import { ownerCoverHeight, ownerCoverWidth } from "../src/render/rack3d/owner-manual-art.ts"
 
@@ -24,6 +32,7 @@ const Message = UiSchema.TaggedEnum({
   ToggledLimitCap: {},
   ToggledTrace: {},
   OpenedServiceBay: {},
+  Copied: { target: CopyTargetSchema },
 })
 
 const Harness = Html.component({
@@ -37,6 +46,7 @@ const Harness = Html.component({
     traceScope: Schema.Boolean,
     dismissed: Schema.Boolean,
     serviceBay: Schema.Boolean,
+    copiedTarget: Schema.NullOr(CopyTargetSchema),
   }),
   message: Message,
   restore: false,
@@ -49,6 +59,7 @@ const Harness = Html.component({
     traceScope: false,
     dismissed: false,
     serviceBay: false,
+    copiedTarget: "cargo",
   }),
   update: {
     Stepped: ($, { delta }) => $.evolve({ step: $.model.step + delta }),
@@ -62,6 +73,7 @@ const Harness = Html.component({
         : $.evolve({ previousLimit: null, budgetLimit: $.model.previousLimit }),
     ToggledTrace: ($) => $.evolve({ traceScope: !$.model.traceScope }),
     OpenedServiceBay: ($) => $.evolve({ serviceBay: true }),
+    Copied: ($, { target }) => $.evolve({ copiedTarget: target }),
   },
   view: (h, model) =>
     OwnersManual(h, {
@@ -82,6 +94,7 @@ const Harness = Html.component({
       previousLimit: model.previousLimit,
       boostLimit,
       traceScope: model.traceScope,
+      copiedTarget: model.copiedTarget,
       messages: {
         onStep: (delta) => Message.Stepped({ delta }),
         onJumpStep: (step) => Message.Jumped({ step }),
@@ -90,6 +103,7 @@ const Harness = Html.component({
         onToggleLimitCap: () => Message.ToggledLimitCap(),
         onToggleTrace: () => Message.ToggledTrace(),
         onOpenServiceBay: () => Message.OpenedServiceBay(),
+        onCopied: (target) => Message.Copied({ target }),
       },
     }),
 })
@@ -180,6 +194,26 @@ it.layer(TestHost.layer(), { buildPerTest: true })("Owner's Manual", (testIt) =>
         .toHaveAttribute("href", "https://github.com/anomalyco/psychoscript")
       yield* play.click(byId("guide-open-service-bay"))
       assert.isTrue(play.root.model()?.serviceBay)
+    }).pipe(Effect.scoped)
+  )
+
+  testIt.effect("puts the install lines and project links on the cover", () =>
+    Effect.gen(function* readCover() {
+      const play = yield* HtmlPlay.make(Harness, { isPortrait: false })
+
+      for (const [id, href] of [
+        ["guide-github-link", ForkScriptRepository],
+        ["guide-npm-link", NpmPackage],
+        ["guide-crates-link", CratesPackage],
+        ["guide-author-link", AuthorProfile],
+      ] as const) {
+        yield* play.expect(byId(id)).toHaveAttribute("href", href)
+      }
+
+      yield* play.expect(byId("guide-copy-npm")).toHaveAttribute("aria-label", `Copy ${NpmInstallCommand}`)
+      yield* play.expect(byId("guide-copy-cargo")).toHaveAttribute("aria-label", `Copied ${CargoInstallCommand}`)
+      yield* play.expect(byId("guide-copy-cargo")).toHaveText("Copied")
+      yield* play.expect(byId("guide-copy-npm")).toHaveText("Copy")
     }).pipe(Effect.scoped)
   )
 

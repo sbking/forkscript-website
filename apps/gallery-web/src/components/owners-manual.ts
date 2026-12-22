@@ -3,9 +3,20 @@ import type { Html } from "@effect/ui/html"
 import { Effect } from "effect"
 
 import { works } from "#domain/catalog"
-import { CargoInstallCommand, NpmInstallCommand } from "#domain/install"
+import {
+  AuthorProfile,
+  CargoInstallCommand,
+  CratesPackage,
+  ForkScriptRepository,
+  NpmInstallCommand,
+  NpmPackage,
+} from "#domain/install"
 import type { HandlerKind, PatchWiring, ProgramId, ProgramSpec } from "#domain/patchbay"
 import { formatBudgetValue, programSpecs, resolvePatch } from "#domain/patchbay"
+
+import type { CopyTarget } from "../app-message.ts"
+import { MountCopyButton } from "./copy-button.ts"
+import { LinkMarks } from "./link-marks.ts"
 
 export interface OwnersManualMessages<Msg> {
   readonly onStep: (delta: number) => Msg
@@ -15,6 +26,7 @@ export interface OwnersManualMessages<Msg> {
   readonly onToggleLimitCap: () => Msg
   readonly onToggleTrace: () => Msg
   readonly onOpenServiceBay: () => Msg
+  readonly onCopied: (target: CopyTarget) => Msg
 }
 
 export interface OwnersManualArgs<Msg> {
@@ -27,6 +39,7 @@ export interface OwnersManualArgs<Msg> {
   readonly previousLimit: number | null
   readonly boostLimit: number
   readonly traceScope: boolean
+  readonly copiedTarget: CopyTarget | null
   readonly messages: OwnersManualMessages<Msg>
 }
 
@@ -307,7 +320,62 @@ const ChapterHeading = <Msg>(h: Html.H<Msg>, step: number, lead: string) => {
   ] as const
 }
 
-const Overview = <Msg>(h: Html.H<Msg>, messages: OwnersManualMessages<Msg>) =>
+const installLines = [
+  { target: "npm", label: "TypeScript", command: NpmInstallCommand },
+  { target: "cargo", label: "Rust", command: CargoInstallCommand },
+] as const
+
+const projectLinks = [
+  { id: "guide-github-link", href: ForkScriptRepository, label: "GitHub", mark: LinkMarks.github },
+  { id: "guide-npm-link", href: NpmPackage, label: "npm", mark: LinkMarks.npm },
+  { id: "guide-crates-link", href: CratesPackage, label: "crates.io", mark: LinkMarks.crates },
+  { id: "guide-author-link", href: AuthorProfile, label: "@sbkingio", mark: LinkMarks.x },
+] as const
+
+const GetIt = <Msg>(h: Html.H<Msg>, args: OwnersManualArgs<Msg>) =>
+  h.section
+    .class("om-get")
+    .attr("aria-label", "Install and links")
+    .children(
+      ...installLines.map(({ target, label, command }) => {
+        const copied = args.copiedTarget === target
+
+        return h.div
+          .key(target)
+          .class("om-get-line")
+          .children(
+            h.span.class("om-get-label").children(label),
+            h.code.children(command),
+            h.button
+              .class("om-copy", copied && "is-copied")
+              .attrs({
+                type: "button",
+                id: `guide-copy-${target}`,
+                "aria-label": copied ? `Copied ${command}` : `Copy ${command}`,
+              })
+              .onMount(MountCopyButton({ text: command, target }).pipe(Mount.map(args.messages.onCopied)))
+              .children(copied ? "Copied" : "Copy")
+          )
+      }),
+      h.nav
+        .key("links")
+        .class("om-get-links")
+        .attr("aria-label", "Project links")
+        .children(
+          projectLinks.map(({ id, href, label, mark }) =>
+            h.a
+              .key(id)
+              .class("om-get-link")
+              .attrs({ id, href, target: "_blank", rel: "noopener noreferrer" })
+              .children(
+                h.svg.attrs({ viewBox: "0 0 24 24", "aria-hidden": "true" }).children(h.path.attr("d", mark)),
+                h.span.children(label)
+              )
+          )
+        )
+    )
+
+const Overview = <Msg>(h: Html.H<Msg>, args: OwnersManualArgs<Msg>) =>
   h.div
     .class("om-spread")
     .children(
@@ -321,6 +389,7 @@ const Overview = <Msg>(h: Html.H<Msg>, messages: OwnersManualMessages<Msg>) =>
             .children(
               "ForkScript adds multi-shot algebraic effects to JavaScript and TypeScript. Running code can pause mid-loop, and that same moment can be resumed as many times as you like."
             ),
+          GetIt(h, args),
           h.dl
             .class("om-specs")
             .children(
@@ -366,7 +435,7 @@ const Overview = <Msg>(h: Html.H<Msg>, messages: OwnersManualMessages<Msg>) =>
           h.button
             .class("om-service")
             .attrs({ type: "button", id: "guide-open-service-bay" })
-            .on("click", messages.onOpenServiceBay())
+            .on("click", args.messages.onOpenServiceBay())
             .children(
               h.span.class("om-service-ask").children("Deploying with Effect?"),
               " ",
@@ -477,7 +546,7 @@ const AppsInstall = <Msg>(h: Html.H<Msg>, isPortrait: boolean) =>
 
 const ChapterPage = <Msg>(h: Html.H<Msg>, step: number, args: OwnersManualArgs<Msg>) => {
   if (step === 0) {
-    return Overview(h, args.messages)
+    return Overview(h, args)
   }
 
   if (step === 1) {

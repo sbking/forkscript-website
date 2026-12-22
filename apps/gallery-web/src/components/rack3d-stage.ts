@@ -4077,6 +4077,7 @@ const renderOwnersManual = (
         previousLimit: model.guidePrevLimit,
         boostLimit: TourBoostLimits[props.programId],
         traceScope: props.traceScope,
+        copiedTarget: props.copiedTarget,
         messages: {
           onStep: (delta) => Rack3dStageMessage.SteppedGuide({ delta }),
           onJumpStep: (step) => Rack3dStageMessage.SelectedGuideStep({ step }),
@@ -4085,6 +4086,7 @@ const renderOwnersManual = (
           onToggleLimitCap: () => Rack3dStageMessage.TourToggledLimitCap(),
           onToggleTrace: () => Rack3dStageMessage.ClickedTraceScope(),
           onOpenServiceBay: () => Rack3dStageMessage.ClickedServiceManual(),
+          onCopied: (target) => Rack3dStageMessage.Gesture({ gesture: Rack3dGesture.CopiedInstallCommand({ target }) }),
         },
       })
     : null
