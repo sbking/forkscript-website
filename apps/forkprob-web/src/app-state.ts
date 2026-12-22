@@ -41,7 +41,6 @@ export type EditorRevisions = typeof EditorRevisionsSchema.Type
 
 export const AppModelSchema = Schema.Struct({
   route: AppRoute,
-  muted: Schema.Boolean,
   states: DemoStatesSchema,
   guess: Schema.String,
   wordleSecret: Schema.NullOr(Schema.String),
@@ -188,7 +187,6 @@ export const labShownOf = (model: AppModel, queries: AppQueries): Shown => {
 
 export const initialModel = (route: LocationRoute): AppModel => ({
   route,
-  muted: false,
   states: initialDemoStates,
   guess: "",
   wordleSecret: hiddenAnswer,

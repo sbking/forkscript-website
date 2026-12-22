@@ -14,6 +14,7 @@ import {
   StickerColumns,
   StickerRows,
 } from "./layout.ts"
+import { createManualAtlas } from "./manual-art.ts"
 import type { AtlasPixelRect } from "./panel-atlas.ts"
 import { CableShadowPoints } from "./verlet3d.ts"
 import { GpuBufferUsage, GpuTextureUsage } from "./webgpu-types.ts"
@@ -42,6 +43,7 @@ export interface RackGpuBackend {
   readonly createCard: CreateCard
   readonly kind: "webgpu" | "webgl2"
   readonly resize: (pixelWidth: number, pixelHeight: number) => void
+  readonly uploadPcbTexture: (canvas: HTMLCanvasElement, regions?: readonly AtlasPixelRect[]) => void
   readonly uploadStickers: (canvas: HTMLCanvasElement, regions: readonly AtlasPixelRect[] | null) => void
   readonly uploadPanelAtlas: (canvas: HTMLCanvasElement, regions: readonly AtlasPixelRect[] | null) => void
   readonly uploadStudio: (probe: HTMLImageElement, bench: HTMLImageElement) => void
@@ -180,13 +182,15 @@ struct Uniforms {
 @group(0) @binding(1) var linearSampler: sampler;
 @group(0) @binding(2) var panelAtlasTex: texture_2d<f32>;
 @group(0) @binding(3) var crtTex: texture_2d<f32>;
+@group(0) @binding(9) var pcbTex: texture_2d<f32>;
 @group(0) @binding(4) var stickerTex: texture_2d<f32>;
 
 @group(0) @binding(7) var studioProbe: texture_2d<f32>;
 @group(0) @binding(8) var benchLight: texture_2d<f32>;
 ${
   paper
-    ? `@group(0) @binding(5) var paperTop: texture_2d<f32>;
+    ? `@group(0) @binding(10) var manualAtlas: texture_2d<f32>;
+@group(0) @binding(5) var paperTop: texture_2d<f32>;
 @group(0) @binding(6) var paperNext: texture_2d<f32>;`
     : ""
 }
@@ -212,6 +216,9 @@ struct VsOut {
 fn vsMain(in: VsIn) -> VsOut {
   var out: VsOut;
   out.clipPos = u.viewProj * vec4<f32>(in.pos, 1.0);
+  if (u.material.w > 0.0 && in.pos.x > ${MagazineLightField.woodX0} && in.matId != 24.0) {
+    out.clipPos.x += 3.0 * out.clipPos.w * smoothstep(0.0, 0.19, u.material.w);
+  }
   out.worldPos = in.pos;
   out.normal = in.normal;
   out.uv = in.uv;
@@ -461,7 +468,21 @@ fn fsMain(in: VsOut, @builtin(front_facing) frontFacing: bool) -> @location(0) v
 
 ${
   paper
-    ? `  if (mid == 22) {
+    ? `  if (mid == ${MatId.manualCover}) {
+    let ink = textureSampleGrad(manualAtlas, linearSampler, in.uv, sampleDx * 0.76, sampleDy * 0.76).rgb;
+    let tooth = timberNoise(in.uv * vec2<f32>(611.0, 386.0)) - 0.5;
+    let diffuse = max(0.0, dot(normalize(in.normal), normalize(u.keyLightDir.xyz)));
+    let overlap = max(in.color.x - 1.0, in.color.y - 1.0);
+    let coverShade = (1.0 - smoothstep(-0.016, 0.056 + 0.065 * in.color.z, overlap)) * (1.0 - in.color.z * 0.84) * step(0.5, in.uv.x);
+    let wash = (0.835 + 0.15 * diffuse + 0.053 * in.uv.y) * (1.0 - 0.54 * coverShade);
+    return vec4<f32>(ink * wash + vec3<f32>(0.031 * tooth), 1.0);
+  }
+  if (mid == ${MatId.pageEdges}) {
+    let strata = cos(31.416 * in.uv.y) * (1.0 - smoothstep(0.09, 0.22, abs(duv2.y)));
+    let edge = smoothstep(0.0, 0.14, min(in.uv.y, 1.0 - in.uv.y));
+    return vec4<f32>(in.color * (0.43 + edge * (0.48 + 0.088 * strata)), 1.0);
+  }
+  if (mid == 22) {
     let boundary = min(in.uv, vec2<f32>(1.0) - in.uv);
     let falloff = smoothstep(0.0, 0.05, min(boundary.x, boundary.y));
     return vec4<f32>(0.0, 0.0, 0.0, in.color.r * falloff);
@@ -480,14 +501,19 @@ ${
     let xz = in.worldPos.xz;
     let benchUv = (xz + vec2<f32>(19.0, 19.0)) / vec2<f32>(40.0, 30.0);
     let poolOffset = (xz - vec2<f32>(9.6, 2.4)) * vec2<f32>(0.088, 0.15);
-    let pool = exp(-dot(poolOffset, poolOffset));
+    let behind = 1.0 - smoothstep(-22.0, -2.0, u.cameraPos.z);
+    let pool = exp(-dot(poolOffset, poolOffset)) * (1.0 - behind);
     let light = mix(0.46 + 0.54 * pool, textureSampleLevel(benchLight, linearSampler, benchUv, 0.0).r, u.material.y);
     let tooth = 0.62 * timberNoise(xz * vec2<f32>(17.0, 19.0)) + 0.38 * timberNoise(xz * vec2<f32>(41.0, 37.0));
     let near = 1.0 - smoothstep(9.0, 70.0, length((xz - vec2<f32>(2.5, -3.0)) * vec2<f32>(0.8, 1.0)));
     let sweep = smoothstep(-24.0, 20.0, xz.x + 0.55 * xz.y);
     let lit = vec3<f32>(0.018, 0.0205, 0.025) * (0.28 + 0.72 * sweep) + vec3<f32>(0.052, 0.026, 0.0025) * pool;
-    let desk = vec3<f32>(0.0158, 0.0168, 0.0188) * (1.0 + 0.14 * near * (tooth - 0.5)) + near * light * lit * (0.9 + 0.2 * tooth);
-    return vec4<f32>(toSrgb(desk), 1.0);
+    let desk = vec3<f32>(0.0158, 0.0168, 0.0188) * (1.0 + 0.14 * near * (tooth - 0.5)) + near * mix(light,0.39,behind) * lit * (0.9 + 0.2 * tooth);
+    let base = max(abs(xz - vec2<f32>(0.0,-2.65)) - vec2<f32>(8.22,3.94), vec2<f32>(0.0));
+    let gap = length(base);
+    let contact = 1.0 - behind * (0.68 * exp(-gap*5.4) + 0.275 * exp(-gap*0.89));
+    let bench = desk + behind * near * vec3<f32>(0.025,0.019,0.012) * (0.6 + 0.65 * tooth) * (0.34 + 0.66 * sweep);
+    return vec4<f32>(toSrgb(bench * contact), 1.0);
   }
   if (mid == 14) {
     let height = abs(in.color.z);
@@ -538,7 +564,8 @@ ${crtBody(false)}  }
   }
 
   if (mid == 25 || mid == 18) {
-    let optical = ledOptics(in.uv, n, v, in.color, select(0.0, 1.0, mid == 25), max(length(duv1), length(duv2)));
+    let axes = select(vec3<f32>(1.0), vec3<f32>(-1.0,1.0,-1.0), in.worldPos.z < -5.0);
+    let optical = ledOptics(in.uv, n*axes, v*axes, in.color, select(0.0, 1.0, mid == 25), max(length(duv1), length(duv2)));
     return vec4<f32>(toSrgb(optical), 1.0);
   }
 
@@ -583,6 +610,26 @@ ${crtBody(false)}  }
       roughness = 0.44;
       specScale = 0.9;
     }
+  } else if (mid == ${MatId.pcbBoard}) {
+    let ink = textureSampleGrad(pcbTex, linearSampler, in.uv, sampleDx * 0.78, sampleDy * 0.78).rgb;
+    let silk = smoothstep(0.32, 0.67, min(ink.b, ink.r));
+    let copper = smoothstep(0.08, 0.21, ink.r - ink.b);
+    let hot = smoothstep(0.76, 0.98, ink.r) * copper;
+    let mint = smoothstep(0.16, 0.42, ink.g - ink.r) * smoothstep(0.44, 0.91, ink.g);
+    let weave = sin(in.uv.x * 2416.0) * sin(in.uv.y * 1732.0)
+      * (1.0 - smoothstep(0.0008, 0.0017, max(length(duv1), length(duv2))));
+    let current = pow(0.5 + 0.5 * cos(dot(in.uv, vec2<f32>(41.0, 23.0)) - u.cameraPos.w * 5.4), 6.0);
+    let acrossX = textureSampleGrad(pcbTex, linearSampler, in.uv + vec2<f32>(0.00065, 0.0), sampleDx, sampleDy).rgb;
+    let acrossY = textureSampleGrad(pcbTex, linearSampler, in.uv + vec2<f32>(0.0, 0.001), sampleDx, sampleDy).rgb;
+    let ridge = ink.r - ink.b;
+    let relief = copper * (1.0 - hot);
+    n = normalize(n + 0.29 * relief * vec3<f32>(acrossX.r - acrossX.b - ridge, acrossY.r - acrossY.b - ridge, 0.0));
+    metallic = mix(mix(0.04, 0.02, silk), 0.76, copper);
+    roughness = mix(mix(0.58, 0.55, silk), 0.31, copper) + 0.055 * weave * (1.0 - silk);
+    albedo = toLinear(ink) * (1.0 + 0.095 * weave * (1.0 - silk));
+    specScale = mix(0.34, 1.0 + 0.13 * weave, copper);
+    reflectedLight = albedo * (0.18 * copper + 0.21 * silk);
+    emissive = albedo * (hot + mint) * (1.66 + 2.45 * current);
   } else if (mid == 1) {
     let atlasSample = textureSampleGrad(panelAtlasTex, linearSampler, in.uv, sampleDx, sampleDy);
     let grain = 0.96 + 0.04 * sin(in.worldPos.x * 110.0);
@@ -870,6 +917,65 @@ ${
   let ambientSpec = envColor * fres * (1.0 - roughness * 0.58) * specScale;
 
   color += ambientDiffuse + ambientSpec + reflectedLight;
+  let rear = 1.0 - smoothstep(-22.0, -2.0, u.cameraPos.z);
+  if (rear > 0.0) {
+    let p = in.worldPos;
+    let edge = normalize(vec3<f32>(0.84, 0.65, 0.32));
+    color += rear * evalLight(n, v, edge, vec3<f32>(1.45, 1.68, 1.86), albedo, metallic, roughness, specScale);
+    let across = refl.x + 0.4 * refl.y + p.x * 0.053;
+    let strip = exp(-pow(abs(across - 0.32) * 5.8, 2.0));
+    let kicker = exp(-pow(abs(refl.y + 0.62 * refl.x - 0.62) * 8.0, 2.0));
+    let lightBox = vec3<f32>(1.0, 0.84, 0.68) * strip + vec3<f32>(0.84, 0.92, 1.0) * kicker;
+    let field = 0.5 + 0.5 * cos(0.31 * p.x + 0.27 * p.y + 0.7);
+    if (mid == ${MatId.crystalCan}) {
+      let axis = p.x - 4.64 + 0.19 * (p.y + 3.19) + 0.75 * refl.x;
+      let ribbon = exp(-pow(abs(axis - 0.13) * 3.9, 2.0));
+      let burnish = 0.88 + 0.16 * timberNoise(p.xy * vec2<f32>(4.0,218.0));
+      let sheen = 0.07 + 0.27 * (0.5 + 0.5 * cos(5.0 * axis + 0.85)) + 0.79 * ribbon;
+      color = (0.29 * color + sheen * vec3<f32>(0.98,0.93,0.87)) * burnish * (0.48 + 0.52 * abs(n.z));
+    } else if (mid == 4 || mid == 9 || mid == 6) {
+      let polish = sampleStudioEnv(vec3<f32>(-refl.x, refl.y, -refl.z), roughness);
+      let glint = exp(-pow(abs(refl.y + 0.28 * refl.x + 0.18) * 7.3, 2.0));
+      let metal = albedo * (0.44 * polish + 0.55 * lightBox + 0.14 * field + 0.046 + 0.47 * glint);
+      color = mix(color, color * 0.38 + metal, rear);
+      if (mid == 9 && abs(p.x + 4.64) < 0.5 && abs(p.y + 3.19) < 0.5 && p.z < -5.99 && p.z > -6.46) {
+        color *= 0.34 + 0.96 * smoothstep(-0.8,0.65,n.z);
+      }
+      color *= 0.91 + 0.09 * timberNoise(p.xy * vec2<f32>(4.0,161.0));
+    } else if (mid == 0 || mid == 3) {
+      let grain = p.y + p.z;
+      let brush = timberNoise(vec2<f32>(p.x*1.7, grain*142.0));
+      let satin = 0.87 + 0.18 * brush + 0.035 * sin(113.0 * grain + 0.44 * p.x);
+      let window = exp(-pow(abs(refl.x + 0.07 * p.x + 0.13 * refl.y + 0.23) * 3.25, 2.0));
+      let wash = 0.22 + 0.17 * field + 0.08 * brush;
+      let softbox = vec3<f32>(1.0,0.82,0.65) * window * (0.28 + 1.85 * abs(n.y));
+      let steel = color * vec3<f32>(0.69, 0.66, 0.63) * (0.5 + 0.65 * field) + albedo * (wash + lightBox * 0.86 + softbox);
+      color = mix(color, steel * satin, rear);
+      if (mid == 3 && p.z < -6.62) {
+        color = mix(color, albedo * (0.25 + 0.42 * wash + 0.36 * lightBox + 1.42 * softbox) * satin, rear);
+      }
+    } else if (mid == 17) {
+      let grain = timberNoise(vec2<f32>(p.z * 13.0 + p.x * 21.0,p.y*0.68));
+      let lacquer = pow(max(0.0, dot(n,normalize(vec3<f32>(0.76,0.18,-0.63)))), 7.0);
+      let bevel = smoothstep(0.08,0.46,abs(n.x)) * (1.0 - smoothstep(0.86,1.0,abs(n.x)));
+      let stain = (0.49 + 0.30 * field) * (0.82 + 0.21 * grain);
+      color *= mix(1.0, stain, rear);
+      color += rear * (albedo * (0.16 + 0.31 * grain) + vec3<f32>(0.049,0.038,0.028) * (lacquer + bevel));
+    } else if (mid == ${MatId.pcbBoard}) {
+      let substrate = 1.0 - smoothstep(0.105, 0.31, max(albedo.r, albedo.g));
+      let mask = (1.0 - smoothstep(3.15, 4.86, abs(p.y))) * (1.0 - smoothstep(5.8, 6.92, abs(p.x)));
+      color += (vec3<f32>(0.009,0.021,0.018) + 0.2 * albedo) * (0.32 + 0.87 * field) * substrate * mask * smoothstep(0.001, 0.01, albedo.g);
+      color += albedo * metallic * (lightBox * 0.37 + 0.14);
+      color *= 0.91 + 0.09 * timberNoise(p.xy * 162.0);
+    }
+    if (p.z < -5.22 && p.z > -6.59 && abs(p.x) < 7.28 && abs(p.y) < 5.26) {
+      let reveal = min(7.23 - abs(p.x),5.23 - abs(p.y));
+      let ao = 0.32 + 0.68 * smoothstep(0.0,0.99,reveal);
+      let shade = 1.0 - 0.81 * smoothstep(1.83, 3.58, p.y + 0.061*p.x + 0.38*(p.z+5.56));
+      color *= mix(1.0,ao * shade,rear);
+    }
+  }
+
   let aluSoftbox = mix(1.42, 0.46, smoothstep(-7.5, 7.5, in.worldPos.x));
   color = color * select(mix(0.72, 1.16, falloff), aluSoftbox, mid == 2 || mid == 3) + emissive;
   if (mid == 1 || mid == 2) {
@@ -897,7 +1003,7 @@ ${
     color *= mix(vec3<f32>(1.0), vec3<f32>(1.08, 1.08, 1.085) * satin, apronSheen * (1.0 - luminousInk));
   }
   if (mid == 0 || mid == 1 || mid == 2 || mid == 3 || mid == 4 || mid == 8) {
-    color *= cableVisibility(in.worldPos);
+    if (rear < 1.0) { color *= mix(cableVisibility(in.worldPos), 1.0, rear); }
   }
 
 ${
@@ -1238,6 +1344,29 @@ export const createWebGpuBackend = (
     return { texture, mips }
   }
 
+  const createCovers = () => {
+    const source = createManualAtlas()
+    const { width, height } = source
+
+    const texture = device.createTexture({
+      size: [width, height],
+      mipLevelCount: AtlasMipLevels,
+      format: "rgba8unorm",
+      usage: GpuTextureUsage.sampledRenderCopyDst,
+    })
+
+    device.queue.copyExternalImageToTexture({ source }, { texture }, [width, height])
+    encodeMipChain(
+      device,
+      mipPipeline,
+      createMipChain(device, mipPipeline, mipSampler, texture, width, height, AtlasMipLevels),
+      null
+    )
+
+    return texture
+  }
+
+  const covers = paper ? createCovers() : null
   const paperTop = paper ? createPaper() : null
   const paperNext = paper ? createPaper() : null
 
@@ -1347,8 +1476,9 @@ export const createWebGpuBackend = (
     { binding: 1, resource: sampler },
     { binding: 2, resource: atlasTexture.createView() },
     { binding: 4, resource: stickerTexture.createView() },
-    ...(paperTop !== null && paperNext !== null
+    ...(covers !== null && paperTop !== null && paperNext !== null
       ? [
+          { binding: 10, resource: covers.createView() },
           { binding: 5, resource: paperTop.texture.createView() },
           { binding: 6, resource: paperNext.texture.createView() },
         ]
@@ -1370,8 +1500,18 @@ export const createWebGpuBackend = (
 
   const glassBinding = { binding: 3, resource: crtTexture.createView() }
   const entries = mobile ? sharedBindings : [...sharedBindings, glassBinding]
-  const opaqueGroup = device.createBindGroup({ layout: opaquePipeline.getBindGroupLayout(0), entries })
-  const transparentGroup = device.createBindGroup({ layout: transparentPipeline.getBindGroupLayout(0), entries })
+
+  const bindScene = (texture: GPUTexture) => {
+    const bindings = [...entries, { binding: 9, resource: texture.createView() }]
+
+    return {
+      opaque: device.createBindGroup({ layout: opaquePipeline.getBindGroupLayout(0), entries: bindings }),
+      transparent: device.createBindGroup({ layout: transparentPipeline.getBindGroupLayout(0), entries: bindings }),
+    }
+  }
+
+  let sceneGroups = bindScene(stickerTexture)
+  let pcb: { readonly texture: GPUTexture; readonly mips: ReturnType<typeof createMipChain> } | undefined
 
   const glassGroup =
     glassPipeline === null
@@ -1584,7 +1724,7 @@ export const createWebGpuBackend = (
 
   const drawOpaque = (pass: GPURenderPassEncoder, options: RackFrame, full: boolean): void => {
     pass.setPipeline(opaquePipeline)
-    pass.setBindGroup(0, opaqueGroup)
+    pass.setBindGroup(0, sceneGroups.opaque)
 
     if (staticVbo !== null && staticIbo !== null && staticIndexCount > 0) {
       pass.setVertexBuffer(0, staticVbo)
@@ -1620,7 +1760,7 @@ export const createWebGpuBackend = (
       options.dynamicTransparent.indexCount > 0
     ) {
       pass.setPipeline(transparentPipeline)
-      pass.setBindGroup(0, transparentGroup)
+      pass.setBindGroup(0, sceneGroups.transparent)
       pass.setVertexBuffer(0, dynTransVbo.buffer)
       pass.setIndexBuffer(dynTransIbo.buffer, "uint32")
       pass.drawIndexed(options.dynamicTransparent.indexCount)
@@ -1682,6 +1822,8 @@ export const createWebGpuBackend = (
     uniformBuffer.destroy()
     atlasTexture.destroy()
     stickerTexture.destroy()
+    covers?.destroy()
+    pcb?.texture.destroy()
     paperTop?.texture.destroy()
     paperNext?.texture.destroy()
     probeTexture.destroy()
@@ -1708,6 +1850,24 @@ export const createWebGpuBackend = (
     resize,
     uploadPanelAtlas: (src, regions) => {
       uploadAtlas(atlasTexture, atlasMips, src, regions)
+    },
+    uploadPcbTexture: (src, regions) => {
+      if (!pcb) {
+        const texture = device.createTexture({
+          size: [src.width, src.height],
+          mipLevelCount: AtlasMipLevels,
+          format: "rgba8unorm",
+          usage: GpuTextureUsage.sampledRenderCopyDst,
+        })
+
+        pcb = {
+          texture,
+          mips: createMipChain(device, mipPipeline, mipSampler, texture, src.width, src.height, AtlasMipLevels),
+        }
+        sceneGroups = bindScene(texture)
+      }
+
+      uploadAtlas(pcb.texture, pcb.mips, src, regions ?? null)
     },
     uploadStickers: (src, regions) => {
       uploadAtlas(stickerTexture, stickerMips, src, regions)

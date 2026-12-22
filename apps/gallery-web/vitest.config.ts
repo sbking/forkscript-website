@@ -8,14 +8,14 @@ export default defineConfig({
           name: "node",
           environment: "node",
           include: ["test/**/*.test.ts"],
-          exclude: ["test/app-ssr.test.ts"],
+          exclude: ["test/app-ssr.test.ts", "test/app-alchemy.test.ts"],
         },
       },
       {
         test: {
           name: "dom",
           environment: "happy-dom",
-          include: ["test/app-ssr.test.ts"],
+          include: ["test/app-ssr.test.ts", "test/app-alchemy.test.ts"],
         },
       },
     ],

@@ -46,10 +46,8 @@ import { analyticSick, bayesInput, initialBayes } from "#domain/demos"
 import { InferenceFailed } from "#domain/engine"
 import type { EngineMode, InferenceRun } from "#domain/engine"
 import { infoGain, recommend } from "#domain/wordle"
-import { InstrumentAudio } from "#services/instrument-audio"
 import { bundledModelSource } from "#services/prob-engine"
 
-import { searchOf } from "../src/app-state.ts"
 import { App, AppNoDeps, isPlainClick } from "../src/app.ts"
 import type { LocationRoute } from "../src/routes.ts"
 import { AppRoute } from "../src/routes.ts"
@@ -104,14 +102,7 @@ const xOf = (n: number) => 44 + (Math.log(n) / Math.log(600)) * 378
 
 const near = (n: number) => 44 + (Math.log(n) / Math.log(120)) * 378
 
-const appScene = ({ route }: { readonly route: LocationRoute }) =>
-  HtmlScene.make(AppNoDeps, { route }).pipe(
-    Effect.map((scene) =>
-      scene.expectMount(
-        InstrumentAudio({ demo: searchOf(route).demo, muted: false, solved: false, requested: null, ran: null })
-      )
-    )
-  )
+const appScene = ({ route }: { readonly route: LocationRoute }) => HtmlScene.make(AppNoDeps, { route })
 
 const byId = (id: string) => Locator.attr("id", id)
 
@@ -150,22 +141,6 @@ const exhaustedRun = (run: InferenceRun, mode: EngineMode): InferenceRun => ({
 
 it.layer(BundledRuns.layer)("App scene", (suite) => {
   describe("the masthead and telemetry", () => {
-    suite.effect("toggles Sound independently of the Guide and inference", () =>
-      Effect.gen(function* toggleSound() {
-        const s = yield* appScene({ route: labAt() })
-        s.keepPending("inference")
-          .expect(byId("sound-toggle"))
-          .toHaveAttribute("aria-pressed", "true")
-          .click(byId("sound-toggle"))
-          .expect(byId("sound-toggle"))
-          .toHaveAttribute("data-muted", "true")
-          .expect(byId("sound-toggle"))
-          .toHaveAttribute("aria-pressed", "false")
-          .click(byId("sound-toggle"))
-          .expect(byId("sound-toggle"))
-          .toHaveAttribute("data-muted", "false")
-      })
-    )
     suite.effect(
       "reads the run's telemetry in plain words, silent once current, and says Updating… while a run is on its way",
       () =>

@@ -40,7 +40,6 @@ export const AppMessageSchema = UiSchema.TaggedEnum({
   SelectedModeTab: { value: Schema.String },
   ClickedDemosLink: {},
   ClickedBookmarkRibbon: {},
-  ToggledSound: {},
   ToggledHandler: {},
   ToggledSource: {},
   ClickedRestartStory: {},

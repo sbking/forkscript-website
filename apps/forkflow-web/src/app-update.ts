@@ -517,9 +517,7 @@ export const update = {
     isCurrent($.model, sessionId) ? $.evolve({ walking: false, notice: message }) : $.model
   ),
   SucceededSealNode: AppDef.update("SucceededSealNode", ($, { request, seal, sessionId }) =>
-    $.model.sealing === request && isCurrent($.model, sessionId)
-      ? $.evolve({ sealing: null, seal, freezes: (count) => count + 1 })
-      : $.model
+    $.model.sealing === request && isCurrent($.model, sessionId) ? $.evolve({ sealing: null, seal }) : $.model
   ),
   FailedSealNode: AppDef.update("FailedSealNode", ($, { message, request, sessionId }) =>
     $.model.sealing === request && isCurrent($.model, sessionId)
@@ -594,7 +592,6 @@ export const update = {
   ),
   ClosedGuide: AppDef.update("ClosedGuide", ($) => $.evolve({ guideOpen: false, guideTopic: null })),
   ClosedSource: AppDef.update("ClosedSource", ($) => $.evolve({ fullSource: false })),
-  ToggledSound: AppDef.update("ToggledSound", ($) => $.evolve({ muted: (muted) => !muted })),
   RewoundFork: AppDef.update("RewoundFork", ($) => {
     const { split, stepping } = $.model
 

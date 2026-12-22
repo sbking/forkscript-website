@@ -16,7 +16,6 @@ import { update } from "./app-update.ts"
 import { webMcpStateAt } from "./app-webmcp.ts"
 import { InitialWorkflowState } from "./queries/initial-workflow-state.ts"
 import { AppRoute, saveTokenOf, searchOfRoute } from "./routes.ts"
-import { DeskAudio, DeskInstrument } from "./services/desk-audio.ts"
 import { DeskKeys } from "./services/desk-keys.ts"
 import { FlowVm } from "./services/flow-vm.ts"
 import { SaveLinks } from "./services/save-links.ts"
@@ -79,24 +78,10 @@ export const AppNoDeps = AppDef.make({
       .onMount(ForkflowWebMcp({ state: webMcpStateAt(model, h.queries.initial) }))
       .children(
         h.div
-          .class("desk-host")
-          .onMount(
-            DeskAudio({
-              muted: model.muted,
-              frozen: model.freezes,
-              wakes: model.wakes,
-              verified: model.liveAudit?.sessionId ?? null,
-            })
-          )
-          .children(
-            h.div
-              .class("key-host")
-              .onMount(DeskKeys({}))
-              .children(Desk(h, model, h.queries.initial))
-          )
+          .class("key-host")
+          .onMount(DeskKeys({}))
+          .children(Desk(h, model, h.queries.initial))
       ),
 })
 
-export const App = AppNoDeps.pipe(
-  Component.provide([...AppCommandLayers, InitialWorkflowState.layer, DeskInstrument.layer])
-)
+export const App = AppNoDeps.pipe(Component.provide([...AppCommandLayers, InitialWorkflowState.layer]))

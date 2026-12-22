@@ -1,8 +1,6 @@
 import type { Html } from "@effect/ui/html"
 
 const paths = {
-  sound: "M3 9h4l5-4v14l-5-4H3z M16 8a6 6 0 0 1 0 8 M19 5a10 10 0 0 1 0 14",
-  muted: "M3 9h4l5-4v14l-5-4H3z M16 9l6 6m0-6-6 6",
   engine: "M5 5h14v14H5z M9 9h6v6H9z M9 2v3m6-3v3M9 19v3m6-3v3M2 9h3m-3 6h3m14-6h3m-3 6h3",
   compare: "M3 5h7v14H3z M14 5h7v14h-7z",
   edit: "M4 16 16 4a2.8 2.8 0 0 1 4 4L8 20l-5 1z M14 6l4 4M13 20h8",

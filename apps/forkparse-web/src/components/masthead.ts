@@ -89,29 +89,6 @@ const Wordmark = (h: H) =>
     )
   )
 
-const SoundToggle = (h: H, muted: boolean) =>
-  h.button
-    .class("btn", "sound-btn")
-    .attrs({
-      id: "sound-toggle",
-      type: "button",
-      "aria-pressed": muted ? "false" : "true",
-      title: muted ? "Turn sound on" : "Mute sound",
-    })
-    .on("click", AppMessage.ToggledSound())
-    .children(
-      h.svg.attrs({ viewBox: "0 0 20 20", "aria-hidden": "true", width: "18", height: "18" }).children(
-        h.path.attrs({ d: "M2 7H5L10 3V17L5 13H2Z", fill: "currentColor" }),
-        h.path.attrs({
-          d: muted ? "M13 7L19 13M19 7L13 13" : "M13 6Q17 10 13 14M16 3Q23 10 16 17",
-          stroke: "currentColor",
-          fill: "none",
-          "stroke-width": "1.6",
-        })
-      ),
-      muted ? "Muted" : "Sound"
-    )
-
 const specimenTabs = specimenIds.map((value) => ({ value }))
 
 export const Atlas = AppDef.fragment((h, model: AppModel, queries: AppQueries) => {
@@ -149,9 +126,7 @@ export const Atlas = AppDef.fragment((h, model: AppModel, queries: AppQueries) =
               ),
               specimenTabsParts.indicator(h.span.class("specimen-tab-indicator"))
             ),
-            h.div
-              .class("masthead-actions")
-              .children(SoundToggle(h, model.muted), GuideDialog(h, model.engineOpen, shown.run, specimen))
+            h.div.class("masthead-actions").children(GuideDialog(h, model.engineOpen, shown.run, specimen))
           ),
         specimenIds.map((id) =>
           specimenTabsParts.panel({ element: h.div.class("sheet").key(id), value: id })?.children(

@@ -13,7 +13,7 @@ const wing = (slug: string): Route => ({
 
 export const gallery: Route = { name: "gallery-web", base: "/", redirects: ["/index.html"] }
 
-export const routes: readonly Route[] = [
+const cartridges: readonly Route[] = [
   { name: "forkcheck-web", base: "/forkcheck/web/", redirects: ["/forkcheck", "/forkcheck/", "/forkcheck/web"] },
   wing("forkgame"),
   wing("forkprob"),
@@ -24,8 +24,15 @@ export const routes: readonly Route[] = [
   wing("forkparse"),
   wing("forkrace"),
   wing("forksim"),
-  gallery,
 ]
+
+export const alchemy: Route = { name: gallery.name, base: "/alchemy/", redirects: ["/alchemy"] }
+
+export const apps = [...cartridges, gallery]
+
+export const routes: readonly Route[] = [...cartridges, alchemy, gallery]
+
+export const assetBase = (route: Route) => (route.name === gallery.name ? gallery.base : route.base)
 
 export const readyPath = "/readyz"
 

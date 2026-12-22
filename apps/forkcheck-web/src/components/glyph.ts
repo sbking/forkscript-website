@@ -5,8 +5,6 @@ const strokes = {
   down: "m6 9 6 6 6-6",
   replay: "M5 7a9 9 0 1 1-1.5 8M5 3v5h5",
   code: "m7 7-5 5 5 5M17 7l5 5-5 5M14 4l-4 16",
-  sound: "M3 9h4l5-4v14l-5-4H3zM16 8c2 2 2 6 0 8M19 5c4 4 4 10 0 14",
-  muted: "M3 9h4l5-4v14l-5-4H3zM16 9l6 6m0-6-6 6",
   wave: "M2 12h4l3-8 5 16 3-8h5",
   tree: "M12 7v4M5 15v-4h14v4M9 2h6v5H9zM2 15h6v6H2zM16 15h6v6h-6z",
   prev: "M6 5v14m12-13L8 12l10 6z",

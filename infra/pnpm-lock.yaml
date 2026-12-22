@@ -191,12 +191,18 @@ importers:
       '@effect/platform-node':
         specifier: 4.2.1
         version: 4.2.1(effect@4.2.1)(redis@6.4.0)
+      '@forkscript/alchemy':
+        specifier: ^0.2.0
+        version: 0.2.0(@alchemy.run/cloudflare@2.0.0-beta.88(@cloudflare/workers-types@5.20261214.1)(@effect/platform-node@4.2.1(effect@4.2.1)(redis@6.4.0))(@types/node@26.6.12)(alchemy@2.0.0-beta.88(@effect/platform-node@4.2.1(effect@4.2.1)(redis@6.4.0))(effect@4.2.1)(ws@8.23.2))(effect@4.2.1)(typescript@7.0.2))(@alchemy.run/sql@2.0.0-beta.88(alchemy@2.0.0-beta.88(@effect/platform-node@4.2.1(effect@4.2.1)(redis@6.4.0))(effect@4.2.1)(ws@8.23.2))(effect@4.2.1))(@cloudflare/workers-types@5.20261214.1)(alchemy@2.0.0-beta.88(@effect/platform-node@4.2.1(effect@4.2.1)(redis@6.4.0))(effect@4.2.1)(ws@8.23.2))(effect@4.2.1)(forkscript@0.2.0(effect@4.2.1))
       alchemy:
         specifier: 2.0.0-beta.88
         version: 2.0.0-beta.88(@effect/platform-node@4.2.1(effect@4.2.1)(redis@6.4.0))(effect@4.2.1)(ws@8.23.2)
       effect:
         specifier: 4.2.1
         version: 4.2.1
+      forkscript:
+        specifier: ^0.2.0
+        version: 0.2.0(effect@4.2.1)
     devDependencies:
       '@cloudflare/workers-types':
         specifier: 5.20261214.1
@@ -382,9 +388,6 @@ packages:
   '@cloudflare/workers-types@5.20261210.1':
     resolution: {integrity: sha512-Vd0mQBI15mjxeXNt8Md6pALkdVQmVoMzN96TEFQscaku8O//kbYFBQI9KDLMPFNZs2sEFutGhwWgYiS0sfgsGg==}
 
-  '@cloudflare/workers-types@5.20261211.1':
-    resolution: {integrity: sha512-YRLqA8XVBT78i2GjU6A0Tl+crHfwMegzNRkszSapYAXMQx54xREyFUQ6dmMAqn+KYgOHoCX5nRa1JO8VbLbp7A==}
-
   '@cloudflare/workers-types@5.20261214.1':
     resolution: {integrity: sha512-31ZwUWHenjsDI5VVOqv3BGbgHbxw6GKOLrE9udoIhUAIOFbC9dbnt+zFc+nqtDGWd7hDV8xGu0ZJTCc05GEpSA==}
 
@@ -447,6 +450,30 @@ packages:
 
   '@emnapi/runtime@1.11.3':
     resolution: {integrity: sha512-Xz4Tpyki7XyrpbUK1jR1AhdAdaXyhhY4lZ3neLodmhpuWfy2PAQN5B46sAiU4liOXGLkHypn/qU+jvfWSCYYLA==}
+
+  '@forkscript/alchemy@0.2.0':
+    resolution: {integrity: sha512-SRDZrngckc65AxEPIt20rSLGSAP3eZTE8ZNp3F7GzqpJ/P3aSWJ2kK07m2DKCXryggXSdt/ygVCWh+laT0L4Aw==}
+    engines: {bun: '>=1.4', node: '>=24'}
+    peerDependencies:
+      '@alchemy.run/ai': ^2.0.0-beta.88
+      '@alchemy.run/aws': ^2.0.0-beta.88
+      '@alchemy.run/cloudflare': ^2.0.0-beta.88
+      '@alchemy.run/sql': ^2.0.0-beta.88
+      '@cloudflare/workers-types': ^5.0.0
+      alchemy: ^2.0.0-beta.88
+      effect: ~4.2.0
+      forkscript: '>=0.2.0'
+    peerDependenciesMeta:
+      '@alchemy.run/ai':
+        optional: true
+      '@alchemy.run/aws':
+        optional: true
+      '@alchemy.run/cloudflare':
+        optional: true
+      '@alchemy.run/sql':
+        optional: true
+      '@cloudflare/workers-types':
+        optional: true
 
   '@img/colour@1.1.0':
     resolution: {integrity: sha512-Td76q7j57o/tLVdgS746cYARfSyxk8iEfRxewL9h4OMzYhbW4TAcppl0mT4eyqXddh6L/jwoM75mo7ixa/pCeQ==}
@@ -1074,6 +1101,11 @@ packages:
     cpu: [x64]
     os: [win32]
 
+  acorn@8.16.0:
+    resolution: {integrity: sha512-UVJyE9MttOsBQIDKw1skb9nAwQuR5wuGD3+82K6JgJlm/Y+KI92oNsMNGZCYdDsVtRHSak0pcV5Dno5+4jh9sw==}
+    engines: {node: '>=0.4.0'}
+    hasBin: true
+
   alchemy@2.0.0-beta.88:
     resolution: {integrity: sha512-N2guL02v8q/dy92KVZanxUD0FtSsrjMPKG59pWyGMkkREVqpXpLQV21le2z6p5LbFZvl0Mq08g9CiGk/I/o2GQ==}
     hasBin: true
@@ -1156,6 +1188,15 @@ packages:
 
   fflate@0.8.4:
     resolution: {integrity: sha512-31zLjOeUJqsPvFbeH42HtJbWsD1yuoqmx8qkBr34rC7FbWbN8R8wdFydoXLcT2zM+LjOdXZxUQ6e7lcub5vuoQ==}
+
+  forkscript@0.2.0:
+    resolution: {integrity: sha512-yfPKiuKEDClj3XnWkScmPmL83TpiREGg3MiePi6004FwywWscPO86iaUOfnNan6ZXyJn5s8WGXlKdyQIeeAfsg==}
+    engines: {bun: '>=1.4', node: '>=24'}
+    peerDependencies:
+      effect: ^4.1.0
+    peerDependenciesMeta:
+      effect:
+        optional: true
 
   get-caller-file@2.0.5:
     resolution: {integrity: sha512-DyFP3BM/3YHTQOCUL/w0OZHR0lpKeGrxotcHWcqNEdnltqFwXVfhEBQ94eIo34AfQpo0rGki4cyIiftY06h2Fg==}
@@ -1465,8 +1506,6 @@ snapshots:
 
   '@cloudflare/workers-types@5.20261210.1': {}
 
-  '@cloudflare/workers-types@5.20261211.1': {}
-
   '@cloudflare/workers-types@5.20261214.1': {}
 
   '@cspotcode/source-map-support@0.8.1':
@@ -1531,13 +1570,23 @@ snapshots:
 
   '@effect/sql-d1@4.2.1(effect@4.2.1)':
     dependencies:
-      '@cloudflare/workers-types': 5.20261211.1
+      '@cloudflare/workers-types': 5.20261214.1
       effect: 4.2.1
 
   '@emnapi/runtime@1.11.3':
     dependencies:
       tslib: 2.9.1
     optional: true
+
+  '@forkscript/alchemy@0.2.0(@alchemy.run/cloudflare@2.0.0-beta.88(@cloudflare/workers-types@5.20261214.1)(@effect/platform-node@4.2.1(effect@4.2.1)(redis@6.4.0))(@types/node@26.6.12)(alchemy@2.0.0-beta.88(@effect/platform-node@4.2.1(effect@4.2.1)(redis@6.4.0))(effect@4.2.1)(ws@8.23.2))(effect@4.2.1)(typescript@7.0.2))(@alchemy.run/sql@2.0.0-beta.88(alchemy@2.0.0-beta.88(@effect/platform-node@4.2.1(effect@4.2.1)(redis@6.4.0))(effect@4.2.1)(ws@8.23.2))(effect@4.2.1))(@cloudflare/workers-types@5.20261214.1)(alchemy@2.0.0-beta.88(@effect/platform-node@4.2.1(effect@4.2.1)(redis@6.4.0))(effect@4.2.1)(ws@8.23.2))(effect@4.2.1)(forkscript@0.2.0(effect@4.2.1))':
+    dependencies:
+      alchemy: 2.0.0-beta.88(@effect/platform-node@4.2.1(effect@4.2.1)(redis@6.4.0))(effect@4.2.1)(ws@8.23.2)
+      effect: 4.2.1
+      forkscript: 0.2.0(effect@4.2.1)
+    optionalDependencies:
+      '@alchemy.run/cloudflare': 2.0.0-beta.88(@cloudflare/workers-types@5.20261214.1)(@effect/platform-node@4.2.1(effect@4.2.1)(redis@6.4.0))(@types/node@26.6.12)(alchemy@2.0.0-beta.88(@effect/platform-node@4.2.1(effect@4.2.1)(redis@6.4.0))(effect@4.2.1)(ws@8.23.2))(effect@4.2.1)(typescript@7.0.2)
+      '@alchemy.run/sql': 2.0.0-beta.88(alchemy@2.0.0-beta.88(@effect/platform-node@4.2.1(effect@4.2.1)(redis@6.4.0))(effect@4.2.1)(ws@8.23.2))(effect@4.2.1)
+      '@cloudflare/workers-types': 5.20261214.1
 
   '@img/colour@1.1.0': {}
 
@@ -1920,6 +1969,8 @@ snapshots:
   '@typescript/typescript-win32-x64@7.0.2':
     optional: true
 
+  acorn@8.16.0: {}
+
   alchemy@2.0.0-beta.88(@effect/platform-node@4.2.1(effect@4.2.1)(redis@6.4.0))(effect@4.2.1)(ws@8.23.2):
     dependencies:
       '@alchemy.run/node-utils': 2.0.0-beta.88(effect@4.2.1)
@@ -1976,6 +2027,12 @@ snapshots:
       picomatch: 4.0.7
 
   fflate@0.8.4: {}
+
+  forkscript@0.2.0(effect@4.2.1):
+    dependencies:
+      acorn: 8.16.0
+    optionalDependencies:
+      effect: 4.2.1
 
   get-caller-file@2.0.5: {}
 

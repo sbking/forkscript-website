@@ -5,8 +5,6 @@ import { Effect, Layer, Predicate } from "effect"
 import { bundledSource } from "#domain/studio-state"
 import { CheckerClient } from "#services/checker-client"
 import { Clipboard } from "#services/clipboard"
-import { Preferences } from "#services/preferences"
-import { SoundEngine } from "#services/sound-engine"
 
 import { AppRoute } from "../src/routes.ts"
 
@@ -17,13 +15,7 @@ export const fixedLock = bundledSource("fencing-lock", "fixed")
 export const message = "Storage accepted stale token 1 after fence 2"
 
 export const appAt = (url: string) =>
-  Layer.mergeAll(
-    Router.memory({ routes: AppRoute, url }),
-    CheckerClient.layerInline,
-    Clipboard.layerMemory,
-    Preferences.layerMemory,
-    SoundEngine.layerNoop
-  )
+  Layer.mergeAll(Router.memory({ routes: AppRoute, url }), CheckerClient.layerInline, Clipboard.layerMemory)
 
 export const settleRun = (root: { readonly pending: () => readonly TestHost.Pending[] }) =>
   Effect.gen(function* finishVmWork() {

@@ -1,5 +1,15 @@
 import { readyPath, resolveRoute, routes } from "../../scripts/gateway/routes.ts"
+import { listInvoices } from "./invoices.ts"
 import { domain, indexRequest } from "./routing.ts"
+
+export { Workbench } from "./alchemy-workbench.ts"
+
+interface Bindings {
+  readonly ASSETS: Fetcher
+  readonly INVOICES: R2Bucket
+  readonly WORKBENCH_DO: DurableObjectNamespace
+  readonly WORKBENCH_KEY: string
+}
 
 const htmlCache = "public, max-age=60, s-maxage=3600, stale-while-revalidate=86400"
 
@@ -36,6 +46,54 @@ const cachePolicy = (request: Request, page: boolean, relative: string) => {
   return /^(?:assets|audio|fonts|og)\//u.test(relative) ? assetCache : "public, max-age=86400"
 }
 
+const alchemyApi = async (request: Request, env: Bindings, path: string) => {
+  if (path === "health" || path === "invoices") {
+    if (request.method !== "GET") {
+      return methodDenied("GET")
+    }
+
+    if (path === "invoices") {
+      return await listInvoices(env.INVOICES)
+    }
+
+    return Response.json({
+      ok: true,
+      backend: "cloudflare-do-r2",
+      package: "@forkscript/alchemy@0.2.0",
+      capabilities: [
+        "R2.ReadBucket(Invoices)",
+        "DO.SQLite(CheckpointStore)",
+        "DO.Alarm(WakeScheduler)",
+        "HMAC.Webhook",
+      ],
+    })
+  }
+
+  const hook = /^webhooks\/(?<session>[^/]+)\/(?:webhooks\/)?[^/]+$/u.exec(path)
+  const tree = /^roots\/[^/]+\/tree$/u.test(path)
+  const checkpoint = /^checkpoints\/[^/]+\/(?:resume|fork|fail|abort)$/u.test(path)
+
+  if (!hook && !tree && !checkpoint && path !== "run") {
+    return Response.json({ error: "not found" }, { status: 404 })
+  }
+
+  const method = tree ? "GET" : "POST"
+
+  if (request.method !== method) {
+    return methodDenied(method)
+  }
+
+  const session = hook ? hook.groups?.session : request.headers.get("x-alchemy-session")
+
+  if (session === null || session === undefined || !/^[a-zA-Z0-9_-]{8,64}$/u.test(session)) {
+    return Response.json({ error: "invalid session" }, { status: 400 })
+  }
+
+  const namespace = env.WORKBENCH_DO
+
+  return await namespace.get(namespace.idFromName(session)).fetch(request)
+}
+
 export default {
   async fetch(request, env) {
     const url = new URL(request.url)
@@ -43,6 +101,14 @@ export default {
 
     if (domain.aliases.includes(url.hostname)) {
       return respond(request, redirect(`https://${domain.name}${pathname}${search}`, 301))
+    }
+
+    if (pathname.startsWith("/alchemy/api/")) {
+      try {
+        return respond(request, await alchemyApi(request, env, pathname.slice("/alchemy/api/".length)))
+      } catch {
+        return respond(request, Response.json({ error: "workbench unavailable" }, { status: 500 }))
+      }
     }
 
     if (pathname === "/forksim/api/run") {
@@ -80,4 +146,4 @@ export default {
 
     return respond(request, response, cache, document?.contentType)
   },
-} satisfies ExportedHandler<{ readonly ASSETS: Fetcher }>
+} satisfies ExportedHandler<Bindings>

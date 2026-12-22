@@ -7,7 +7,7 @@ import type { DefaultTreeAdapterTypes } from "parse5"
 
 import { defaultOrigin } from "./gateway/config.ts"
 import type { Route } from "./gateway/routes.ts"
-import { agentDocuments, routes } from "./gateway/routes.ts"
+import { agentDocuments, assetBase, routes } from "./gateway/routes.ts"
 
 const decodeState = Schema.decodeUnknownOption(
   Schema.fromJsonString(Schema.Struct({ "~static": Schema.Literal(true) }))
@@ -105,7 +105,8 @@ const checkSocial = (metadata: ReadonlyMap<string, string>, base: string) => {
   return file
 }
 
-const inspectPage = (html: string, { base, readyMarker }: Route) => {
+const inspectPage = (html: string, route: Route) => {
+  const { base, readyMarker } = route
   const page = defaultOrigin + base
   const paths = new Set<string>()
   const nodes = [...elements(parse(html))]
@@ -143,7 +144,7 @@ const inspectPage = (html: string, { base, readyMarker }: Route) => {
 
   for (const extension of [".js", ".css"]) {
     assert.ok(
-      [...paths].some((file) => file.startsWith(`${base}assets/index-`) && file.endsWith(extension)),
+      [...paths].some((file) => file.startsWith(`${assetBase(route)}assets/index-`) && file.endsWith(extension)),
       `${base} missing ${extension} entry`
     )
   }
@@ -185,7 +186,7 @@ export const checkStatic = Effect.fn("Static.check")(function* checkStatic(direc
     files.add(doc.path)
   }
 
-  assert.equal(titles.size, 11)
+  assert.equal(titles.size, routes.length)
   yield* Effect.logInfo(`Verified ${titles.size} pages and ${files.size} local files`)
 })
 

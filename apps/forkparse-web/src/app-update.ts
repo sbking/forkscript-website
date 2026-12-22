@@ -59,7 +59,7 @@ const patchSearch = (route: LocationRoute, patch: { readonly specimen?: Specimen
     ? [Router.patchSearch(AppRoute, route, patch, { history: "push" }).pipe(Command.asNoop)]
     : []
 
-const changeStates = ($: Up, states: (states: SpecimenStates) => SpecimenStates, edited = true) => {
+const changeStates = ($: Up, states: (states: SpecimenStates) => SpecimenStates) => {
   const next = states($.model.states)
 
   return $.evolve({
@@ -68,22 +68,19 @@ const changeStates = ($: Up, states: (states: SpecimenStates) => SpecimenStates,
     reading: 0,
     step: AutoStep,
     compare: false,
-    edited,
-    revision: (n) => n + 1,
   })
 }
 
 const readingCount = ($: Up): number => shownOf($.queries, specimenOf($.model)).run?.report.readings.length ?? 0
 
-const englishSentence = ($: Up, specimen: "telescope" | "timeflies", sentence: string, edited = true) =>
+const englishSentence = ($: Up, specimen: "telescope" | "timeflies", sentence: string) =>
   changeStates(
     $,
     UiStruct.evolve(
       specimen === "telescope"
         ? { telescope: UiStruct.evolve({ sentence: () => sentence }) }
         : { timeflies: UiStruct.evolve({ sentence: () => sentence }) }
-    ),
-    edited
+    )
   )
 
 const runEditorSource = ($: Up, source: string) => {
@@ -126,7 +123,6 @@ const runEditorSource = ($: Up, source: string) => {
 }
 
 export const update = AppDef.update({
-  ToggledSound: ($) => $.evolve({ muted: !$.model.muted }),
   ChangedRoute: ($, { route }) =>
     searchOf(route).specimen === specimenOf($.model)
       ? $.evolve({ route })
@@ -136,7 +132,6 @@ export const update = AppDef.update({
           step: AutoStep,
           compare: false,
           brackets: false,
-          edited: false,
           engineOpen: false,
         }),
   SelectedSpecimenTab: ($, { value }) =>
@@ -206,7 +201,7 @@ export const update = AppDef.update({
   ClickedResetSentence: ($) => englishSentence($, "telescope", telescopeSentence),
   ClickedPresetSentence: ($, { sentence }) =>
     timefliesPresets.includes(sentence) && sentence !== $.model.states.timeflies.sentence
-      ? englishSentence($, "timeflies", sentence, false)
+      ? englishSentence($, "timeflies", sentence)
       : $.model,
   ClickedReading: ($, { index }) => (index >= 0 && index < readingCount($) ? $.evolve({ reading: index }) : $.model),
   ClickedPreviousReading: ($) => {
@@ -231,8 +226,7 @@ export const update = AppDef.update({
           $,
           UiStruct.evolve({
             precedence: () => ({ variant: variant.value, grammar: variant.grammar, input: variant.input }),
-          }),
-          false
+          })
         ).evolve({ precedenceBase: variant.value, precedenceEpoch: (n) => n + 1 })
   },
   ToggledRegexPreset: ($, { value }) => {
@@ -243,7 +237,7 @@ export const update = AppDef.update({
 
     return preset === undefined || preset.pattern === $.model.states.redos.pattern
       ? $.model
-      : changeStates($, UiStruct.evolve({ redos: UiStruct.evolve({ pattern: () => preset.pattern }) }), false).evolve({
+      : changeStates($, UiStruct.evolve({ redos: UiStruct.evolve({ pattern: () => preset.pattern }) })).evolve({
           redosBase: preset.value,
           redosEpoch: (n) => n + 1,
         })
@@ -252,7 +246,7 @@ export const update = AppDef.update({
     const n = Number(firstOf(value))
 
     return subjectLengths.includes(n) && subjectOf(n) !== $.model.states.redos.input
-      ? changeStates($, UiStruct.evolve({ redos: UiStruct.evolve({ input: () => subjectOf(n) }) }), false)
+      ? changeStates($, UiStruct.evolve({ redos: UiStruct.evolve({ input: () => subjectOf(n) }) }))
       : $.model
   },
   ClickedFixRegex: ($) =>

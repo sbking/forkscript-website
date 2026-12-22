@@ -5,6 +5,7 @@ import { Context, Effect, Layer, Schema } from "effect"
 import type { PatchFailed, PatchRun, PatchRunRequest } from "#domain/patchbay"
 import { DefaultBudgetLimit, DefaultSamples, PatchRunRequestSchema } from "#domain/patchbay"
 
+import { WorkbenchApi } from "../src/alchemy/workbench-api.ts"
 import { AppRouteSchema } from "../src/routes.ts"
 import { PatchVm } from "../src/services/patch-vm.ts"
 
@@ -67,6 +68,6 @@ export const PrecomputedVm: Layer.Layer<PatchVm | PrecomputedRuns, PatchFailed> 
 ).pipe(Layer.provideMerge(PrecomputedRuns.layer), Layer.provide(PatchVm.layerInline))
 
 export const appAt = (url: string, options?: { readonly flush?: TestHost.Flush }) =>
-  Layer.mergeAll(Router.memory({ routes: AppRouteSchema, url }), PrecomputedVm).pipe(
+  Layer.mergeAll(Router.memory({ routes: AppRouteSchema, url }), PrecomputedVm, WorkbenchApi.layerMemory).pipe(
     Layer.provideMerge(TestHost.layer(options?.flush === undefined ? undefined : { flush: options.flush }))
   )

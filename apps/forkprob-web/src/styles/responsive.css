@@ -237,7 +237,7 @@
     --inset: 14px;
   }
   .masthead {
-    grid-template-columns: minmax(0, 1fr) auto auto;
+    grid-template-columns: minmax(0, 1fr) auto;
     gap: 6px 8px;
     padding: 10px 0;
   }
@@ -255,12 +255,8 @@
   .demos-short {
     display: inline;
   }
-  .sound-toggle {
-    grid-column: 2;
-    grid-row: 1;
-  }
   .explain-toggle {
-    grid-column: 3;
+    grid-column: 2;
     grid-row: 1;
   }
   .demo-nav {
@@ -367,7 +363,6 @@
   .wordmark {
     font-size: 30px;
   }
-  .sound-toggle,
   .explain-toggle {
     min-height: 36px;
   }
@@ -641,7 +636,6 @@
   .demos-link {
     padding-right: 6px;
   }
-  .sound-toggle,
   .explain-toggle {
     font-size: 12px;
   }

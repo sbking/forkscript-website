@@ -35,7 +35,7 @@ export const createGateway = (config: GatewayConfig, mounts: Mounts, read = read
   const assets = representations(config.assetCacheBytes)
 
   const render = Effect.fn("Gateway.render")(function* render(route: Route, request: Request) {
-    const handler = mounts.get(route)
+    const handler = mounts.get(route.name)
     const failure = (cause: unknown) => new RenderError({ app: route.name, cause })
 
     if (!handler) {

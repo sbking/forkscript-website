@@ -17,7 +17,6 @@ import type { SolveReport, SolveRequest } from "#domain/solve"
 import { generatorCode } from "#domain/solver-source"
 
 import { studioRoute } from "./routes.ts"
-import { Plotter } from "./services/plotter-audio.ts"
 import { DrawSeed, loadDemos, navigate, replaceRoute, ReplayKeys, RunSolve } from "./sheet-workspace-commands.ts"
 import { PlaybackSpeed, SheetWorkspaceMessage } from "./sheet-workspace-message.ts"
 import {
@@ -234,7 +233,6 @@ const update = {
       next.emit(SheetWorkspaceEvents.ToggledConstraint({ key, checked }))
     )
   }),
-  ToggledSound: SheetWorkspaceDef.update("ToggledSound", ($) => $.emit(SheetWorkspaceEvents.ToggledSound())),
   ToggledWall: SheetWorkspaceDef.update("ToggledWall", ($, { cell }) => {
     if ($.props.sheet !== "dungeon" || !isInteriorWall(cell)) {
       return $.model
@@ -487,9 +485,8 @@ const workspaceView = SheetWorkspaceDef.view((h, model) => {
   const loading = report === null && !AsyncResult.isFailure(h.queries.initial)
   const failure = activeFailure(model, report, initialFailure(h.queries.initial))
   const status = statusOf(model, report, loading, failure)
-  const trace = report?.events[model.step ?? lastStep(report)]?.k ?? ""
 
-  return HeaderBar(h, model, status, trace, () => Desk(h, model, report, failure))
+  return HeaderBar(h, model, status, () => Desk(h, model, report, failure))
 })
 
 export const SheetWorkspaceNoDeps = SheetWorkspaceDef.make({
@@ -526,4 +523,4 @@ export const SheetWorkspaceNoDeps = SheetWorkspaceDef.make({
   view: workspaceView,
 })
 
-export const SheetWorkspaceCommandLayers = [RunSolve.layer, Plotter.layer] as const
+export const SheetWorkspaceCommandLayers = [RunSolve.layer] as const

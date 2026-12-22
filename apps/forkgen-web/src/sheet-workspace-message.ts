@@ -15,7 +15,6 @@ export const SheetWorkspaceMessage = UiSchema.TaggedEnum({
   SelectedSheetTabs: { value: Schema.String },
   SelectedInspectorTabs: { value: Schema.String },
   ClickedHome: {},
-  ToggledSound: {},
   ToggledWall: { cell: Schema.Int },
   ClearedWalls: {},
   ClickedDemosLink: {},

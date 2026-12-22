@@ -58,7 +58,6 @@ export const AppMessage = UiSchema.TaggedEnum({
   OpenedGuide: { topic: Schema.optional(ExplainTopicSchema) },
   ClosedGuide: {},
   ClosedSource: {},
-  ToggledSound: {},
   RewoundFork: {},
 })
 

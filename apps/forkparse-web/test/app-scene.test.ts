@@ -38,10 +38,9 @@ import {
 import { ParseFailed, specimenInputs } from "#domain/parse"
 import type { Frame, ParseRun } from "#domain/parse"
 import { grammarVariants, telescopeLexicon, timefliesLexicon } from "#domain/specimens"
-import { AtlasAudio } from "#services/atlas-audio"
 
 import { canSubmit, initialModel } from "../src/app-state.ts"
-import { App, AppNoDeps, soundOf, webMcpSnapshotOf } from "../src/app.ts"
+import { App, AppNoDeps, webMcpSnapshotOf } from "../src/app.ts"
 import { count, formatValue } from "../src/components/plate-format.ts"
 import { AppRoute } from "../src/routes.ts"
 import type { LocationRoute } from "../src/routes.ts"
@@ -66,10 +65,7 @@ const atlasScene = (route: LocationRoute) => {
   const queries = { parses: AsyncResult.initial(true) }
 
   return Effect.map(HtmlScene.make(AppNoDeps, { route }), (scene) =>
-    scene
-      .expectMount(ForkparseWebMcp({ snapshot: webMcpSnapshotOf(model, queries) }))
-      .expectMount(AtlasAudio(soundOf(model, queries)))
-      .expectMount(AtlasKeys())
+    scene.expectMount(ForkparseWebMcp({ snapshot: webMcpSnapshotOf(model, queries) })).expectMount(AtlasKeys())
   )
 }
 
@@ -423,18 +419,13 @@ layer(BundledRuns.layer)("App scene", (it) => {
       })
     )
 
-    it.effect("has one guide and a sound switch in the masthead", () =>
+    it.effect("has one guide in the masthead", () =>
       Effect.gen(function* mastheadActions() {
         const { telescope } = yield* BundledRuns
         const s = yield* atlasScene(atlasAt())
         s.loaded("parses", telescope)
           .expect(byId("inspect-engine"))
           .toHaveText("Guide")
-          .expect(byId("sound-toggle"))
-          .toHaveText("Sound")
-          .click(byId("sound-toggle"))
-          .expect(byId("sound-toggle"))
-          .toHaveText("Muted")
           .expect(byId("explain-toggle"))
           .toBeAbsent()
       })

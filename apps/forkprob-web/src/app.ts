@@ -20,10 +20,8 @@ import { WordlePlate } from "#components/wordle-plate"
 import { demoIds, demoMeta } from "#domain/demos"
 import type { DemoId } from "#domain/demos"
 import type { EngineMode, EngineReport, InferenceRun } from "#domain/engine"
-import { solvedIn, MAX_CLUES } from "#domain/wordle"
+import { MAX_CLUES } from "#domain/wordle"
 import { Inference } from "#queries/inference"
-import { Instrument, InstrumentAudio } from "#services/instrument-audio"
-import type { SoundState } from "#services/instrument-audio"
 import { bundledModelSource } from "#services/prob-engine"
 import { AgentBridge } from "#webmcp/agent-bridge"
 import { solverOf } from "#webmcp/forkprob-tools"
@@ -420,49 +418,6 @@ export const webMcpSnapshotOf = (model: AppModel, queries: AppQueries): Forkprob
   }
 }
 
-const SoundToggle = (h: H, muted: boolean) =>
-  h.button
-    .class("sound-toggle")
-    .attrs({
-      id: "sound-toggle",
-      type: "button",
-      "aria-pressed": muted ? "false" : "true",
-      "data-muted": String(muted),
-    })
-    .on("click", AppMessage.ToggledSound())
-    .children(
-      h.svg
-        .attrs({
-          viewBox: "0 0 20 20",
-          width: "17",
-          height: "17",
-          "aria-hidden": "true",
-          fill: "none",
-          stroke: "currentColor",
-          "stroke-width": "1.6",
-          "stroke-linecap": "round",
-          "stroke-linejoin": "round",
-        })
-        .children(
-          h.path.attr("d", "M2 7h3l4-3.5v13L5 13H2z"),
-          h.path.attr("d", muted ? "M13 8l4 4m0-4-4 4" : "M12 7a4 4 0 0 1 0 6m2-9a8 8 0 0 1 0 12")
-        ),
-      "Sound"
-    )
-
-const soundOf = (model: AppModel, queries: AppQueries): SoundState => {
-  const { demo } = searchOf(model.route)
-  const shown = labShownOf(model, queries)
-
-  const solved =
-    demo === "wordle" &&
-    !shown.waiting &&
-    shown.failure === null &&
-    solvedIn(model.states.wordle.clues, model.wordleSecret, shown.run?.report.posterior ?? null) !== null
-
-  return { muted: model.muted, demo, solved, requested: model.edits[demo], ran: shown.run?.source ?? null }
-}
-
 const Lab = AppDef.fragment((h, model: AppModel, queries: AppQueries) => {
   const { demo, engine, plate } = searchOf(model.route)
   const shown = labShownOf(model, queries)
@@ -532,7 +487,6 @@ const Lab = AppDef.fragment((h, model: AppModel, queries: AppQueries) => {
                       ),
                 })
               ),
-              SoundToggle(h, model.muted),
               h.button
                 .class("explain-toggle", model.explainGuide && "is-active")
                 .attrs({
@@ -607,7 +561,6 @@ export const AppNoDeps = AppDef.make({
     h.div
       .class("page")
       .attr("id", "app-shell")
-      .onMount(InstrumentAudio(soundOf(model, h.queries)))
       .children(
         Predicate.isTagged(model.route, "NotFound") ? NotFound(h) : Lab(h, model, h.queries),
         AgentBridge(h, {
@@ -618,4 +571,4 @@ export const AppNoDeps = AppDef.make({
       ),
 })
 
-export const App = AppNoDeps.pipe(Component.provide([Inference.layer, Instrument.layer]))
+export const App = AppNoDeps.pipe(Component.provide([Inference.layer]))

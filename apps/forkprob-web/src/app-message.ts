@@ -16,7 +16,6 @@ export type ExplainTopic = typeof ExplainTopicSchema.Type
 export const AppMessage = UiSchema.TaggedEnum({
   ChangedRoute: { route: AppRoute },
   ClickedDemosLink: {},
-  ToggledSound: {},
   SelectedDemoTab: { value: Schema.String },
   ToggledEngineSwitch: { value: Schema.Array(Schema.String) },
   SelectedPlateTab: { value: Schema.String },

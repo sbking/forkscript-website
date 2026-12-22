@@ -7,7 +7,6 @@ import { Effect, Predicate } from "effect"
 import { works } from "#domain/catalog"
 
 import { App } from "../src/app.ts"
-import { CargoInstallCommand, NpmInstallCommand } from "../src/components/spec-plate.ts"
 import { browserAudioPlatform } from "../src/render/audio-synth.ts"
 import { AppRouteSchema } from "../src/routes.ts"
 import { appAt } from "./fixtures.ts"
@@ -24,6 +23,43 @@ const assertAdopted = (result: Rendered) => {
   assert.deepStrictEqual(result.misses, [])
   assert.include(result.adopted, "/App")
   assert.isFalse(result.log.some(isFetchStarted))
+}
+
+const assertInstallControls = (result: Rendered) => {
+  assert.strictEqual(
+    result.container.querySelector("#service-manual")?.getAttribute("aria-label"),
+    "Open Service & Repair Guide (flip chassis to 3D Alchemy PCB)"
+  )
+  assert.strictEqual(
+    result.container.querySelector("#owner-manual")?.getAttribute("aria-label"),
+    "Open ForkScript Owner's Manual"
+  )
+  assert.strictEqual(result.container.querySelector("#rtfm")?.textContent, "RTFM")
+  const corner = result.container.querySelector("a#github-corner")
+  assert.strictEqual(corner?.getAttribute("href"), "https://github.com/sbking/forkscript")
+  assert.strictEqual(corner?.getAttribute("aria-label"), "View ForkScript on GitHub")
+  assert.strictEqual(corner?.getAttribute("target"), "_blank")
+  assert.strictEqual(corner?.getAttribute("rel"), "noopener noreferrer")
+  const note = result.container.querySelector('#postit-controls[data-note-index="0"][data-note-page="1/3"]')
+
+  for (const [target, command] of [
+    ["npm", "npm i forkscript"],
+    ["cargo", 'forkscript = "0.2"'],
+  ] as const) {
+    assert.strictEqual(result.container.querySelector(`#install-${target}-code`)?.textContent, command)
+    assert.strictEqual(note?.querySelector(`#postit-copy-${target}`)?.getAttribute("aria-label"), `Copy ${command}`)
+  }
+
+  assert.deepStrictEqual(
+    Array.from(result.container.querySelectorAll("#postit-controls a"), (link) => link.getAttribute("href")),
+    [
+      "https://github.com/sbking/forkscript",
+      "https://www.npmjs.com/package/forkscript",
+      "https://crates.io/crates/forkscript",
+      "https://x.com/sbkingio",
+    ]
+  )
+  assert.strictEqual(note?.querySelector("#postit-peel")?.getAttribute("aria-label"), "Peel sticky note to page 2 of 3")
 }
 
 const bannedVisitorTerms: readonly RegExp[] = [
@@ -44,6 +80,25 @@ it("does not fetch the audio bank on a DOM without Web Audio", () => {
 })
 
 it.layer(appAt("/"), { buildPerTest: true })("App SSR, the Eurorack patchbay", (testIt) => {
+  testIt.effect("opens the same manual from the cover and arrow, and the rear bay from the service book", () =>
+    Effect.gen(function* openManuals() {
+      const play = yield* HtmlPlay.make(App, Router.props(AppRouteSchema))
+
+      for (const id of ["owner-manual", "rtfm"]) {
+        yield* play.click(byId(id))
+        yield* play.expect(byId("guide-overlay")).toHaveAttribute("aria-label", "FORKSCRIPT OWNER'S MANUAL")
+        yield* play.expect(Locator.className("manual-cover-title")).toHaveText("OWNER'S MANUAL")
+        assert.equal(play.root.model()?.audioEvent._tag, "PaperTap")
+        yield* play.click(byId("guide-close-btn"))
+      }
+
+      yield* play.click(byId("service-manual"))
+      yield* play.expect(byId("alchemy-drawer")).toExist()
+      yield* play.expect(byId("rtfm")).toHaveAttribute("aria-hidden", "true")
+      assert.equal(play.root.model()?.audioEvent._tag, "PaperTap")
+    }).pipe(Effect.scoped)
+  )
+
   testIt.effect("opens and closes each hardware insert without changing the patch", () =>
     Effect.gen(function* inspectComponents() {
       const play = yield* HtmlPlay.make(App, Router.props(AppRouteSchema))
@@ -59,6 +114,10 @@ it.layer(appAt("/"), { buildPerTest: true })("App SSR, the Eurorack patchbay", (
         assert.strictEqual(play.root.model()?.activeBadge, id)
         yield* play.expect(byId("badge-card")).toHaveAttribute("aria-modal", "true")
         yield* play.expect(byId("insert-title")).toHaveText(title)
+
+        if (id === "alchemy") {
+          yield* play.expect(byId("open-alchemy-chassis")).toHaveAttribute("href", "/alchemy/")
+        }
 
         if (id === "effect-ui") {
           yield* play.expect(byId("insert-subtitle")).toHaveText("effect/ui · All 11 apps")
@@ -178,15 +237,10 @@ it.layer(appAt("/"), { buildPerTest: true })("App SSR, the Eurorack patchbay", (
         "Built with Effect v4, Effect UI, forkscript/effect, and Alchemy."
       )
       const author = result.container.querySelector('.spec-links a.spec-link[href="https://x.com/sbkingio"]')
-      assert.strictEqual(author?.textContent, "@sbkingio ↗")
+      assert.strictEqual(author?.textContent, "by @sbkingio")
       assert.strictEqual(author?.getAttribute("target"), "_blank")
       assert.strictEqual(author?.getAttribute("rel"), "noopener noreferrer")
-      assert.strictEqual(result.container.querySelector("#install-npm-code")?.textContent, NpmInstallCommand)
-      assert.strictEqual(result.container.querySelector("#install-cargo-code")?.textContent, CargoInstallCommand)
-      assert.isNotNull(result.container.querySelector('#postit-controls[data-note-index="0"][data-note-page="1/4"]'))
-      assert.isNotNull(result.container.querySelector('#postit-controls [data-note-action="copy-npm"]'))
-      assert.isNotNull(result.container.querySelector('#postit-controls [data-note-action="copy-cargo"]'))
-      assert.isNotNull(result.container.querySelector('#postit-peel[data-note-action="peel"]'))
+      assertInstallControls(result)
       assert.isNull(result.container.querySelector("#rack-apps-cue"))
       assert.isNull(result.container.querySelector("#postit-open-hand"))
       assert.isNull(result.container.querySelector("#postit-hand-overlay"))
@@ -202,6 +256,22 @@ it.layer(appAt("/"), { buildPerTest: true })("App SSR, the Eurorack patchbay", (
 })
 
 it.layer(appAt("/?branchMode=astar"), { buildPerTest: true })("App SSR, A* deep link", (testIt) => {
+  testIt.effect("opens Alchemy via the insert and returns to the same search", () =>
+    Effect.gen(function* roundTrip() {
+      const play = yield* HtmlPlay.make(App, Router.props(AppRouteSchema))
+      yield* play.click(byId("badge-alchemy"))
+      yield* play.click(byId("open-alchemy-chassis"))
+      yield* play.expect(byId("alchemy-drawer")).toExist()
+      yield* play.expect(byId("github-corner")).toHaveCount(0)
+      yield* play.expect(byId("service-manual")).toHaveAttribute("aria-hidden", "true")
+      assert.isNull(play.root.model()?.activeBadge)
+      yield* play.click(byId("close-chassis"))
+      yield* play.expect(byId("service-manual")).toHaveAttribute("aria-hidden", "false")
+      yield* play.expect(byId("github-corner")).toExist()
+      assert.strictEqual(play.root.model()?.branchMode, "astar")
+    }).pipe(Effect.scoped)
+  )
+
   testIt.effect("adopts an A* search with its real fork and expansion counts", () =>
     Effect.gen(function* verifySearchSsr() {
       const result = yield* render
@@ -226,6 +296,21 @@ it.layer(appAt("/missing-module"), { buildPerTest: true })("App SSR, not found r
       assert.isNull(result.container.querySelector("#rack-main"))
       assert.deepStrictEqual(result.misses, [])
       assert.isFalse(result.log.some(isFetchStarted))
+    })
+  )
+})
+
+it.layer(appAt("/alchemy/"), { buildPerTest: true })("Alchemy rear chassis", (testIt) => {
+  testIt.effect("prerenders the rack and guest in standby without a network request", () =>
+    Effect.gen(function* rearSsr() {
+      const result = yield* ssr(App, Router.props(AppRouteSchema), { static: true })
+      assert.isTrue(result.state["~static"])
+      assert.deepStrictEqual(result.misses, [])
+      assert.strictEqual(result.head.title, "Alchemy PCB · ForkScript")
+      assert.include(result.html, "API standby")
+      assert.include(result.html, "finance.approval")
+      assert.isNotNull(result.container.querySelector("#rack3d-canvas"))
+      assert.isNotNull(result.container.querySelector("#alchemy-drawer"))
     })
   )
 })

@@ -7,7 +7,6 @@ export const AppMessage = UiSchema.TaggedEnum({
   ChangedRoute: { route: AppRoute },
   SelectedSpecimenTab: { value: Schema.String },
   SelectedPlateTab: { value: Schema.String },
-  ToggledSound: {},
   RequestedOpenEngineDialog: {},
   RequestedCloseEngineDialog: {},
   UpdatedDraft: { text: Schema.String },

@@ -10,7 +10,7 @@ import { createGateway } from "./gateway/gateway.ts"
 import { acquireMounts } from "./gateway/mounts.ts"
 import type { LoadApp } from "./gateway/mounts.ts"
 import { isHtml } from "./gateway/policy.ts"
-import { agentDocuments, routes } from "./gateway/routes.ts"
+import { agentDocuments, apps, routes } from "./gateway/routes.ts"
 
 process.env.FORKSIM_RUST_RUNNER = "off"
 
@@ -45,13 +45,17 @@ const build = Effect.gen(function* buildStatic() {
 
   const staging = yield* fs.makeTempDirectoryScoped({ directory: dist, prefix: "cloudflare-" })
 
-  for (const { name, base } of routes) {
+  for (const { name, base } of apps) {
+    yield* fs.copy(path.join(root, "apps", name, "dist/client"), path.join(staging, base), { overwrite: false })
+  }
+
+  for (const { base } of routes) {
     const directory = path.join(staging, base)
     const reply = yield* render(new Request(new URL(base, config.publicOrigin)))
     assert.equal(reply.status, 200, base)
     assert.ok(isHtml(reply.headers), `${base} did not return HTML`)
 
-    yield* fs.copy(path.join(root, "apps", name, "dist/client"), directory, { overwrite: false })
+    yield* fs.makeDirectory(directory, { recursive: true })
     yield* fs.writeFile(path.join(directory, "index.html"), reply.body)
   }
 

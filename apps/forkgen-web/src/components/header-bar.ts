@@ -4,7 +4,6 @@ import type { Html } from "@effect/ui/html"
 
 import { maxSeed, minSeed, sheetIds, sheets } from "#domain/sheet"
 
-import { PlotterAudio } from "../services/plotter-audio.ts"
 import { demosHref } from "../sheet-workspace-commands.ts"
 import { SheetWorkspaceMessage } from "../sheet-workspace-message.ts"
 import { SheetWorkspaceDef, statusWords, workspaceSnapshot } from "../sheet-workspace-state.ts"
@@ -106,42 +105,10 @@ const SeedDial = (h: H, draft: string) =>
         .children("›")
     )
 
-const SoundToggle = (h: H, muted: boolean, status: Status, trace: string, position: number) =>
-  h.button
-    .class("sound-control")
-    .attrs({
-      type: "button",
-      id: "plotter-sound",
-      "aria-label": muted ? "Enable plotter sound" : "Mute plotter sound",
-      "aria-pressed": muted ? "false" : "true",
-      title: muted ? "Enable plotter sound" : "Mute plotter sound",
-    })
-    .onMount(PlotterAudio({ muted, status, trace, position }))
-    .on("click", SheetWorkspaceMessage.ToggledSound())
-    .children(
-      h.svg
-        .attrs({
-          width: "18",
-          height: "18",
-          viewBox: "0 0 20 20",
-          "aria-hidden": "true",
-          fill: "none",
-          stroke: "currentColor",
-          "stroke-width": "1.6",
-          "stroke-linecap": "round",
-          "stroke-linejoin": "round",
-        })
-        .children(
-          h.path.attrs({ d: "M2 7h4l5-4v14l-5-4H2z" }),
-          h.path.attrs({ d: muted ? "M14 7l5 6m-5 0l5-6" : "M14 7q2 3 0 6m2-9q5 6 0 12" })
-        ),
-      h.span.class("sound-label").children(muted ? "Muted" : "Sound")
-    )
-
 const sheetTabs = sheetIds.map((value) => ({ value }))
 
 export const HeaderBar = SheetWorkspaceDef.fragment(
-  (h, model: SheetWorkspaceModel, status: Status, trace: string, renderDesk: () => View.Input<WorkspaceMessage>) => {
+  (h, model: SheetWorkspaceModel, status: Status, renderDesk: () => View.Input<WorkspaceMessage>) => {
     const { props } = h
     const snapshot = workspaceSnapshot(model, props, h.queries.initial)
 
@@ -208,7 +175,6 @@ export const HeaderBar = SheetWorkspaceDef.fragment(
                   .on("click", SheetWorkspaceMessage.ClickedRandomSeed())
                   .children(h.span.class("new-seed-label").children("New Seed"))
               ),
-              SoundToggle(h, props.muted === true, status, trace, snapshot.replay?.step ?? -1),
               h.button
                 .class("btn", "explain-toggle-btn", model.explainOverlay && "is-active")
                 .attrs({

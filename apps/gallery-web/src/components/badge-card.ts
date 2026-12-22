@@ -32,7 +32,10 @@ const inserts = {
         "forkscript/effect",
         "First-class Effect v4 host bindings (while base forkscript stays zero-dependency). Host.fn and Host.fx handlers return Effect<A, E, R> directly, with typed requirements, fiber-safe cancellation, and no Promises needed in guest code.",
       ],
-      ["On this site", "This gallery and all 10 live apps run guest bytecode through forkscript/effect on Effect v4."],
+      [
+        "On this site",
+        "This gallery and all 10 live cartridge apps run guest bytecode through forkscript/effect on Effect v4.",
+      ],
     ],
     links: [
       ["forkscript/effect", "https://github.com/sbking/forkscript#effect-ts-host-bridge"],
@@ -46,7 +49,7 @@ const inserts = {
     rows: [
       [
         "This site",
-        "Effect UI renders this 3D Eurorack gallery and all 10 live cartridge apps to HTML at build time, then hydrates them in the browser.",
+        "Effect UI renders this 3D Eurorack gallery and all 10 live cartridge apps at build time. Its 12 prerendered routes include the built-in 3D Alchemy PCB.",
       ],
       [
         "Rack & UI kit",
@@ -82,7 +85,7 @@ const inserts = {
     rows: [
       [
         "Deploy",
-        "All 11 apps on forkscript.com deploy to Cloudflare from a single 25-line Effect v4 stack in infra/alchemy.run.ts.",
+        "All 11 apps on forkscript.com deploy to Cloudflare from a single Effect v4 stack in infra/alchemy.run.ts.",
       ],
       [
         "Why Alchemy",
@@ -133,6 +136,27 @@ const ShowInsert = Mount.make("ShowInsert", { args: { badge: BadgeSchema } }, (d
   })
 )
 
+export const AlchemyEmblem = (h: H, inline = false) =>
+  h.svg
+    .attrs({
+      x: inline ? "0" : "66",
+      y: inline ? "0" : "5",
+      width: inline ? "24" : "48",
+      height: inline ? "24" : "48",
+      viewBox: "0 0 24 24",
+      fill: "none",
+      "aria-hidden": "true",
+      stroke: inline ? "currentColor" : "#a3c473",
+      "stroke-width": "1.5",
+      "stroke-linejoin": "round",
+      "stroke-linecap": "round",
+    })
+    .children(
+      h.circle.attrs({ cx: "12", cy: "12", r: "9.5" }),
+      h.path.attrs({ d: alchemyTriangle }),
+      h.circle.attrs({ cx: "12", cy: "12", r: "1.3", fill: inline ? "currentColor" : "#d8835a", stroke: "none" })
+    )
+
 const logo = (h: H, badge: Badge) => {
   if (badge === "psychoscript") {
     return h.svg
@@ -147,24 +171,7 @@ const logo = (h: H, badge: Badge) => {
   }
 
   if (badge === "alchemy") {
-    return h.svg
-      .attrs({
-        x: "66",
-        y: "5",
-        width: "48",
-        height: "48",
-        viewBox: "0 0 24 24",
-        fill: "none",
-        stroke: "#a3c473",
-        "stroke-width": "1.5",
-        "stroke-linejoin": "round",
-        "stroke-linecap": "round",
-      })
-      .children(
-        h.circle.attrs({ cx: "12", cy: "12", r: "9.5" }),
-        h.path.attrs({ d: alchemyTriangle }),
-        h.circle.attrs({ cx: "12", cy: "12", r: "1.3", fill: "#d8835a", stroke: "none" })
-      )
+    return AlchemyEmblem(h)
   }
 
   return h.svg
@@ -250,43 +257,55 @@ export const BadgeCard = (h: H, badge: Badge) => {
     })
     .onMount(ShowInsert({ badge }))
     .children(
-      h.article
-        .class("insert-paper")
-        .children(
-          h.header
-            .class("insert-index")
-            .children(
-              h.span.children("FORKSCRIPT"),
-              h.span.children(`COMPONENT SPEC  /  ${insert.number}`),
-              h.button
-                .attrs({ id: "close-badge", type: "button", "aria-label": "Close component specifications" })
-                .on("click", AppMessage.ClosedBadge())
-                .children("×")
-            ),
-          h.div
-            .class("insert-head")
-            .children(
-              h.div.children(
-                h.h2.attr("id", "insert-title").children(badgeTitles[badge]),
-                h.p.attr("id", "insert-subtitle").children(insert.subtitle)
-              ),
-              foil(h, badge)
-            ),
-          h.dl.children(
-            insert.rows.map(([term, detail]) => h.div.key(term).children(h.dt.children(term), h.dd.children(detail)))
+      h.article.class("insert-paper").children(
+        h.header
+          .class("insert-index")
+          .children(
+            h.span.children("FORKSCRIPT"),
+            h.span.children(`COMPONENT SPEC  /  ${insert.number}`),
+            h.button
+              .attrs({ id: "close-badge", type: "button", "aria-label": "Close component specifications" })
+              .on("click", AppMessage.ClosedBadge())
+              .children("×")
           ),
-          badge === "effect"
-            ? h.button
-                .class("insert-host")
-                .attrs({ id: "inspect-effect", type: "button" })
-                .on("click", AppMessage.InspectedEffectHost())
-                .children("VIEW LIVE EFFECT HOST CODE →")
-            : undefined,
-          h.footer.children(
-            insert.links.map(([label, href]) =>
-              h.a.key(label).attrs({ href, target: "_blank", rel: "noopener noreferrer" }).children(`${label} ↗`)
-            )
+        h.div
+          .class("insert-head")
+          .children(
+            h.div.children(
+              h.h2.attr("id", "insert-title").children(badgeTitles[badge]),
+              h.p.attr("id", "insert-subtitle").children(insert.subtitle)
+            ),
+            foil(h, badge)
+          ),
+        h.dl.children(
+          insert.rows.map(([term, detail]) => h.div.key(term).children(h.dt.children(term), h.dd.children(detail)))
+        ),
+        badge === "effect"
+          ? h.button
+              .class("insert-host")
+              .attrs({ id: "inspect-effect", type: "button" })
+              .on("click", AppMessage.InspectedEffectHost())
+              .children("VIEW LIVE EFFECT HOST CODE →")
+          : undefined,
+        badge === "alchemy"
+          ? h.a
+              .class("insert-host")
+              .attrs({ id: "open-alchemy-chassis", href: "/alchemy/" })
+              .on(
+                "click",
+                (event) =>
+                  event.button === 0 && !event.meta && !event.ctrl && !event.shift && !event.alt
+                    ? AppMessage.OpenedAlchemyChassis()
+                    : undefined,
+                { preventDefault: true }
+              )
+              .children("OPEN CHASSIS →")
+          : undefined,
+        h.footer.children(
+          insert.links.map(([label, href]) =>
+            h.a.key(label).attrs({ href, target: "_blank", rel: "noopener noreferrer" }).children(`${label} ↗`)
           )
         )
+      )
     )
 }

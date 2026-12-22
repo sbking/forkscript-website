@@ -85,6 +85,8 @@ import {
   jackById,
   LandscapeLayout,
 } from "./layout.ts"
+import { addManuals, deckY, manualBounds, manuals, pickManual } from "./manuals.ts"
+import type { ManualId } from "./manuals.ts"
 import type { ProjectedQuad, Ray3, ScreenBox, Vec2, Vec3 } from "./math3d.ts"
 import {
   intersectRayBox,
@@ -101,6 +103,10 @@ import {
   screenRay,
   vec3,
 } from "./math3d.ts"
+import { addServiceBay, addServiceHardware, pickServiceHardware } from "./pcb-geometry.ts"
+import type { PcbPart } from "./pcb-geometry.ts"
+import type { PcbBoardState } from "./pcb-texture.ts"
+import { BoardZ, pcbSignals } from "./pcb-texture.ts"
 import { getPostitHitZones, PostitNoteCount } from "./postit-art.ts"
 import type { VerletRope3D } from "./verlet3d.ts"
 import {
@@ -147,6 +153,9 @@ export interface LaunchingCartridge3D {
 }
 
 export interface RackSceneState {
+  readonly chassisOpen?: boolean
+  readonly chassisDrawerOffset?: number
+  readonly pcbState?: PcbBoardState
   readonly badgePoses?: readonly BadgePose[]
   readonly noteCopied?: "npm" | "cargo" | null
   readonly noteIndex?: number
@@ -162,7 +171,8 @@ export interface RackSceneState {
   readonly singleBias: SingleBias
   readonly traceScope?: boolean
   readonly audioEnabled: boolean
-  readonly guideOpen?: boolean
+  readonly ownerLift?: number
+  readonly serviceLift?: number
   readonly mobileCodeOpen?: boolean
   readonly selectedOutput: OutputJackId | null
   readonly hoveredCartridge: WorkId | null
@@ -192,6 +202,11 @@ export interface RackCameraRig {
   targetPitch: number
   orbitYaw: number
   orbitPitch: number
+  orbitProgress: number
+  doorProgress: number
+  rearOrbit: number
+  doorOpen: number
+  drawerOffset: number
 }
 
 export const createCameraRig = (layout: RackLayoutSpec = LandscapeLayout): RackCameraRig => ({
@@ -201,14 +216,51 @@ export const createCameraRig = (layout: RackLayoutSpec = LandscapeLayout): RackC
   targetPitch: layout.basePitch,
   orbitYaw: 0,
   orbitPitch: 0,
+  orbitProgress: 0,
+  doorProgress: 0,
+  rearOrbit: 0,
+  doorOpen: 0,
+  drawerOffset: 0,
 })
 
 export const stepCameraRig = (
   rig: RackCameraRig,
   dtSec: number,
   reducedMotion: boolean,
-  layout: RackLayoutSpec = LandscapeLayout
+  layout: RackLayoutSpec = LandscapeLayout,
+  chassisOpen = false,
+  drawerOffset = 0
 ): void => {
+  const dt = Math.min(0.05, Math.max(0, dtSec))
+  const target = chassisOpen ? 1 : 0
+  const shift = chassisOpen ? Math.min(1, Math.max(0, drawerOffset)) : 0
+
+  if (reducedMotion) {
+    rig.orbitProgress = target
+    rig.doorProgress = target
+    rig.drawerOffset = shift
+  } else {
+    if (chassisOpen) {
+      rig.orbitProgress = Math.min(1, rig.orbitProgress + dt / 1.38)
+
+      if (rig.orbitProgress >= 0.385) {
+        rig.doorProgress = Math.min(1, rig.doorProgress + dt / 1.01)
+      }
+    } else if (rig.doorProgress > 0) {
+      rig.doorProgress = Math.max(0, rig.doorProgress - dt / 0.64)
+    } else {
+      rig.orbitProgress = Math.max(0, rig.orbitProgress - dt / 1.38)
+    }
+
+    rig.drawerOffset += (shift - rig.drawerOffset) * (1 - Math.exp(-dt * 10))
+
+    if (Math.abs(rig.drawerOffset - shift) < 0.0001) {
+      rig.drawerOffset = shift
+    }
+  }
+
+  rig.rearOrbit = smootherStep(rig.orbitProgress)
+  rig.doorOpen = smootherStep(rig.doorProgress)
   const desiredYaw = rig.targetYaw + rig.orbitYaw
   const desiredPitch = rig.targetPitch + rig.orbitPitch
 
@@ -243,7 +295,7 @@ export const computeCameraMatrices = (
   expandProgress = 0
 ): RackCameraMatrices => {
   const aspect = Math.max(0.32, width / Math.max(1, height))
-  const fovRad = ((layout.mode === "landscape" ? 16 : 25.5) * Math.PI) / 180
+  const fovRad = ((layout.mode === "landscape" ? 16 - 2.5 * rig.rearOrbit : 25.5) * Math.PI) / 180
   const halfTan = Math.tan(fovRad * 0.5)
   const fitHeightDist = layout.fitHalfH / halfTan
   const fitWidthDist = layout.fitHalfW / (halfTan * aspect)
@@ -257,16 +309,28 @@ export const computeCameraMatrices = (
   const crtHalfH = Math.max(0.5, (layout.crtGlassRect.y1 - layout.crtGlassRect.y0) * 0.5 - 0.04)
   const crtFillDist = Math.max(4, Math.min(crtHalfH / halfTan, crtHalfW / (halfTan * aspect)))
   const { aim, dolly } = cameraDollyOf(zoom)
-  const dist = rackDist * (crtFillDist / rackDist) ** dolly
+  const frontDist = rackDist * (crtFillDist / rackDist) ** dolly
+  const orbit = rig.rearOrbit
+  const sweep = Math.sin(orbit * Math.PI)
+  const shift = Math.min(0.38, 496 / width) * rig.drawerOffset * orbit
+  const studioYaw = (14.5 * Math.PI) / 180
+  const lateral = Math.sin(studioYaw - rig.yaw)
+  const hoodClearance = 9.12 + Math.max(0, rig.pitch - layout.basePitch) * 10
+  const rearWidth = (width <= 480 ? 9.97 : 9.46) + 6.7 * Math.abs(lateral)
+  const rearFit = Math.max(hoodClearance, rearWidth / (aspect * (1 - shift)))
+  const rearDist = (rearFit * (1 + 0.035 * rig.drawerOffset)) / halfTan
+  const dist = frontDist + (rearDist - frontDist) * orbit + 7 * sweep
+  const frontX = rackTarget.x + (crtCenterX - rackTarget.x) * aim
+  const frontY = rackTarget.y + (crtCenterY - rackTarget.y) * aim
 
   const target = vec3(
-    rackTarget.x + (crtCenterX - rackTarget.x) * aim,
-    rackTarget.y + (crtCenterY - rackTarget.y) * aim,
-    rackTarget.z * (1 - dolly)
+    frontX * (1 - orbit) - 3.8 * lateral * orbit,
+    frontY + (0.32 - frontY) * orbit,
+    rackTarget.z * (1 - dolly) * (1 - orbit) - BoardZ * orbit
   )
 
-  const pitch = rig.pitch * (1 - dolly)
-  const yaw = rig.yaw * (1 - dolly)
+  const pitch = rig.pitch * (1 - dolly) + (-0.248 - layout.basePitch) * orbit - 0.135 * sweep
+  const yaw = rig.yaw * (1 - dolly) + (Math.PI - studioYaw) * orbit
   const cp = Math.cos(pitch)
   const sp = Math.sin(pitch)
   const cy = Math.cos(yaw)
@@ -275,10 +339,12 @@ export const computeCameraMatrices = (
   const eye = vec3(target.x + dist * sy * cp, target.y - dist * sp, target.z + dist * cy * cp)
 
   const view = mat4LookAt(eye, target, vec3(0, 1, 0))
-  const near = Math.max(0.5, dist - CameraDepthHalfRange)
+  const near = Math.max(0.5, dist - CameraDepthHalfRange - 8 * orbit)
   const far = dist + 155
   const projGl = mat4PerspectiveGl(fovRad, aspect, near, far)
   const projGpu = mat4PerspectiveGpu(fovRad, aspect, near, far)
+  projGl[8] = shift
+  projGpu[8] = shift
   const viewProjGl = mat4Mul(projGl, view)
   const viewProjGpu = mat4Mul(projGpu, view)
   const invViewProjGl = mat4Invert(viewProjGl) ?? viewProjGl
@@ -476,14 +542,14 @@ const addHardwareShadow = (
   )
 }
 
-const addCabinetWood = (mb: MeshBuilder, layout: RackLayoutSpec): void => {
+const addCabinetWood = (mb: MeshBuilder, layout: RackLayoutSpec, serviceBay: boolean): void => {
   const hw = layout.chassisHalfW
   const hh = layout.chassisHalfH
 
   for (const side of [-1, 1]) {
     addWoodCheek(mb, side * (hw + 0.15), hh + 0.015, layout.chassisBackZ)
 
-    for (const z of [-5.95, 0.85]) {
+    for (const z of serviceBay ? [0.85] : [-5.95, 0.85]) {
       addBeveledBox(mb, {
         x0: side * 7.8 - 0.35,
         x1: side * 7.8 + 0.35,
@@ -526,15 +592,14 @@ const addCabinetWood = (mb: MeshBuilder, layout: RackLayoutSpec): void => {
   })
 
   const steel: RgbColor = [0.22, 0.235, 0.25]
-  const lidY = (z: number) => hh + 0.025 - z * 0.06
 
   const deck = (x0: number, x1: number, z0: number, z1: number) => {
     addFlatQuad(
       mb,
-      vec3(x0, lidY(z1), z1),
-      vec3(x1, lidY(z1), z1),
-      vec3(x1, lidY(z0), z0),
-      vec3(x0, lidY(z0), z0),
+      vec3(x0, deckY(z1), z1),
+      vec3(x1, deckY(z1), z1),
+      vec3(x1, deckY(z0), z0),
+      vec3(x0, deckY(z0), z0),
       MatId.darkAnodized,
       steel
     )
@@ -550,8 +615,8 @@ const addCabinetWood = (mb: MeshBuilder, layout: RackLayoutSpec): void => {
     mb,
     vec3(-hw, hh, layout.chassisFrontZ),
     vec3(hw, hh, layout.chassisFrontZ),
-    vec3(hw, lidY(lipZ), lipZ),
-    vec3(-hw, lidY(lipZ), lipZ),
+    vec3(hw, deckY(lipZ), lipZ),
+    vec3(-hw, deckY(lipZ), lipZ),
     MatId.darkAnodized,
     steel
   )
@@ -571,10 +636,10 @@ const addCabinetWood = (mb: MeshBuilder, layout: RackLayoutSpec): void => {
     const z = back + 0.21
     addFlatQuad(
       mb,
-      vec3(-5.6, lidY(z), z),
-      vec3(5.6, lidY(z), z),
-      vec3(5.6, lidY(z) - 0.085, z + 0.045),
-      vec3(-5.6, lidY(z) - 0.085, z + 0.045),
+      vec3(-5.6, deckY(z), z),
+      vec3(5.6, deckY(z), z),
+      vec3(5.6, deckY(z) - 0.085, z + 0.045),
+      vec3(-5.6, deckY(z) - 0.085, z + 0.045),
       MatId.darkAnodized,
       [0.11, 0.125, 0.14]
     )
@@ -833,7 +898,8 @@ const layoutDetail = (layout: RackLayoutSpec): HardwareDetail => (layout.mode ==
 
 export const buildStaticHardwareMesh = (
   layout: RackLayoutSpec = LandscapeLayout,
-  detail = layoutDetail(layout)
+  detail = layoutDetail(layout),
+  serviceBay = false
 ): MeshData => {
   const mb = createMeshBuilder(16_384, 32_768, detail)
   const darkMetal: RgbColor = [0.13, 0.15, 0.18]
@@ -1078,7 +1144,20 @@ export const buildStaticHardwareMesh = (
   )
 
   if (layout.mode === "landscape") {
-    addCabinetWood(mb, layout)
+    addCabinetWood(mb, layout, serviceBay)
+
+    if (serviceBay) {
+      addServiceBay(mb)
+      addFlatQuad(
+        mb,
+        vec3(hw, hh, -6.6),
+        vec3(-hw, hh, -6.6),
+        vec3(-hw, hh + 0.421, -6.6),
+        vec3(hw, hh + 0.421, -6.6),
+        MatId.darkAnodized,
+        darkMetal
+      )
+    }
   }
 
   addMagazine(mb, layout)
@@ -1101,6 +1180,7 @@ export interface DynamicHardwareState {
   readonly opaqueBuilder: MeshBuilder
   readonly transparentBuilder: MeshBuilder
   readonly lastWiredTo: Record<CableId, string>
+  servicePose: string
   moving: boolean
   mobileFrame: {
     readonly layout: RackLayoutSpec
@@ -1137,6 +1217,7 @@ export const createDynamicHardwareState = (): DynamicHardwareState => ({
   opaqueBuilder: createMeshBuilder(16_384, 32_768),
   transparentBuilder: createMeshBuilder(4096, 8192),
   lastWiredTo: { orange: "", cyan: "" },
+  servicePose: "",
   moving: true,
   mobileFrame: null,
   restingFrame: null,
@@ -2152,15 +2233,6 @@ const addDynamicPushButtons = (
     }
   }
 
-  emitButton({
-    id: layout.guideButton.id,
-    rect: layout.guideButton.rect,
-    baseZ: layout.guideButton.z,
-    latched: state.guideOpen === true,
-    bodyColor: state.guideOpen === true ? activeKeyBody : darkKeyBody,
-    bezelColor: headerBezel,
-  })
-
   if (layout.mobileCodeButton !== null) {
     emitButton({
       id: layout.mobileCodeButton.id,
@@ -2216,7 +2288,6 @@ const meshStateFields = [
   "singleBias",
   "traceScope",
   "audioEnabled",
-  "guideOpen",
   "mobileCodeOpen",
   "selectedOutput",
   "hoveredCartridge",
@@ -2236,7 +2307,12 @@ const sameDialHardware = (a: RackSceneState, b: RackSceneState) =>
   a.budgetLimit === b.budgetLimit && a.samples === b.samples && a.run === b.run
 
 const sameSheets = (a: RackSceneState, b: RackSceneState) =>
-  a.badgePoses === b.badgePoses && a.noteIndex === b.noteIndex && a.noteLift === b.noteLift && a.notePeel === b.notePeel
+  a.ownerLift === b.ownerLift &&
+  a.serviceLift === b.serviceLift &&
+  a.badgePoses === b.badgePoses &&
+  a.noteIndex === b.noteIndex &&
+  a.noteLift === b.noteLift &&
+  a.notePeel === b.notePeel
 
 const sameUnderPaper = (a: RackSceneState, b: RackSceneState) =>
   a.noteIndex === b.noteIndex && a.notePeel === b.notePeel
@@ -2263,6 +2339,8 @@ const addSheets = (ob: MeshBuilder, tb: MeshBuilder, state: RackSceneState, layo
 
   const noteIndex = state.noteIndex ?? 0
   const notePeel = state.notePeel ?? 0
+  const slide = 5.1 * smootherStep((state.launchingCartridge?.insertProgress ?? 0) / 0.55)
+  addManuals(ob, tb, state.ownerLift ?? 0, state.serviceLift ?? 0, slide)
   const noteLift = state.noteLift ?? 0
   addPaperSheet(tb, 0, noteLift, notePeel, true, noteIndex)
   addPaperSheet(ob, 0, noteLift, notePeel, false, noteIndex)
@@ -2491,13 +2569,28 @@ const buildMobileHardware = (
   return meshes
 }
 
+const updateServicePose = (dyn: DynamicHardwareState, state: RackSceneState, doorOpen?: number) => {
+  const signals = pcbSignals(state.pcbState)
+
+  const pose =
+    doorOpen === undefined ? "" : [doorOpen, signals.frozen, signals.forked, signals.alarm, signals.webhook].join("|")
+
+  if (dyn.servicePose !== pose) {
+    dyn.servicePose = pose
+    dyn.restingFrame = null
+  }
+}
+
 export const buildDynamicHardwareMeshes = (
   dyn: DynamicHardwareState,
   state: RackSceneState,
   dtSec: number,
   layout: RackLayoutSpec = getRackLayout(state.layoutMode ?? "landscape"),
-  detail = layoutDetail(layout)
+  detail = layoutDetail(layout),
+  doorOpen = state.chassisOpen === true ? 1 : undefined
 ): DynamicHardwareMeshes => {
+  updateServicePose(dyn, state, doorOpen)
+
   if (dyn.opaqueBuilder.detail !== detail) {
     dyn.opaqueBuilder.detail = detail
     dyn.transparentBuilder.detail = detail
@@ -2555,6 +2648,10 @@ export const buildDynamicHardwareMeshes = (
   addSelectionRings(ob, state, layout)
   addDynamicCablesAndPlugs(dyn, ob, state, dtSec, layout)
 
+  if (doorOpen !== undefined) {
+    addServiceHardware(ob, tb, doorOpen, state.pcbState)
+  }
+
   const prefix = { opaque: ob.build(), transparent: tb.build() }
   const dial = addDialHardware(dyn, state, layout)
   const meshes = { opaque: ob.build(prefix.opaque), transparent: tb.build(prefix.transparent) }
@@ -2567,11 +2664,12 @@ export const buildDynamicHardwareMeshes = (
 }
 
 export type PickResult3D =
+  | { readonly kind: "pcb-part"; readonly part: PcbPart }
   | { readonly kind: "badge"; readonly badge: Badge }
   | { readonly kind: "jack"; readonly jackId: JackId }
   | { readonly kind: "knob"; readonly knobId: "limit" | "samples" }
   | { readonly kind: "audioToggle" }
-  | { readonly kind: "guideToggle" }
+  | { readonly kind: ManualId }
   | { readonly kind: "mobileCodeToggle" }
   | { readonly kind: "mobileProgramCycle" }
   | { readonly kind: "programTab"; readonly programId: ProgramId }
@@ -2667,10 +2765,6 @@ const pickPanelControls3D = (ray: Ray3, layout: RackLayoutSpec): PickResult3D | 
     return { kind: "traceScopeToggle" }
   }
 
-  if (hitButtonBox(ray, layout.guideButton.rect, layout.guideButton.z, pad)) {
-    return { kind: "guideToggle" }
-  }
-
   if (
     layout.mobileCodeButton !== null &&
     hitButtonBox(ray, layout.mobileCodeButton.rect, layout.mobileCodeButton.z, pad)
@@ -2723,10 +2817,26 @@ export const pickScene3D = (
   width: number,
   height: number,
   _cartridgeLifts: readonly number[],
-  layout: RackLayoutSpec = LandscapeLayout
+  layout: RackLayoutSpec = LandscapeLayout,
+  rearOrbit = 0,
+  doorOpen = 0,
+  ownerLift = 0,
+  serviceLift = 0
 ): PickResult3D => {
   const ray = screenRay(invViewProj, px, py, width, height)
 
+  if (rearOrbit > 0.7) {
+    const part = pickServiceHardware(ray, doorOpen)
+
+    return part === null ? { kind: "none" } : { kind: "pcb-part", part }
+  }
+
+  const manual = layout.mode === "landscape" ? pickManual(ray, ownerLift, serviceLift) : null
+
+  return manual === null ? pickFrontHardware(ray, layout) : { kind: manual }
+}
+
+const pickFrontHardware = (ray: Ray3, layout: RackLayoutSpec): PickResult3D => {
   let bestJack: JackId | null = null
   let bestJackT = Infinity
 
@@ -2910,6 +3020,38 @@ const separateBranchTouchTargets = (controls: Map<string, ScreenBox>, layout: Ra
   controls.set(layout.branchButtons.astar.id, { ...astar, top: astar.top + shift, cy: astar.cy + shift })
 }
 
+const projectHeader = (
+  controls: Map<string, ScreenBox>,
+  viewProj: Float32Array,
+  width: number,
+  height: number,
+  layout: RackLayoutSpec,
+  ownerLift: number,
+  serviceLift: number
+) => {
+  if (layout.programTabLayouts !== null) {
+    for (const pid of programIds) {
+      const b = layout.programTabLayouts[pid]
+      controls.set(
+        b.id,
+        projectWorldBox(
+          viewProj,
+          vec3(b.rect.x0, b.rect.y0, b.z),
+          vec3(b.rect.x1, b.rect.y1, b.z + PushButtonIdleHeight),
+          width,
+          height
+        )
+      )
+    }
+  }
+
+  if (layout.mode === "landscape") {
+    for (const book of manuals) {
+      controls.set(book.id, manualBounds(book, viewProj, width, height, ownerLift, serviceLift))
+    }
+  }
+}
+
 export const projectUiAnchors = (
   viewProj: Float32Array,
   width: number,
@@ -2917,7 +3059,9 @@ export const projectUiAnchors = (
   _cartridgeLifts: readonly number[],
   layout: RackLayoutSpec = LandscapeLayout,
   noteLift = 0,
-  noteIndex = 0
+  noteIndex = 0,
+  ownerLift = 0,
+  serviceLift = 0
 ): ProjectedUiAnchors => {
   const glass = codeGlassRectOf(layout)
   const glassZ = layout.codeGlassZ + 0.02
@@ -2973,34 +3117,7 @@ export const projectUiAnchors = (
     }
   }
 
-  if (layout.programTabLayouts !== null) {
-    for (const pid of programIds) {
-      const b = layout.programTabLayouts[pid]
-      controls.set(
-        b.id,
-        projectWorldBox(
-          viewProj,
-          vec3(b.rect.x0, b.rect.y0, b.z),
-          vec3(b.rect.x1, b.rect.y1, b.z + PushButtonIdleHeight),
-          width,
-          height
-        )
-      )
-    }
-  }
-
-  controls.set(
-    layout.guideButton.id,
-    withTouchMin(
-      projectWorldBox(
-        viewProj,
-        vec3(layout.guideButton.rect.x0, layout.guideButton.rect.y0, layout.guideButton.z),
-        vec3(layout.guideButton.rect.x1, layout.guideButton.rect.y1, layout.guideButton.z + PushButtonIdleHeight),
-        width,
-        height
-      )
-    )
-  )
+  projectHeader(controls, viewProj, width, height, layout, ownerLift, serviceLift)
 
   if (layout.mobileCodeButton !== null) {
     controls.set(

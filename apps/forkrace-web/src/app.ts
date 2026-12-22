@@ -16,7 +16,6 @@ import { comparisonOf } from "#domain/comparison"
 import { playbackOf } from "#domain/playback"
 import { scenarioIds, scenarioMeta } from "#domain/scenario-catalog"
 import { Race } from "#queries/race"
-import { Bench, BenchAudio } from "#services/bench-audio"
 import { ForkraceWebMcp } from "#webmcp/forkrace-web-mcp"
 import { webMcpStateOf } from "#webmcp/project-state"
 
@@ -90,16 +89,6 @@ const Workbench = AppDef.fragment((h, model: AppModel, queries: AppQueries) => {
       ? comparisonOf(report, proof.run.report, model.scheduleKey)
       : null
 
-  const verified = model.comparing ? proof.run?.report : report
-
-  const proven =
-    verified !== null &&
-    verified !== undefined &&
-    !verified.truncated &&
-    !verified.capped &&
-    verified.incidents === 0 &&
-    (model.comparing || pr === "fixed" || shown.run?.edited === true)
-
   const safe = report !== null && !report.capped && !report.truncated && report.incidents === 0
 
   return Tabs(h, {
@@ -114,42 +103,41 @@ const Workbench = AppDef.fragment((h, model: AppModel, queries: AppQueries) => {
             .attrs({ id: "console", "data-tape": tape, "data-pr": pr, "data-mode": model.comparing ? "compare" : pr })
         )
         .children(
-          h.header.class("bar").children(
-            DemosLink(h, AppMessage.ClickedDemosLink()),
-            h.div
-              .class("brand")
-              .children(
-                BrandMark(h),
-                h.span.class("wordmark").children("ForkRace"),
-                h.span.class("brand-by").children("ForkScript")
-              ),
-            h.nav
-              .class("scenarios")
-              .children(
-                tapes
-                  .list(h.div.class("tape-tabs").attr("aria-label", "Scenarios"))
-                  .children(
-                    scenarioIds.map((id) =>
-                      tapes
-                        .tab({ element: h.button.key(id).attr("data-tape", id), value: id })
-                        .children(
-                          h.span.class("tape-num").children(scenarioMeta[id].number),
-                          " ",
-                          h.span.class("tape-name").children(scenarioMeta[id].name)
-                        )
+          h.header
+            .class("bar")
+            .children(
+              DemosLink(h, AppMessage.ClickedDemosLink()),
+              h.div
+                .class("brand")
+                .children(
+                  BrandMark(h),
+                  h.span.class("wordmark").children("ForkRace"),
+                  h.span.class("brand-by").children("ForkScript")
+                ),
+              h.nav
+                .class("scenarios")
+                .children(
+                  tapes
+                    .list(h.div.class("tape-tabs").attr("aria-label", "Scenarios"))
+                    .children(
+                      scenarioIds.map((id) =>
+                        tapes
+                          .tab({ element: h.button.key(id).attr("data-tape", id), value: id })
+                          .children(
+                            h.span.class("tape-num").children(scenarioMeta[id].number),
+                            " ",
+                            h.span.class("tape-name").children(scenarioMeta[id].name)
+                          )
+                      )
                     )
-                  )
-              ),
-            h.div.class("bar-tools").children(
-              h.button
-                .class("key", "sound-key")
-                .attrs({ type: "button", id: "sound", "aria-pressed": model.muted ? "false" : "true" })
-                .on("click", AppMessage.ToggledSound())
-                .children(Icon(h, model.muted ? "muted" : "sound"), model.muted ? "Muted" : "Sound"),
-              EngineDialog(h, model.engineOpen, report, pair?.broken ?? playback, pair),
-              GuideDialog(h, model)
-            )
-          ),
+                ),
+              h.div
+                .class("bar-tools")
+                .children(
+                  EngineDialog(h, model.engineOpen, report, pair?.broken ?? playback, pair),
+                  GuideDialog(h, model)
+                )
+            ),
           h.p
             .class("premise-strip")
             .id("forkscript-premise")
@@ -161,15 +149,6 @@ const Workbench = AppDef.fragment((h, model: AppModel, queries: AppQueries) => {
             ),
           h.main
             .id("main")
-            .onMount(
-              BenchAudio({
-                muted: model.muted,
-                schedule: `${tape}-${pr}-${playback?.scheduleKey ?? ""}`,
-                tick: playback?.tick ?? -1,
-                fault: playback?.event?.kind === "fault",
-                proven,
-              })
-            )
             .children(
               scenarioIds.map((id) =>
                 tapes
@@ -239,4 +218,4 @@ export const AppNoDeps = AppDef.make({
       ),
 })
 
-export const App = AppNoDeps.pipe(Component.provide([Race.layer, Bench.layer]))
+export const App = AppNoDeps.pipe(Component.provide([Race.layer]))

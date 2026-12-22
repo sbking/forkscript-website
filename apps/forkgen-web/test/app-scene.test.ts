@@ -21,7 +21,6 @@ import type { SheetId } from "#domain/sheet"
 import type { SolveReport } from "#domain/solve"
 
 import { AppNoDeps } from "../src/app.ts"
-import { PlotterAudio } from "../src/services/plotter-audio.ts"
 import { SolverClient } from "../src/services/solver-client.ts"
 import { generatorCode } from "../src/services/solver-engine.ts"
 import { SheetWorkspaceMessage } from "../src/sheet-workspace-message.ts"
@@ -64,7 +63,6 @@ const open = (
     const props = workspaceProps(sheet, seed, overrides)
     const s = yield* HtmlScene.make(SheetWorkspaceNoDeps, props)
     s.expectMount(ReplayKeys({}))
-      .expectMount(PlotterAudio({ muted: false, status: "solving", trace: "", position: -1 }))
       .expectMount(webMcpMountAt(props))
       .loaded("initial", report)
       .expectMount(PlateReadout({}))
@@ -689,7 +687,6 @@ layer(TestServices, { timeout: "120 seconds", excludeTestServices: true })("Work
         const props = workspaceProps("roster", defaultSeed + 1, { draft: broken, code: broken, tab: "code" })
         const s = yield* HtmlScene.make(SheetWorkspaceNoDeps, props)
         s.expectMount(ReplayKeys({}))
-          .expectMount(PlotterAudio({ muted: false, status: "solving", trace: "", position: -1 }))
           .expectMount(webMcpMountAt(props))
           .loadFailed("initial", error)
           .expect(byId("status-badge"))

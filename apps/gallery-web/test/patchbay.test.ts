@@ -779,7 +779,6 @@ describe("Patchbay truthfulness", () => {
       singleBias: "step",
       traceScope: true,
       audioEnabled: true,
-      guideOpen: false,
       mobileCodeOpen: false,
       run: null,
     }
@@ -921,8 +920,8 @@ describe("Patchbay truthfulness", () => {
     })
   )
 
-  it("exposes valid normalized hit zones across all 4 Sharpie Post-it notes", () => {
-    assert.strictEqual(PostitNoteCount, 4)
+  it("exposes valid normalized hit zones across all 3 Sharpie Post-it notes", () => {
+    assert.strictEqual(PostitNoteCount, 3)
 
     const allHrefs: string[] = []
 

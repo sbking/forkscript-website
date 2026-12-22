@@ -14,7 +14,7 @@ import type { GatewayConfig } from "../gateway/config.ts"
 import { createGateway } from "../gateway/gateway.ts"
 import { acquireMounts } from "../gateway/mounts.ts"
 import type { LoadApp } from "../gateway/mounts.ts"
-import { readyPath, routes } from "../gateway/routes.ts"
+import { apps, readyPath, routes } from "../gateway/routes.ts"
 import { listen } from "../gateway/server.ts"
 import { loopback, probe } from "../probe.ts"
 
@@ -122,7 +122,7 @@ describe("HTTP gateway", () => {
     })
   )
 
-  it.effect("cold HEAD then GET serves the complete representation on all eleven mounts", () =>
+  it.effect("cold HEAD then GET serves the complete representation on all twelve routes", () =>
     Effect.gen(function* coldHead() {
       const { url, seen } = yield* testSite()
 
@@ -350,8 +350,8 @@ describe("HTTP gateway", () => {
       const { url, seen } = yield* testSite()
       const good = yield* probe(url, readyPath)
       assert.strictEqual(good.status, 200)
-      assert.strictEqual(good.body.toString(), '{"ok":true,"mounts":11}')
-      assert.lengthOf(seen, 11)
+      assert.strictEqual(good.body.toString(), '{"ok":true,"mounts":12}')
+      assert.lengthOf(seen, 12)
 
       const badSite = yield* boot(
         fixture((request) => Promise.resolve(html(request.url.endsWith("/forkgen/") ? "" : page("ready"))))
@@ -359,7 +359,7 @@ describe("HTTP gateway", () => {
 
       const bad = yield* probe(badSite.url, readyPath)
       assert.strictEqual(bad.status, 503)
-      assert.strictEqual(bad.body.toString(), '{"ok":false,"mounts":10}')
+      assert.strictEqual(bad.body.toString(), '{"ok":false,"mounts":11}')
 
       const brokenFlow = yield* boot(
         fixture(() => Promise.resolve(html(page("shell").replace("prompt-question", "failure"))))
@@ -407,7 +407,7 @@ describe("gateway lifetime", () => {
       ).pipe(Effect.scoped, Effect.flip)
 
       assert.propertyVal(error, "port", port)
-      assert.deepStrictEqual(closed, routes.map((route) => route.name).toReversed())
+      assert.deepStrictEqual(closed, apps.map((route) => route.name).toReversed())
       assert.strictEqual((yield* probe(url, "/")).status, 200)
     })
   )

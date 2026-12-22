@@ -18,7 +18,22 @@ export default Alchemy.Stack(
   { providers: Cloudflare.providers(), state: Alchemy.localState() },
   Effect.gen(function* website() {
     const stage = yield* Alchemy.Stage
-    const worker = yield* Cloudflare.Worker("Website", workerProps(stage))
+
+    const invoices = yield* Cloudflare.R2.Bucket(
+      "Invoices",
+      stage === "prod" ? { name: "forkscript-alchemy-invoices" } : {}
+    )
+
+    const signingKey = yield* Alchemy.makeRandom("WorkbenchSigningKey")
+
+    const worker = yield* Cloudflare.Worker("Website", {
+      ...workerProps(stage),
+      env: {
+        INVOICES: invoices,
+        WORKBENCH_DO: Cloudflare.DurableObject("Workbench", { storage: "sqlite" }),
+        WORKBENCH_KEY: signingKey,
+      },
+    })
 
     return { url: worker.url }
   })

@@ -10,7 +10,6 @@ import { playbackOf, scheduleKeyOf } from "#domain/playback"
 import { RaceFailed } from "#domain/race"
 import type { RaceRun } from "#domain/race"
 import { scenarioMeta } from "#domain/scenario-catalog"
-import { BenchAudio } from "#services/bench-audio"
 
 import { AppNoDeps } from "../src/app.ts"
 import { AppRoute } from "../src/routes.ts"
@@ -32,9 +31,6 @@ const startScene = (run: RaceRun) =>
       .toHaveText("Exploring…")
       .expect(byId("outcomes"))
       .toHaveAttribute("data-waiting", "true")
-      .expectMount(
-        BenchAudio({ muted: false, schedule: `${scenario}-${variant}-`, tick: -1, fault: false, proven: false })
-      )
       .loaded("race", run)
       .expectMount(FollowPlayhead({ tick: playback.tick, key: playback.scheduleKey }))
 
@@ -286,7 +282,6 @@ layer(BundledRaces.layer, { excludeTestServices: true })("ForkRace workbench", (
     Effect.gen(function* failRace() {
       const scene = yield* HtmlScene.make(AppNoDeps, { route: labAt() })
       scene
-        .expectMount(BenchAudio({ muted: false, schedule: "checkout-buggy-", tick: -1, fault: false, proven: false }))
         .loadFailed("race", new RaceFailed({ line: 4, message: "Could not run the handler" }))
         .expect(Locator.className("monitor-message"))
         .toHaveText(/Run failed on line 4/u)

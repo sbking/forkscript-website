@@ -5,6 +5,7 @@ import { Effect, Match, Queue, Schema, Stream } from "effect"
 import { BadgeSchema, badgeTitles } from "#domain/badges"
 import type { WorkId } from "#domain/catalog"
 import { workById, works, WorkIdSchema } from "#domain/catalog"
+import { CargoInstallCommand, ForkScriptRepository, NpmInstallCommand } from "#domain/install"
 import type {
   CodeScreenTab,
   JackId,
@@ -57,6 +58,7 @@ import {
 import type { CodeToken, HighlightedLine, SignalTapKind } from "#domain/syntax"
 import { highlightTypeScript } from "#domain/syntax"
 
+import { PcbStateSchema } from "../alchemy/state.ts"
 import type { CopyTarget, FoleyCue } from "../app-message.ts"
 import { CopyTargetSchema, FoleyCueSchema, NotePeelDurationMs } from "../app-message.ts"
 import { handlerSources, programSources } from "../guest/patchbay.guest.bundle.ts"
@@ -85,8 +87,10 @@ import {
   reconcileGalleryHistoryAfterReturn,
   requestLiveCrtReturn,
 } from "../render/rack3d/live-crt.ts"
+import type { ManualId } from "../render/rack3d/manuals.ts"
 import { computeCssMatrix3d } from "../render/rack3d/math3d.ts"
 import type { ScreenBox } from "../render/rack3d/math3d.ts"
+import type { PcbPart } from "../render/rack3d/pcb-geometry.ts"
 import { getPostitHitZones, PostitNoteCount } from "../render/rack3d/postit-art.ts"
 import type { PostitHitZone } from "../render/rack3d/postit-art.ts"
 import type { RackProfile } from "../render/rack3d/renderer.ts"
@@ -94,11 +98,13 @@ import { createRack3dRenderer, createRackFramePacer } from "../render/rack3d/ren
 import type { CableDrag3D, LaunchingCartridge3D, ProjectedUiAnchors, RackSceneState } from "../render/rack3d/scene.ts"
 import { cartridgeSlotEntryProgress, nearestCompatibleJack3D, selectNotePage } from "../render/rack3d/scene.ts"
 import { createBadgeMotion } from "./badge-motion.ts"
-import { CargoInstallCommand, NpmInstallCommand } from "./spec-plate.ts"
+
+const PcbPartSchema = Schema.Literals(["u1", "u2", "j1", "y1", "j2", "door"])
 
 const LayoutModeSchema = Schema.Literals(["landscape", "portrait"])
 
 const Rack3dGesture = UiSchema.TaggedEnum({
+  ActivatedPart: { part: PcbPartSchema },
   GrabbedPlug: {},
   Connected: { from: OutputJackIdSchema, to: InputJackIdSchema },
   Disconnected: { cableId: CableIdSchema },
@@ -106,6 +112,7 @@ const Rack3dGesture = UiSchema.TaggedEnum({
   ChangedBudgetLimit: { value: Schema.Int },
   ChangedSamples: { value: Schema.Int },
   ToggledAudio: {},
+  OpenedAlchemyChassis: {},
   ToggledGuide: {},
   ClosedGuide: {},
   SteppedGuide: { delta: Schema.Int },
@@ -142,6 +149,8 @@ const isProgramId = Schema.is(ProgramIdSchema)
 const isWorkId = Schema.is(WorkIdSchema)
 
 const Rack3dMountArgs = {
+  chassisOpen: Schema.Boolean,
+  pcbState: PcbStateSchema,
   layoutMode: LayoutModeSchema,
   programId: ProgramIdSchema,
   wiring: PatchWiringSchema,
@@ -169,6 +178,29 @@ const Rack3dMountArgs = {
   launchSeq: Schema.Int,
   cartridgeRequest: Schema.NullOr(WorkIdSchema),
   cartridgeRequestSeq: Schema.Int,
+}
+
+const stepManualLift = (
+  spring: { value: number; velocity: number },
+  hovered: boolean,
+  dt: number,
+  reduced: boolean
+) => {
+  const target = hovered && !reduced ? 1 : 0
+  const error = spring.value - target
+  const omega = 24
+  const slope = spring.velocity + omega * error
+  const decay = Math.exp(-omega * dt)
+
+  if (reduced || (Math.abs(error) < 0.0005 && Math.abs(spring.velocity) < 0.01)) {
+    spring.value = target
+    spring.velocity = 0
+
+    return
+  }
+
+  spring.value = target + (error + slope * dt) * decay
+  spring.velocity = (spring.velocity - omega * slope * dt) * decay
 }
 
 const preventContextMenu = (event: MouseEvent): void => {
@@ -1071,6 +1103,13 @@ const syncDomAnchors = (
     }
   }
 
+  const owner = anchors.controls.get("owner-manual")
+  const cue = cachedElement(stage, cache, "rtfm")
+
+  if (owner && cue && !isPortrait && !stage.classList.contains("inspecting")) {
+    writeTransformPoint(cache, "rtfm", cue, owner.left - 12, Math.max(23, owner.top - 1))
+  }
+
   syncCrtStepOverlay(stage, cache, anchors, isPortrait, stepOverlayHidden)
 
   if (guideOpen) {
@@ -1329,6 +1368,9 @@ const MountRack3dCanvas = Mount.makeStream(
         let noteIndex = 0
         let notePeel = 0
         let peeling = false
+        let hoveredManual: ManualId | null = null
+        const ownerLift = { value: 0, velocity: 0 }
+        const serviceLift = { value: 0, velocity: 0 }
         let noteLift = 0
         let noteLiftVelocity = 0
         let notePeelHover = false
@@ -1425,6 +1467,8 @@ const MountRack3dCanvas = Mount.makeStream(
             assertGalleryRootAndTitle()
           }
         }
+
+        let pressedPart: PcbPart | null = null
 
         let orbitDrag: {
           readonly startX: number
@@ -1666,6 +1710,9 @@ const MountRack3dCanvas = Mount.makeStream(
           noteLift,
           notePeelHover: peeling ? false : notePeelHover,
           noteCopied: args.copiedTarget,
+          chassisOpen: args.chassisOpen,
+          pcbState: args.pcbState,
+          chassisDrawerOffset: args.layoutMode === "portrait" ? 0 : 1,
           layoutMode: args.layoutMode,
           programId: args.programId,
           wiring: args.wiring,
@@ -1675,7 +1722,8 @@ const MountRack3dCanvas = Mount.makeStream(
           singleBias: sceneBiasOf(args.singleBias),
           traceScope: args.traceScope,
           audioEnabled: args.audioEnabled,
-          guideOpen: args.guideOpen,
+          ownerLift: ownerLift.value,
+          serviceLift: serviceLift.value,
           mobileCodeOpen: args.mobileCodeOpen,
           selectedOutput: args.selectedOutput,
           hoveredCartridge: args.hoveredCartridge,
@@ -1819,6 +1867,8 @@ const MountRack3dCanvas = Mount.makeStream(
             stepNoteLift(notePeelHover ? 1 : 0, dtSec)
           }
 
+          stepManualLift(ownerLift, hoveredManual === "owner-manual", dtSec, args.reducedMotion)
+          stepManualLift(serviceLift, hoveredManual === "service-manual", dtSec, args.reducedMotion)
           const badgePoses = badgeMotion.step(args.activeBadge, args.reducedMotion, dtSec)
           const anchors = selectNotePage(renderer.render({ ...sceneStateOf(clock), badgePoses }, dtSec), noteIndex)
           lastAnchors = anchors
@@ -2338,8 +2388,13 @@ const MountRack3dCanvas = Mount.makeStream(
             return true
           }
 
-          if (hit.kind === "guideToggle") {
-            triggerButtonPulse("guide-toggle")
+          if (hit.kind === "service-manual") {
+            Queue.offerUnsafe(queue, Rack3dGesture.OpenedAlchemyChassis())
+
+            return true
+          }
+
+          if (hit.kind === "owner-manual") {
             Queue.offerUnsafe(queue, Rack3dGesture.ToggledGuide())
 
             return true
@@ -2510,6 +2565,14 @@ const MountRack3dCanvas = Mount.makeStream(
             return
           }
 
+          if (args.chassisOpen) {
+            const hit = renderer.pick(local.x, local.y)
+            pressedPart = hit.kind === "pcb-part" ? hit.part : null
+            beginOrbit(event)
+
+            return
+          }
+
           if (handleDomHitDown(event.target, local, event)) {
             return
           }
@@ -2537,8 +2600,25 @@ const MountRack3dCanvas = Mount.makeStream(
           }
         }
 
+        const hoverManual = (id: ManualId | null) => {
+          if (id === hoveredManual) {
+            return
+          }
+
+          hoveredManual = id
+          canvas.style.cursor = id === null ? "" : "pointer"
+
+          if (id !== null) {
+            playFoley("paper-hover", null)
+          }
+
+          requestRender()
+        }
+
         const updateHoverPick = (local: { readonly x: number; readonly y: number }, target: EventTarget | null) => {
-          if (liveSession !== null) {
+          if (liveSession !== null || args.guideOpen || (target instanceof Element && target.closest("#rtfm"))) {
+            hoverManual(null)
+
             return
           }
 
@@ -2551,11 +2631,13 @@ const MountRack3dCanvas = Mount.makeStream(
               target.closest("#postit-controls") !== null)
           ) {
             lastRawCartHit = null
+            hoverManual(null)
 
             return
           }
 
           const hit = renderer.pick(local.x, local.y)
+          hoverManual(hit.kind === "owner-manual" || hit.kind === "service-manual" ? hit.kind : null)
 
           if (hit.kind === "crt") {
             const traceId = renderer.pickCrtTrace(hit.u, hit.v, sceneStateOf(lastClock))
@@ -2586,19 +2668,7 @@ const MountRack3dCanvas = Mount.makeStream(
           }
         }
 
-        const onPointerMove = (event: PointerEvent) => {
-          badgeMotion.point(event)
-
-          if (args.activeBadge !== null) {
-            return
-          }
-
-          const local = toLocal(event)
-
-          if (shouldApplyRackParallax(event.pointerType)) {
-            renderer.setPointerParallax((local.x / local.w) * 2 - 1, (local.y / local.h) * 2 - 1)
-          }
-
+        const updatePeelHover = (event: PointerEvent) => {
           const hoveringPeel =
             !peeling &&
             !args.guideOpen &&
@@ -2615,10 +2685,36 @@ const MountRack3dCanvas = Mount.makeStream(
 
             requestRender()
           }
+        }
+
+        const onPointerMove = (event: PointerEvent) => {
+          badgeMotion.point(event)
+
+          if (args.activeBadge !== null) {
+            return
+          }
+
+          const local = toLocal(event)
+
+          if (args.chassisOpen && orbitDrag === null) {
+            canvas.style.cursor = renderer.pick(local.x, local.y).kind === "pcb-part" ? "pointer" : "grab"
+
+            return
+          }
+
+          if (!args.chassisOpen && shouldApplyRackParallax(event.pointerType)) {
+            renderer.setPointerParallax((local.x / local.w) * 2 - 1, (local.y / local.h) * 2 - 1)
+          }
+
+          updatePeelHover(event)
 
           const samePointer = activePointerId === null || event.pointerId === activePointerId
 
           if (orbitDrag !== null && samePointer) {
+            if (Math.hypot(event.clientX - orbitDrag.startX, event.clientY - orbitDrag.startY) > 6) {
+              pressedPart = null
+            }
+
             const dx = (event.clientX - orbitDrag.startX) / local.w
             const dy = (event.clientY - orbitDrag.startY) / local.h
             renderer.setOrbitOffset(orbitDrag.startYaw + dx * 0.65, orbitDrag.startPitch + dy * 0.45)
@@ -2655,6 +2751,19 @@ const MountRack3dCanvas = Mount.makeStream(
           updateHoverPick(local, event.target)
         }
 
+        const releasePart = (event: PointerEvent, cancelled: boolean) => {
+          if (pressedPart && !cancelled && args.chassisOpen) {
+            const local = toLocal(event)
+            const hit = renderer.pick(local.x, local.y)
+
+            if (hit.kind === "pcb-part" && hit.part === pressedPart) {
+              Queue.offerUnsafe(queue, Rack3dGesture.ActivatedPart({ part: pressedPart }))
+            }
+          }
+
+          pressedPart = null
+        }
+
         const finishPointer = (event: PointerEvent, cancelled: boolean) => {
           if (heldButtonId !== null) {
             heldButtonId = null
@@ -2674,6 +2783,8 @@ const MountRack3dCanvas = Mount.makeStream(
               activePointerId = null
             }
           }
+
+          releasePart(event, cancelled)
 
           const finishedDrag = drag
           const pressedJack = downJack
@@ -2736,6 +2847,7 @@ const MountRack3dCanvas = Mount.makeStream(
 
         const onPointerLeave = (event: PointerEvent) => {
           badgeMotion.leave()
+          hoverManual(null)
 
           if (notePeelHover) {
             notePeelHover = false
@@ -2789,6 +2901,12 @@ const MountRack3dCanvas = Mount.makeStream(
         }
 
         const onKeyDown = (event: KeyboardEvent) => {
+          if (args.chassisOpen && event.key === "Escape") {
+            Queue.offerUnsafe(queue, Rack3dGesture.ActivatedPart({ part: "door" }))
+
+            return
+          }
+
           if (event.key === "Escape" && liveSession !== null && !args.guideOpen && !args.mobileCodeOpen) {
             event.preventDefault()
             invokeLiveReturn(false)
@@ -2852,6 +2970,10 @@ const MountRack3dCanvas = Mount.makeStream(
         }
 
         const onPageShow = () => {
+          if (args.chassisOpen) {
+            return
+          }
+
           pendingProgrammaticHistoryPop = 0
           pendingReturnHistoryAction = "none"
           clearHistoryVerifyRaf()
@@ -2919,6 +3041,24 @@ const MountRack3dCanvas = Mount.makeStream(
           })
         }
 
+        const resetChassisGesture = (next: typeof initial) => {
+          const open = next.chassisOpen
+
+          if (args.layoutMode !== next.layoutMode || open || next.guideOpen || next.launchWorkId !== null) {
+            hoverManual(null)
+          }
+
+          if (args.chassisOpen !== open) {
+            pressedPart = null
+            orbitDrag = null
+            lastRawCartHit = null
+            canvas.style.cursor = ""
+            renderer.setPointerParallax(0, 0)
+            renderer.setOrbitOffset(0, 0)
+            pendingCodeScale = true
+          }
+        }
+
         yield* Stream.runForEach(changes, (update) =>
           Effect.sync(() => {
             const nextArgs = currentLayoutArgs(update)
@@ -2939,6 +3079,8 @@ const MountRack3dCanvas = Mount.makeStream(
               domCache.elements.delete("crt-step-controls")
               domCache.boxes.delete("crt-step-controls")
             }
+
+            resetChassisGesture(nextArgs)
 
             args = nextArgs
 
@@ -2989,6 +3131,8 @@ const MountRack3dCanvas = Mount.makeStream(
 )
 
 export const Rack3dStagePropsSchema = Schema.Struct({
+  chassisOpen: Schema.Boolean,
+  pcbState: PcbStateSchema,
   layoutMode: LayoutModeSchema,
   programId: ProgramIdSchema,
   codeTab: CodeScreenTabSchema,
@@ -3037,6 +3181,7 @@ const Rack3dStageMessage = UiSchema.TaggedEnum({
   ClickedHostStyle: { style: HostStyleSchema },
   ClickedBadge: { badge: BadgeSchema },
   ClickedAudio: {},
+  ClickedServiceManual: {},
   ClickedGuide: {},
   DismissedGuide: {},
   SelectedGuideStep: { step: Schema.Int },
@@ -3063,6 +3208,7 @@ const Rack3dStageMessage = UiSchema.TaggedEnum({
 type Rack3dStageMessageType = typeof Rack3dStageMessage.Type
 
 export const Rack3dStageEvents = UiSchema.TaggedEnum({
+  ActivatedPart: { part: PcbPartSchema },
   GrabbedPlug: {},
   Connected: { from: OutputJackIdSchema, to: InputJackIdSchema },
   Disconnected: { cableId: CableIdSchema },
@@ -3070,6 +3216,7 @@ export const Rack3dStageEvents = UiSchema.TaggedEnum({
   ChangedBudgetLimit: { value: Schema.Int },
   ChangedSamples: { value: Schema.Int },
   ToggledAudio: {},
+  OpenedAlchemyChassis: {},
   ToggledGuide: {},
   ClosedGuide: {},
   ToggledMobileCode: {},
@@ -3650,8 +3797,8 @@ const tourStepMeta = (step: number, props: Rack3dStageProps): TourStepMeta => {
     return {
       indexLabel: "01 / 05",
       figLabel: "FIG. 01",
-      section: "01 · WHAT THE FORK?",
-      title: "What the Fork?",
+      section: "01 · OWNER'S MANUAL",
+      title: "OWNER'S MANUAL",
       body: "",
     }
   }
@@ -3762,7 +3909,7 @@ const noteHitControl = (
       id: `postit-${zone.id}`,
       "data-note-action": zone.id,
       "aria-label": label,
-      href: zone.href ?? "https://github.com/sbking/forkscript",
+      href: zone.href ?? ForkScriptRepository,
       target: "_blank",
       rel: "noopener noreferrer",
     })
@@ -4274,7 +4421,7 @@ const GuideOverlayView = (h: Html.H<Rack3dStageMessageType>, props: Rack3dStageP
       id: "guide-overlay",
       role: "dialog",
       "aria-modal": "false",
-      "aria-label": "What the Fork? Operating Manual",
+      "aria-label": "FORKSCRIPT OWNER'S MANUAL",
       "data-step": String(step + 1),
     })
     .children(
@@ -4307,7 +4454,7 @@ const GuideOverlayView = (h: Html.H<Rack3dStageMessageType>, props: Rack3dStageP
           h.span.class("manual-reg", "is-br").attr("aria-hidden", "true"),
           h.div.class("manual-orange-bar").attr("aria-hidden", "true"),
           h.div.class("guide-tour-top").children(
-            h.span.class("guide-tour-eyebrow").children("FORKSCRIPT · OPERATING MANUAL"),
+            h.span.class("guide-tour-eyebrow").children("FORKSCRIPT OWNER'S MANUAL"),
             h.div.class("manual-meta-right").children(
               h.span.class("manual-page-counter").children(meta.indexLabel),
               h.button
@@ -4315,7 +4462,7 @@ const GuideOverlayView = (h: Html.H<Rack3dStageMessageType>, props: Rack3dStageP
                 .attrs({
                   type: "button",
                   id: "guide-close-btn",
-                  "aria-label": "Close What the Fork? Operating Manual",
+                  "aria-label": "Close ForkScript Owner's Manual",
                 })
                 .on("click", Rack3dStageMessage.DismissedGuide())
                 .children(guideCloseLabel(isPortrait))
@@ -4325,7 +4472,7 @@ const GuideOverlayView = (h: Html.H<Rack3dStageMessageType>, props: Rack3dStageP
           h.div.class("guide-tour-footer").children(
             h.div
               .class("guide-step-pills")
-              .attrs({ role: "tablist", "aria-label": "Operating manual pages" })
+              .attrs({ role: "tablist", "aria-label": "Owner's Manual pages" })
               .children(
                 [0, 1, 2, 3, 4].map((idx) =>
                   h.button
@@ -4460,6 +4607,7 @@ export const Rack3dStage = Html.component({
     ClickedHostStyle: ($, { style }) => $.emit(Rack3dStageEvents.SelectedHostStyle({ style })),
     ClickedCodeTab: ($, { tab }) => $.emit(Rack3dStageEvents.SelectedCodeTab({ tab })),
     ClickedAudio: ($) => $.emit(Rack3dStageEvents.ToggledAudio()),
+    ClickedServiceManual: ($) => $.emit(Rack3dStageEvents.OpenedAlchemyChassis()),
     ClickedGuide: ($) => $.evolve({ guideStep: 0, guidePrevLimit: null }).emit(Rack3dStageEvents.ToggledGuide()),
     DismissedGuide: ($) => $.evolve({ guideStep: 0, guidePrevLimit: null }).emit(Rack3dStageEvents.ClosedGuide()),
     SelectedGuideStep: ($, { step }) => $.evolve({ guideStep: Math.max(0, Math.min(TourStepCount - 1, step)) }),
@@ -4524,6 +4672,7 @@ export const Rack3dStage = Html.component({
       }),
     Gesture: ($, { gesture }) =>
       Match.valueTags(gesture, {
+        ActivatedPart: ({ part }) => $.emit(Rack3dStageEvents.ActivatedPart({ part })),
         GrabbedPlug: () => $.emit(Rack3dStageEvents.GrabbedPlug()),
         Connected: ({ from, to }) => $.emit(Rack3dStageEvents.Connected({ from, to })),
         Disconnected: ({ cableId }) => $.emit(Rack3dStageEvents.Disconnected({ cableId })),
@@ -4531,6 +4680,7 @@ export const Rack3dStage = Html.component({
         ChangedBudgetLimit: ({ value }) => $.emit(Rack3dStageEvents.ChangedBudgetLimit({ value })),
         ChangedSamples: ({ value }) => $.emit(Rack3dStageEvents.ChangedSamples({ value })),
         ToggledAudio: () => $.emit(Rack3dStageEvents.ToggledAudio()),
+        OpenedAlchemyChassis: () => $.emit(Rack3dStageEvents.OpenedAlchemyChassis()),
         ToggledGuide: () => $.evolve({ guideStep: 0, guidePrevLimit: null }).emit(Rack3dStageEvents.ToggledGuide()),
         ClosedGuide: () => $.evolve({ guideStep: 0, guidePrevLimit: null }).emit(Rack3dStageEvents.ClosedGuide()),
         SteppedGuide: ({ delta }) =>
@@ -4599,7 +4749,7 @@ export const Rack3dStage = Html.component({
     )
 
     return h.div
-      .class("rack3d-stage", isPortrait && "is-portrait")
+      .class("rack3d-stage", isPortrait && "is-portrait", props.chassisOpen && "inspecting")
       .attrs({
         id: "rack-3d-stage",
         "data-layout": props.layoutMode,
@@ -4623,10 +4773,14 @@ export const Rack3dStage = Html.component({
           .attrs({
             id: "rack3d-canvas",
             role: "img",
-            "aria-label": "Interactive 3D ForkScript Eurorack Effect Patchbay",
+            "aria-label": props.chassisOpen
+              ? "Opened Alchemy PCB. Drag to orbit the board."
+              : "Interactive 3D ForkScript Eurorack Effect Patchbay",
           })
           .onMount(
             MountRack3dCanvas({
+              chassisOpen: props.chassisOpen,
+              pcbState: props.pcbState,
               layoutMode: props.layoutMode,
               programId: props.programId,
               wiring: props.wiring,
@@ -4660,7 +4814,57 @@ export const Rack3dStage = Html.component({
           .class("code-screen-3d", isPatched && "is-live")
           .attrs({ id: "code-screen-3d" })
           .children(...renderCodeScreenBody(h, props, "")),
+        h.button
+          .class("rack3d-hit", "rtfm")
+          .attrs({
+            type: "button",
+            id: "rtfm",
+            "aria-label": "RTFM — Open ForkScript Owner's Manual",
+            "aria-hidden": ariaBool(props.chassisOpen || isPortrait),
+            "aria-haspopup": "dialog",
+          })
+          .disabled(props.chassisOpen || isPortrait || props.guideOpen)
+          .on("click", Rack3dStageMessage.ClickedGuide())
+          .children(
+            h.span.children("RTFM"),
+            h.svg
+              .attrs({
+                viewBox: "0 0 64 28",
+                fill: "none",
+                stroke: "currentColor",
+                "stroke-width": "1.8",
+                "stroke-linecap": "round",
+                "stroke-linejoin": "round",
+                "aria-hidden": "true",
+              })
+              .children(h.path.attr("d", "M2 7C21 4 40 7 60 23M53 10Q57 19 61 24Q53 22 45 23"))
+          ),
         h.div.class("rack3d-controls").children(
+          h.div.class("manual-controls").children(
+            h.button
+              .class("rack3d-hit", "manual-trigger")
+              .attrs({
+                type: "button",
+                id: "owner-manual",
+                "aria-label": "Open ForkScript Owner's Manual",
+                "aria-hidden": ariaBool(props.chassisOpen),
+                "aria-haspopup": "dialog",
+              })
+              .disabled(props.chassisOpen || props.guideOpen)
+              .on("click", Rack3dStageMessage.ClickedGuide())
+              .children(h.span.children("Owner's Manual")),
+            h.button
+              .class("rack3d-hit", "manual-trigger")
+              .attrs({
+                type: "button",
+                id: "service-manual",
+                "aria-label": "Open Service & Repair Guide (flip chassis to 3D Alchemy PCB)",
+                "aria-hidden": ariaBool(props.chassisOpen),
+              })
+              .disabled(props.chassisOpen)
+              .on("click", Rack3dStageMessage.ClickedServiceManual())
+              .children(h.span.children("Service & Repair Guide"))
+          ),
           ...(isPortrait
             ? []
             : programIds.map((pid) => {
@@ -4692,18 +4896,6 @@ export const Rack3dStage = Html.component({
               })
               .on("click", Rack3dStageMessage.ClickedBadge({ badge }))
           ),
-          h.button
-            .key("guide-toggle")
-            .class("rack3d-hit", "rack3d-hit-btn")
-            .attrs({
-              type: "button",
-              id: "guide-toggle",
-              "aria-pressed": ariaBool(props.guideOpen),
-              "aria-label": props.guideOpen
-                ? "Close What the Fork? Operating Manual"
-                : "What the Fork? Operating Manual",
-            })
-            .on("click", Rack3dStageMessage.ClickedGuide()),
           isPortrait
             ? h.button
                 .key("mobile-code-toggle")

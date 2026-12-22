@@ -28,7 +28,6 @@ import { DesktopGlassIndices } from "./geometry.ts"
 import type { ChassisFontPreset, RackLayoutMode, RackLayoutSpec } from "./layout.ts"
 import {
   getRackLayout,
-  PostitTitles,
   PostitSize,
   resolveChassisFontPreset,
   woodFinishIndex,
@@ -46,7 +45,8 @@ import {
   paintPanelAtlasRegions,
   panelAtlasDirtyRects,
 } from "./panel-atlas.ts"
-import { paintSharpiePostit, renderPostitPaperPixels } from "./postit-art.ts"
+import { AlarmRegion, paintAlarm, paintPcbTexture, PcbHeight, PcbWidth, pcbSignals } from "./pcb-texture.ts"
+import { paintSharpiePostit, PostitNoteCount, renderPostitPaperPixels } from "./postit-art.ts"
 import type {
   DynamicHardwareMeshes,
   PickResult3D,
@@ -288,6 +288,8 @@ export const createUiAnchorProjector = () => {
     readonly width: number
     readonly height: number
     readonly mode: RackLayoutMode
+    readonly ownerLift: number
+    readonly serviceLift: number
     readonly noteLift: number
     readonly anchors: ProjectedUiAnchors
   } | null = null
@@ -298,7 +300,9 @@ export const createUiAnchorProjector = () => {
     height: number,
     cartridgeLifts: readonly number[],
     layout: RackLayoutSpec,
-    noteLift: number
+    noteLift: number,
+    ownerLift = 0,
+    serviceLift = 0
   ): ProjectedUiAnchors => {
     if (
       cached !== null &&
@@ -306,20 +310,35 @@ export const createUiAnchorProjector = () => {
       cached.width === width &&
       cached.height === height &&
       cached.noteLift === noteLift &&
+      cached.ownerLift === ownerLift &&
+      cached.serviceLift === serviceLift &&
       matrix.every((value, index) => value === viewProj[index])
     ) {
       return cached.anchors
     }
 
-    const anchors = projectUiAnchors(viewProj, width, height, cartridgeLifts, layout, noteLift)
+    const anchors = projectUiAnchors(
+      viewProj,
+      width,
+      height,
+      cartridgeLifts,
+      layout,
+      noteLift,
+      0,
+      ownerLift,
+      serviceLift
+    )
+
     matrix.set(viewProj)
-    cached = { width, height, mode: layout.mode, noteLift, anchors }
+    cached = { width, height, mode: layout.mode, noteLift, ownerLift, serviceLift, anchors }
 
     return anchors
   }
 }
 
 const SharpieFontSpecs: readonly string[] = [
+  '700 36px "Archivo"',
+  '700 36px "Space Grotesk"',
   '400 40px "Permanent Marker"',
   '400 40px "Caveat"',
   '600 40px "Caveat"',
@@ -473,6 +492,7 @@ export const createRack3dRenderer = (
 
     let cssWidth = Math.max(320, Math.round(canvas.clientWidth || 1384))
     let cssHeight = Math.max(240, Math.round(canvas.clientHeight || 828))
+    const stackedDrawer = globalThis.matchMedia("(max-width: 980px), (orientation: portrait)")
     const coarsePointer = globalThis.matchMedia("(pointer: coarse)")
 
     const displayFor = (mode: RackLayoutMode) =>
@@ -544,7 +564,7 @@ export const createRack3dRenderer = (
       const ctx = document.createElement("canvas").getContext("2d")
 
       if (ctx !== null) {
-        for (const index of PostitTitles.keys()) {
+        for (let index = 0; index < PostitNoteCount; index += 1) {
           paperPixelsOf(index, ctx)
         }
       }
@@ -620,7 +640,7 @@ export const createRack3dRenderer = (
       }
 
       preparedPaper = null
-      const count = PostitTitles.length
+      const count = PostitNoteCount
       const top: PaperVariant = { index, copied, peelHover, top: true }
       const next: PaperVariant = { index: (index + 1) % count, copied: null, peelHover: false, top: false }
       const topKey = paperVariantKey(top)
@@ -726,7 +746,46 @@ export const createRack3dRenderer = (
       }
     })
 
+    let pcbCanvas: HTMLCanvasElement | undefined
+    let lastPcbKey = ""
+    let lastAlarm = 0
+    let serviceBay = false
+
+    const updatePcb = (state: RackSceneState) => {
+      const { alarmRemainingMs = 0, ...telemetry } = state.pcbState ?? {}
+      const key = JSON.stringify([telemetry, alarmRemainingMs > 0])
+      const tick = Math.round(alarmRemainingMs / 10)
+      const alarmOnly = lastPcbKey === key
+
+      if (alarmOnly && tick === lastAlarm) {
+        return
+      }
+
+      if (!pcbCanvas) {
+        pcbCanvas = document.createElement("canvas")
+        pcbCanvas.width = PcbWidth
+        pcbCanvas.height = PcbHeight
+      }
+
+      const context = pcbCanvas.getContext("2d")
+
+      if (context !== null) {
+        if (alarmOnly) {
+          paintAlarm(context, alarmRemainingMs)
+          backend?.uploadPcbTexture(pcbCanvas, [AlarmRegion])
+        } else {
+          paintPcbTexture(context, state.pcbState)
+          backend?.uploadPcbTexture(pcbCanvas)
+        }
+
+        lastAlarm = tick
+        lastPcbKey = key
+        backdrop.invalidate()
+      }
+    }
+
     const invalidateFonts = (): void => {
+      lastPcbKey = ""
       preparedPaper = null
       paperCanvases.clear()
       uploadedTopKey = ""
@@ -766,7 +825,7 @@ export const createRack3dRenderer = (
 
     const uploadStaticForLayout = (layout: RackLayoutSpec): void => {
       if (backend !== null) {
-        const staticMesh = buildStaticHardwareMesh(layout, display.isTouchNarrow ? "mobile" : "full")
+        const staticMesh = buildStaticHardwareMesh(layout, display.isTouchNarrow ? "mobile" : "full", serviceBay)
         staticTriangles = staticMesh.indexCount / 3
         backend.uploadStaticMesh(staticMesh)
         backdrop.invalidate()
@@ -774,6 +833,11 @@ export const createRack3dRenderer = (
     }
 
     uploadStaticForLayout(currentLayout)
+
+    const resizeBuffer = () => {
+      const dpr = serviceBay && cssWidth <= 480 ? Math.max(2, display.dpr) : display.dpr
+      backend?.resize(Math.round(cssWidth * dpr), Math.round(cssHeight * dpr))
+    }
 
     const resizeTargets = (): void => {
       const next = displayFor(currentLayout.mode)
@@ -803,7 +867,7 @@ export const createRack3dRenderer = (
       }
 
       uniformData[34] = display.isTouchNarrow ? 1 : 0
-      backend?.resize(Math.round(cssWidth * display.dpr), Math.round(cssHeight * display.dpr))
+      resizeBuffer()
     }
 
     const ensureLayoutMode = (mode: RackLayoutMode): void => {
@@ -843,8 +907,8 @@ export const createRack3dRenderer = (
     }
 
     const setOrbitOffset = (yawRad: number, pitchRad: number): void => {
-      rig.orbitYaw = Math.max(-0.26, Math.min(0.26, yawRad))
-      rig.orbitPitch = Math.max(-0.18, Math.min(0.14, pitchRad))
+      rig.orbitYaw = Math.max(-0.32, Math.min(0.32, yawRad))
+      rig.orbitPitch = Math.max(-0.2, Math.min(0.2, pitchRad))
     }
 
     const getOrbitOffset = () => ({ yaw: rig.orbitYaw, pitch: rig.orbitPitch })
@@ -865,7 +929,6 @@ export const createRack3dRenderer = (
         singleBias: state.singleBias,
         traceScope: state.traceScope !== false,
         audioEnabled: state.audioEnabled,
-        guideOpen: state.guideOpen ?? false,
         mobileCodeOpen: state.mobileCodeOpen ?? false,
         run: state.run,
       }
@@ -949,16 +1012,29 @@ export const createRack3dRenderer = (
       Math.abs(rig.pitch - (rig.targetPitch + rig.orbitPitch)) > 0.00001
 
     const updateCamera = (state: RackSceneState, dtSec: number): void => {
-      const { yaw, pitch } = rig
+      const { yaw, pitch, rearOrbit, drawerOffset } = rig
       const zoom = state.launchingCartridge?.expandProgress ?? 0
-      stepCameraRig(rig, dtSec, state.reducedMotion, currentLayout)
+      stepCameraRig(
+        rig,
+        dtSec,
+        state.reducedMotion,
+        currentLayout,
+        state.chassisOpen,
+        stackedDrawer.matches ? 0 : state.chassisDrawerOffset
+      )
 
       if (!state.reducedMotion && !cameraMoving()) {
         rig.yaw = rig.targetYaw + rig.orbitYaw
         rig.pitch = rig.targetPitch + rig.orbitPitch
       }
 
-      if (rig.yaw !== yaw || rig.pitch !== pitch || zoom !== lastZoom) {
+      if (
+        rig.yaw !== yaw ||
+        rig.pitch !== pitch ||
+        zoom !== lastZoom ||
+        rearOrbit !== rig.rearOrbit ||
+        drawerOffset !== rig.drawerOffset
+      ) {
         lastZoom = zoom
         lastMatrices = computeCameraMatrices(
           rig,
@@ -1004,10 +1080,39 @@ export const createRack3dRenderer = (
       })
     }
 
-    const render = (state: RackSceneState, dtSec: number): ProjectedUiAnchors => {
+    const updateChassis = (state: RackSceneState, dtSec: number) => {
       const requestedMode = state.layoutMode ?? (cssWidth <= LiveCrtMobileBreakpointPx ? "portrait" : "landscape")
-      ensureLayoutMode(requestedMode)
+      const opening = state.chassisOpen === true
+      ensureLayoutMode(opening || rig.rearOrbit > 0 ? "landscape" : requestedMode)
       updateCamera(state, dtSec)
+      const active = opening || rig.rearOrbit > 0
+
+      if (serviceBay !== active) {
+        serviceBay = active
+        canvas.dataset.serviceBay = String(active)
+        resizeBuffer()
+        uploadStaticForLayout(currentLayout)
+      }
+
+      if (serviceBay) {
+        updatePcb(state)
+        const signals = pcbSignals(state.pcbState)
+
+        if (!state.reducedMotion && (signals.frozen || signals.forked || signals.webhook || signals.alarm)) {
+          backdrop.invalidate()
+        }
+      } else {
+        ensureLayoutMode(requestedMode)
+      }
+    }
+
+    let ownerLift = 0
+    let serviceLift = 0
+
+    const render = (state: RackSceneState, dtSec: number): ProjectedUiAnchors => {
+      updateChassis(state, dtSec)
+      ownerLift = state.ownerLift ?? 0
+      serviceLift = state.serviceLift ?? 0
 
       if (currentLayout.mode === "landscape") {
         updatePaper(
@@ -1034,23 +1139,28 @@ export const createRack3dRenderer = (
           state,
           dtSec,
           currentLayout,
-          display.isTouchNarrow ? "mobile" : "full"
+          display.isTouchNarrow ? "mobile" : "full",
+          serviceBay ? rig.doorOpen : undefined
         )
 
         const vp = backend.kind === "webgpu" ? lastMatrices.viewProjGpu : lastMatrices.viewProjGl
         uniformData.set(vp, 0)
+        uniformData[35] = rig.rearOrbit
         uniformData[33] = updateStudio(dtSec, state.reducedMotion)
         uniformData[16] = lastMatrices.eye.x
         uniformData[17] = lastMatrices.eye.y
         uniformData[18] = lastMatrices.eye.z
         uniformData[19] = state.reducedMotion ? 0 : state.clock * 0.001
-        uniformData[20] = StudioKeyLightDir.x
+        const angle = rig.rearOrbit * Math.PI
+        const c = Math.cos(angle)
+        const s = Math.sin(angle)
+        uniformData[20] = StudioKeyLightDir.x * c + StudioKeyLightDir.z * s
         uniformData[21] = StudioKeyLightDir.y
-        uniformData[22] = StudioKeyLightDir.z
+        uniformData[22] = StudioKeyLightDir.z * c - StudioKeyLightDir.x * s
         uniformData[23] = resolved.status === "patched" ? 0.95 : 0.35
-        uniformData[24] = StudioFillLightDir.x
+        uniformData[24] = StudioFillLightDir.x * c + StudioFillLightDir.z * s
         uniformData[25] = StudioFillLightDir.y
-        uniformData[26] = StudioFillLightDir.z
+        uniformData[26] = StudioFillLightDir.z * c - StudioFillLightDir.x * s
         uniformData[27] = retriggerPulse
         uniformData[28] = currentLayout.crtBouncePos.x
         uniformData[29] = currentLayout.crtBouncePos.y
@@ -1069,12 +1179,26 @@ export const createRack3dRenderer = (
         cssHeight,
         dyn.cartridgeLifts,
         currentLayout,
-        state.noteLift ?? 0
+        state.noteLift ?? 0,
+        ownerLift,
+        serviceLift
       )
     }
 
     const pick = (localX: number, localY: number): PickResult3D =>
-      pickScene3D(lastMatrices.invViewProjGl, localX, localY, cssWidth, cssHeight, dyn.cartridgeLifts, currentLayout)
+      pickScene3D(
+        lastMatrices.invViewProjGl,
+        localX,
+        localY,
+        cssWidth,
+        cssHeight,
+        dyn.cartridgeLifts,
+        currentLayout,
+        rig.rearOrbit,
+        rig.doorOpen,
+        ownerLift,
+        serviceLift
+      )
 
     const pickCrtTrace = (u: number, v: number, state: RackSceneState): number | null =>
       pickCrtTraceAtUv(u, v, state.run, state.budgetLimit, crtAspectOf(currentLayout))

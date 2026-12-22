@@ -14,7 +14,6 @@ import type { SheetId } from "#domain/sheet"
 
 import { App } from "../src/app.ts"
 import { AppRoute } from "../src/routes.ts"
-import { PlotterAudio } from "../src/services/plotter-audio.ts"
 import { generatorCode } from "../src/services/solver-engine.ts"
 import { ReplayKeys, SheetWorkspaceNoDeps } from "../src/sheet-workspace.ts"
 import { eventually, initialReport, TestServices, webMcpMountAt, workspaceProps } from "./fixtures.ts"
@@ -32,7 +31,6 @@ const openWorkspace = (sheet: SheetId = "dungeon", seed = defaultSeed) =>
     const props = workspaceProps(sheet, seed)
     const s = yield* HtmlScene.make(SheetWorkspaceNoDeps, props)
     s.expectMount(ReplayKeys({}))
-      .expectMount(PlotterAudio({ muted: false, status: "solving", trace: "", position: -1 }))
       .expectMount(webMcpMountAt(props))
       .loaded("initial", report)
       .expectMount(PlateReadout({}))

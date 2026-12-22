@@ -3,7 +3,6 @@ import { findScenario } from "@forkscript-website/forkcheck-core"
 import { Option } from "effect"
 
 import { quickstart } from "#domain/guide-content"
-import type { Sound } from "#domain/sound-patches"
 import {
   bundledSource,
   failingPathOf,
@@ -27,30 +26,7 @@ import {
   RunCheck,
 } from "./app-commands.ts"
 import { AppDef, currentRun } from "./app-state.ts"
-import type { AppModel } from "./app-state.ts"
 import { searchOf } from "./routes.ts"
-
-const cue = (model: AppModel, sound: Sound) => ({ seq: model.audio.seq + 1, cue: sound })
-
-const verdictSound = (run: Run): Sound => {
-  if (run.result.status === "COUNTEREXAMPLE") {
-    return "violation"
-  }
-
-  return run.result.status === "PASS" && run.result.metrics.completed > 0 ? "verified" : "step"
-}
-
-const stepSound = (view: Trace): Sound => {
-  if (view.event?.kind === "assert") {
-    return "violation"
-  }
-
-  if (view.index === view.trace.length - 1 && view.spine?.terminal.kind === "pass") {
-    return "verified"
-  }
-
-  return view.event?.kind === "step" ? "step" : "fork"
-}
 
 const stop = { playing: false, copy: null, notice: null, pending: null }
 
@@ -87,7 +63,6 @@ const selectedStep = (index: number, auto = false, focus: string | null = null) 
       sliceId: model.sliceId + 1,
       selection: { ...model.selection, step: trace.index, focus },
       reveal: { line: 0, request: model.reveal.request },
-      audio: cue(model, stepSound(trace)),
     }).run(...(playing ? [NextTick.make({ tick })] : []))
   })
 
@@ -160,7 +135,7 @@ const expand = AppDef.update("ExpandedNode", ($, { key }) => {
   const known = run.result.prefixStats[key]
   const probe = !run.options.findAll && (known === undefined || known.pass + known.fail === 0)
 
-  return $.evolve({ ...stop, pending: key, sliceId: request, audio: cue(model, "fork") }).run(
+  return $.evolve({ ...stop, pending: key, sliceId: request }).run(
     ExpandPrefix.make(slice),
     ...(probe ? [ProbePrefix.make(slice)] : [])
   )
@@ -184,7 +159,7 @@ export const update = {
   SelectedView: AppDef.update("SelectedView", ($, { tab, treeMode, code }) => {
     const search = searchOf($.model.route)
 
-    return $.evolve({ audio: cue($.model, "step"), reveal: { line: 0, request: $.model.reveal.request } }).run(
+    return $.evolve({ reveal: { line: 0, request: $.model.reveal.request } }).run(
       navigate({ ...search, tab, code, treeMode: treeMode ?? search.treeMode })
     )
   }),
@@ -235,7 +210,6 @@ export const update = {
           checking: false,
           selection: openingSelection,
           failure: null,
-          audio: cue($.model, verdictSound(run)),
           reveal: { line: 0, request: $.model.reveal.request },
           sliceId: $.model.sliceId + 1,
         })
@@ -282,12 +256,10 @@ export const update = {
     }
 
     const selection = { ...$.model.selection, spine, step: stepAt(spine, key), focus: key }
-    const view = traceOf(currentRun($.model, $.queries.initial), selection)
 
     return $.evolve({
       ...stop,
       selection,
-      audio: cue($.model, stepSound(view)),
       reveal: { line: 0, request: $.model.reveal.request },
     })
   }),
@@ -355,6 +327,4 @@ export const update = {
   SelectedGuide: AppDef.update("SelectedGuide", ($, { section }) =>
     $.evolve({ guide: section, playing: false, copy: null }).run(Command.interrupt(CopyText))
   ),
-  ToggledSound: AppDef.update("ToggledSound", ($) => $.evolve({ sound: !$.model.sound, audio: cue($.model, "step") })),
-  LoadedSound: AppDef.update("LoadedSound", ($, { enabled }) => $.evolve({ sound: enabled })),
 }

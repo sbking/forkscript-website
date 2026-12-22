@@ -29,7 +29,6 @@ export type AppProps = typeof AppPropsSchema.Type
 
 export const AppModelSchema = Schema.Struct({
   route: AppRoute,
-  muted: Schema.Boolean,
   toggles: Schema.Record(Schema.String, Schema.Boolean),
   drafts: Schema.Record(Schema.String, Schema.String),
   ran: Schema.Record(Schema.String, Schema.String),
@@ -61,7 +60,6 @@ export const draftOf = (model: AppModel, sheet: SheetId): string => model.drafts
 const sheetOf = (model: AppModel): SheetId => studioOf(model.route).sheet
 
 const update = {
-  ToggledSoundWorkspace: AppDef.update("ToggledSoundWorkspace", ($) => $.evolve({ muted: !$.model.muted })),
   ChangedRoute: AppDef.update("ChangedRoute", ($, { route }) => $.evolve({ route })),
   ClickedHome: AppDef.update("ClickedHome", ($) =>
     $.set($.model).run(navigate(studioRoute({ sheet: "dungeon", seed: studioOf($.model.route).seed, tab: "spec" })))
@@ -139,10 +137,8 @@ const appView = AppDef.view((h, model) => {
       draft: draftOf(model, view.sheet),
       code: model.ran[view.sheet] ?? null,
       initialView: model.view,
-      muted: model.muted,
     },
     onEmit: {
-      ToggledSound: () => AppMessage.ToggledSoundWorkspace(),
       ToggledConstraint: ({ checked, key }) => AppMessage.ToggledConstraintWorkspace({ key, checked }),
       EditedCode: ({ source }) => AppMessage.EditedCodeWorkspace({ source }),
       RanCode: ({ source }) => AppMessage.RanCodeWorkspace({ source }),
@@ -164,7 +160,7 @@ const titleOf = (model: AppModel): string => {
 }
 
 export const AppNoDeps = AppDef.make({
-  init: ($) => ({ route: $.props.route, toggles: {}, drafts: {}, ran: {}, view: defaultViewPrefs, muted: false }),
+  init: ($) => ({ route: $.props.route, toggles: {}, drafts: {}, ran: {}, view: defaultViewPrefs }),
   update,
   subscriptions: ({ model }) => [
     Router.subscription(AppRoute, model.route, (route) => AppMessage.ChangedRoute({ route })),

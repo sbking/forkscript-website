@@ -1,7 +1,7 @@
 import { Data, Effect, Predicate, Schema } from "effect"
 
 import type { Route } from "./routes.ts"
-import { routes } from "./routes.ts"
+import { apps } from "./routes.ts"
 
 export type LoadApp = (route: Route) => Promise<{ readonly handler?: unknown; readonly dispose?: unknown }>
 
@@ -30,7 +30,7 @@ const loadBuild: LoadApp = ({ name }) =>
 
 export const acquireMounts = (load: LoadApp = loadBuild) =>
   Effect.forEach(
-    routes,
+    apps,
     (route) =>
       Effect.gen(function* mount() {
         const failure = (cause: unknown) => new MountError({ app: route.name, cause })
@@ -47,9 +47,9 @@ export const acquireMounts = (load: LoadApp = loadBuild) =>
 
         const { handler } = yield* decode(module).pipe(Effect.mapError(failure))
 
-        return [route, handler] as const
+        return [route.name, handler] as const
       }),
     { concurrency: 1 }
   ).pipe(Effect.map((entries) => new Map(entries)))
 
-export type Mounts = ReadonlyMap<Route, Handler>
+export type Mounts = ReadonlyMap<string, Handler>

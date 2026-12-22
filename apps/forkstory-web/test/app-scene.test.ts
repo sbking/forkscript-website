@@ -8,7 +8,6 @@ import { OpenStory } from "#commands/open-story"
 import { ProveStory } from "#commands/prove-story"
 import { ReadHash } from "#commands/read-hash"
 import { StoryNodeIdSchema } from "#domain/story-types"
-import { FolioAudio } from "#services/folio-audio"
 
 import { AppMessageSchema } from "../src/app-message.ts"
 import { AppNoDeps } from "../src/app.ts"
@@ -41,7 +40,6 @@ layer(TestServices, { timeout: "300 seconds", excludeTestServices: true })("App 
         proof: null,
       })
 
-      s.expectMount(FolioAudio({ muted: false, ending: false, completions: 0 }))
       s.expectMount(RevealPausedLine())
       s.expectExact()
 
@@ -95,7 +93,6 @@ layer(TestServices, { timeout: "300 seconds", excludeTestServices: true })("App 
 
           const frames = `${entry}${edited ? "" : helper}story.ask("${passage}")`
 
-          s.expectMount(FolioAudio({ muted: false, ending: false, completions: 0 }))
           s.expect(Locator.className("frames")).toHaveText(frames)
           yield* settle(s, OpenStory)
           s.expect(Locator.className("frames")).toHaveText(frames)
@@ -117,7 +114,6 @@ layer(TestServices, { timeout: "300 seconds", excludeTestServices: true })("App 
       })
 
       yield* settle(s, ProveStory)
-      s.expectMount(FolioAudio({ muted: false, ending: false, completions: 1 }))
 
       s.expect(testId("story-score")).toHaveText("7/7")
       s.expect(testId("softlock-badge")).toHaveText("0 softlocks")
@@ -126,7 +122,6 @@ layer(TestServices, { timeout: "300 seconds", excludeTestServices: true })("App 
 
       s.click(testId("draft-broken"))
       yield* settle(s, ProveStory)
-      s.expectMount(FolioAudio({ muted: false, ending: false, completions: 2 }))
       s.expect(testId("story-score")).toHaveText("6/7")
       s.expect(testId("unreachable-badge")).toHaveText("1 unreachable ending")
       s.expect(
@@ -135,7 +130,6 @@ layer(TestServices, { timeout: "300 seconds", excludeTestServices: true })("App 
 
       s.click(testId("draft-clean"))
       yield* settle(s, ProveStory)
-      s.expectMount(FolioAudio({ muted: false, ending: false, completions: 3 }))
       s.expect(testId("story-score")).toHaveText("7/7")
       s.expect(testId("unreachable-badge")).toBeAbsent()
       drain(s)
@@ -153,7 +147,6 @@ layer(TestServices, { timeout: "300 seconds", excludeTestServices: true })("App 
         proof: null,
       })
 
-      s.expectMount(FolioAudio({ muted: false, ending: false, completions: 0 }))
       s.expectMount(RevealPausedLine())
       s.expectExact()
 

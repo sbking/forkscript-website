@@ -31,7 +31,6 @@ export const SheetWorkspacePropsSchema = Schema.Struct({
   draft: Schema.String,
   code: Schema.NullOr(Schema.String),
   initialView: ViewPrefsSchema,
-  muted: Schema.optionalKey(Schema.Boolean),
 })
 
 export type SheetWorkspaceProps = typeof SheetWorkspacePropsSchema.Type
@@ -60,7 +59,6 @@ export const SheetWorkspaceModelSchema = Schema.Struct({
 export type SheetWorkspaceModel = typeof SheetWorkspaceModelSchema.Type
 
 export const SheetWorkspaceEvents = UiSchema.TaggedEnum({
-  ToggledSound: {},
   ToggledConstraint: { key: Schema.String, checked: Schema.Boolean },
   EditedCode: { source: Schema.String },
   RanCode: { source: Schema.String },

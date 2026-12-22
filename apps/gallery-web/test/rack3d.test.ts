@@ -69,6 +69,7 @@ import {
   StickerAtlasHeight,
   CodeCavityRect,
   CodeGlassZ,
+  DeskY,
   jackById,
   Jacks,
   LandscapeLayout,
@@ -114,6 +115,7 @@ import {
   reconcileGalleryHistoryAfterReturn,
   requestLiveCrtReturn,
 } from "../src/render/rack3d/live-crt.ts"
+import { addManuals, deckY } from "../src/render/rack3d/manuals.ts"
 import {
   applyCssMatrix3d,
   computeCssMatrix3d,
@@ -126,6 +128,8 @@ import {
 } from "../src/render/rack3d/math3d.ts"
 import type { AtlasPixelRect, PanelAtlasState } from "../src/render/rack3d/panel-atlas.ts"
 import { panelAtlasDirtyRects, plainPatchSummary } from "../src/render/rack3d/panel-atlas.ts"
+import { DoorHalfWidth, hoodPoint, stayPose } from "../src/render/rack3d/pcb-geometry.ts"
+import { BoardZ, PcbParts, pcbSignals, signalColor } from "../src/render/rack3d/pcb-texture.ts"
 import { getPostitHitZones, PostitNoteCount } from "../src/render/rack3d/postit-art.ts"
 import {
   createRackBackdrop,
@@ -290,6 +294,58 @@ describe("Rack3D math, physics, geometry, controls, and layouts", () => {
       assert.isAbove(rect.y0, layout.trayRect.y1)
       assert.isBelow(rect.y1, strip.y0)
       assert.isBelow(worldToAtlasUvFor(rect.x1, rect.y0, layout)[1], 1)
+    }
+  })
+
+  it("keeps both manuals in frame and pickable while hovering either cover", () => {
+    const layout = LandscapeLayout
+
+    for (const [owner, service] of [
+      [0, 0],
+      [1, 0],
+      [0, 1],
+    ] as const) {
+      const mats = computeCameraMatrices(createCameraRig(layout), 1440, 900, layout)
+      const { controls } = projectUiAnchors(mats.viewProjGl, 1440, 900, [], layout, 0, 0, owner, service)
+
+      for (const id of ["owner-manual", "service-manual"] as const) {
+        const box = controls.get(id)
+        assert.isDefined(box)
+        assert.isAbove(box.top, 12)
+        assert.isAbove(box.height, 55)
+        assert.isBelow(box.left + box.width, 1366)
+        assert.deepStrictEqual(
+          pickScene3D(mats.invViewProjGl, box.cx, box.cy, 1440, 900, [], layout, 0, 0, owner, service),
+          { kind: id }
+        )
+      }
+    }
+  })
+
+  it("seats the paper blocks above the metal deck and clear of the entire service hood arc", () => {
+    const books = createMeshBuilder()
+    const shadows = createMeshBuilder()
+    addManuals(books, shadows, 0, 0, 0)
+    const { vertices } = books.build()
+    let rear = 0
+    let contact = Infinity
+
+    for (let i = 0; i < vertices.length; i += VertexStrideFloats) {
+      const z = vertices[i + 2] ?? 0
+      rear = Math.min(rear, z)
+      contact = Math.min(contact, (vertices[i + 1] ?? 0) - deckY(z))
+    }
+
+    assert.isAbove(contact, 0)
+    assert.isBelow(contact, 0.02)
+    assert.equal(shadows.build().indexCount, 12)
+
+    for (let step = 0; step <= 100; step += 1) {
+      for (const y of [0, -10.65]) {
+        for (const z of [0, 0.14]) {
+          assert.isBelow(-hoodPoint(0, y, z, step / 100).z, rear - 0.2)
+        }
+      }
     }
   })
 
@@ -1243,7 +1299,6 @@ describe("Rack3D texture invalidation and recessed code glass", () => {
     singleBias: "low",
     traceScope: true,
     audioEnabled: true,
-    guideOpen: false,
     mobileCodeOpen: false,
     run: null,
   }
@@ -1262,7 +1317,7 @@ describe("Rack3D texture invalidation and recessed code glass", () => {
       { ...baseAtlas, samples: 28 },
       { ...baseAtlas, singleBias: "high" as const },
       { ...baseAtlas, traceScope: false },
-      { ...baseAtlas, guideOpen: true },
+      { ...baseAtlas, mobileCodeOpen: true },
       { ...baseAtlas, audioEnabled: false },
     ]) {
       const dirty = panelAtlasDirtyRects(baseAtlas, next)
@@ -2410,8 +2465,8 @@ const postitLinkHrefsOf = (noteIndex: number): readonly string[] => {
 }
 
 describe("Direct on-cabinet sticky-note hit zones and peel affordances", () => {
-  it("exposes non-overlapping UV hit zones for copy actions, all 5 external links, and peel corners across all 4 pages", () => {
-    assert.strictEqual(PostitNoteCount, 4)
+  it("exposes non-overlapping UV hit zones for copy actions, all 6 external links, and peel corners across all 3 pages", () => {
+    assert.strictEqual(PostitNoteCount, 3)
 
     for (let idx = 0; idx < PostitNoteCount; idx += 1) {
       const zones = getPostitHitZones(idx)
@@ -2423,7 +2478,7 @@ describe("Direct on-cabinet sticky-note hit zones and peel affordances", () => {
       for (const zone of zones) {
         assert.isAtLeast(zone.u0, 0)
         assert.isAtMost(zone.u1, 1)
-        assert.isAbove(zone.u1 - zone.u0, 0.3)
+        assert.isAbove(zone.u1 - zone.u0, zone.kind === "link" ? 0.2 : 0.3)
         assert.isAtLeast(zone.v0, 0)
         assert.isAtMost(zone.v1, 1)
         assert.isAbove(zone.v1 - zone.v0, 0.09)
@@ -2452,18 +2507,19 @@ describe("Direct on-cabinet sticky-note hit zones and peel affordances", () => {
     }
 
     assert.deepStrictEqual(
-      getPostitHitZones(0).map((zone) => zone.kind),
-      ["copy-npm", "copy-cargo", "peel"]
+      getPostitHitZones(0).map((zone) => zone.id),
+      ["copy-npm", "copy-cargo", "link-github", "link-npm", "link-crates", "link-author", "peel"]
     )
-    assert.deepStrictEqual(postitLinkHrefsOf(1), [
+    assert.deepStrictEqual(postitLinkHrefsOf(0), [
       "https://github.com/sbking/forkscript",
       "https://www.npmjs.com/package/forkscript",
       "https://crates.io/crates/forkscript",
+      "https://x.com/sbkingio",
     ])
-    assert.deepStrictEqual(postitLinkHrefsOf(2), [
+    assert.deepStrictEqual(postitLinkHrefsOf(1), [
       "https://github.com/sbking/forkscript/blob/main/interpreter-support.md",
     ])
-    assert.deepStrictEqual(postitLinkHrefsOf(3), ["https://github.com/anomalyco/psychoscript"])
+    assert.deepStrictEqual(postitLinkHrefsOf(2), ["https://github.com/anomalyco/psychoscript"])
   })
 })
 
@@ -2870,7 +2926,7 @@ describe("Continuous cartridge flight, camera dolly, and event-locked foley", ()
             assert.strictEqual(under.z - nextUnder.z, 0)
           }
 
-          const buried = paperPoint(u, v, 4, 0, 0, noteIndex)
+          const buried = paperPoint(u, v, PostitNoteCount, 0, 0, noteIndex)
           const top = paperPoint(u, v, 0, 0, 0, noteIndex)
           assert.approximately(buried.x, top.x, 0.001)
           assert.approximately(top.y - buried.y, (ApronSin * (top.z - buried.z)) / ApronCos, 0.001)
@@ -2878,7 +2934,7 @@ describe("Continuous cartridge flight, camera dolly, and event-locked foley", ()
       }
     }
 
-    const angles = [0, 1, 2, 3].map((noteIndex) => {
+    const angles = Array.from({ length: PostitNoteCount }, (_, noteIndex) => {
       const pose = paperPoseOf(0, 0, 0, noteIndex)
 
       return Math.atan2(pose.sinA, pose.cosA)
@@ -2942,5 +2998,201 @@ describe("Continuous cartridge flight, camera dolly, and event-locked foley", ()
         }
       }
     }
+  })
+})
+
+describe("Alchemy service bay", () => {
+  const state = {
+    programId: "maze",
+    wiring: defaultWiring,
+    budgetLimit: 40,
+    samples: 24,
+    singleBias: "high",
+    audioEnabled: true,
+    selectedOutput: null,
+    hoveredCartridge: null,
+    hoveredTraceId: null,
+    selectedTraceId: null,
+    failure: null,
+    run: null,
+    drag: null,
+    clock: 0,
+    reducedMotion: true,
+  } as const
+
+  it("preserves the front buffers and builds finite indexed hardware through opening and closing", () => {
+    const front = buildStaticHardwareMesh()
+    const closed = buildStaticHardwareMesh(LandscapeLayout, "full", false)
+    const rear = buildStaticHardwareMesh(LandscapeLayout, "full", true)
+    const dyn = createDynamicHardwareState()
+    const initial = buildDynamicHardwareMeshes(createDynamicHardwareState(), state, 0)
+    const sealed = buildDynamicHardwareMeshes(dyn, { ...state, chassisOpen: false }, 0)
+
+    assert.isTrue(front.vertices.every((v, i) => v === closed.vertices[i]))
+    assert.strictEqual(front.vertexCount, closed.vertexCount)
+    assert.isTrue(front.indices.every((v, i) => v === closed.indices[i]))
+    assert.isTrue(initial.opaque.vertices.every((v, i) => v === sealed.opaque.vertices[i]))
+    assert.isTrue(initial.transparent.vertices.every((v, i) => v === sealed.transparent.vertices[i]))
+    assert.isAbove(rear.vertexCount, closed.vertexCount)
+    assert.isTrue(rear.vertices.some((v, i) => i % VertexStrideFloats === 8 && v === MatId.pcbBoard))
+
+    const open = { ...state, chassisOpen: true, pcbState: { status: "suspended", webhookActive: true } } as const
+    const hardware = buildDynamicHardwareMeshes(dyn, open, 0)
+    assert.isAbove(hardware.opaque.vertexCount, initial.opaque.vertexCount)
+
+    for (const mesh of [front, rear, hardware.opaque, hardware.transparent]) {
+      assert.isTrue(mesh.vertices.every(Number.isFinite))
+      assert.strictEqual(mesh.indexCount % 3, 0)
+      assert.isTrue(mesh.indices.every((index) => index < mesh.vertexCount))
+    }
+
+    const restored = buildDynamicHardwareMeshes(dyn, state, 0)
+    assert.strictEqual(restored.opaque.vertexCount, initial.opaque.vertexCount)
+    assert.isTrue(restored.opaque.vertices.every((v, i) => v === initial.opaque.vertices[i]))
+    assert.isTrue(restored.transparent.indices.every((v, i) => v === initial.transparent.indices[i]))
+  })
+
+  it("keeps both stays recessed when latched and engaged throughout the hood stroke", () => {
+    for (const side of [-1, 1]) {
+      const closed = stayPose(side, 0)
+      assert.isBelow(closed.base.y, 0)
+      assert.isAbove(closed.base.z, BoardZ)
+      assert.isBelow(closed.base.z, 6.08)
+      assert.isBelow(closed.tip.z + 0.15, 6.62)
+      assert.isBelow(Math.abs(closed.tip.x) + 0.25, DoorHalfWidth)
+      assert.isAtLeast(-closed.mount.y / 10.65, 0.35)
+      assert.isAtMost(-closed.mount.y / 10.65, 0.42)
+      let previous = 0
+
+      for (let step = 0; step <= 100; step += 1) {
+        const { base, mount, tip, barrel, stroke } = stayPose(side, step / 100)
+        assert.deepStrictEqual(base, closed.base)
+        assert.deepStrictEqual(tip, hoodPoint(mount.x, mount.y, mount.z, step / 100))
+        assert.isAbove(stroke, previous)
+        assert.isBelow(stroke, barrel - 0.3)
+        previous = stroke
+      }
+
+      assert.isAbove(stayPose(side, 1).tip.z - closed.base.z, 4)
+    }
+  })
+
+  it("opens after the orbit starts, keeps the hinge stationary and latches before returning", () => {
+    const rig = createCameraRig()
+
+    for (let frame = 0; frame < 110; frame += 1) {
+      const before = rig.rearOrbit
+      stepCameraRig(rig, 1 / 60, false, LandscapeLayout, true)
+      assert.isAtLeast(rig.rearOrbit, before)
+      assert.isAtMost(rig.doorOpen, rig.rearOrbit + 0.00001)
+      const hinge = hoodPoint(0, 0, 0, rig.doorOpen)
+      const lip = hoodPoint(0, -10.65, 0, rig.doorOpen)
+      assert.deepStrictEqual(hinge, vec3(0, 5.35, 6.62))
+      assert.isAbove(lip.y, DeskY)
+      assert.closeTo(Math.hypot(lip.y - hinge.y, lip.z - hinge.z), 10.65, 1e-6)
+
+      if (frame === 40) {
+        const side = computeCameraMatrices(rig, 1440, 900)
+        assert.isAbove(side.eye.x, 45)
+        assert.isBelow(rig.doorOpen, 0.15)
+      }
+    }
+
+    assert.strictEqual(rig.rearOrbit, 1)
+    assert.strictEqual(rig.doorOpen, 1)
+    assert.isAbove(hoodPoint(0, -10.65, 0, 1).y, 5.35)
+    assert.isBelow(computeCameraMatrices(rig, 1440, 900).eye.z, -40)
+
+    for (let frame = 0; frame < 130; frame += 1) {
+      stepCameraRig(rig, 1 / 60, false)
+
+      if (rig.doorOpen > 0) {
+        assert.strictEqual(rig.rearOrbit, 1)
+      }
+    }
+
+    assert.strictEqual(rig.rearOrbit, 0)
+    assert.strictEqual(rig.doorOpen, 0)
+  })
+
+  it("leaves room for the hood and both cheeks in the mobile service view", () => {
+    const rig = createCameraRig()
+    stepCameraRig(rig, 0, true, LandscapeLayout, true)
+    const camera = computeCameraMatrices(rig, 320, 256)
+
+    for (const side of [-1, 1]) {
+      const lip = hoodPoint(side * DoorHalfWidth, -10.65, 0.14, 1)
+      const corners = [vec3(-lip.x, lip.y, -lip.z), vec3(side * 8.4, 6.3, 0.38), vec3(side * 8.4, -6.2, -6.6)]
+
+      for (const corner of corners) {
+        const { x, y } = projectWorldPoint(camera.viewProjGl, corner, 320, 256)
+        assert.isAbove(x, 12)
+        assert.isBelow(x, 308)
+        assert.isAbove(y, 12)
+        assert.isBelow(y, 244)
+      }
+    }
+  })
+
+  it("snaps for reduced motion and picks every component, respecting the moving door and drawer framing", () => {
+    const rig = createCameraRig()
+    const front = computeCameraMatrices(rig, 1600, 900)
+
+    for (const offset of [0, 1]) {
+      rig.orbitYaw = offset * 0.32
+      rig.orbitPitch = offset * 0.12
+      stepCameraRig(rig, 0, true, LandscapeLayout, true, offset)
+      assert.strictEqual(rig.rearOrbit, 1)
+      assert.strictEqual(rig.doorOpen, 1)
+      const camera = computeCameraMatrices(rig, 1600, 900)
+      const center = projectWorldPoint(camera.viewProjGl, vec3(0, 0.68, -BoardZ), 1600, 900)
+      assert.closeTo(center.x, 800 - 248 * offset, 52)
+
+      for (const side of [-1, 1]) {
+        const corner = hoodPoint(side * DoorHalfWidth, -10.65, 0.14, 1)
+        const lip = projectWorldPoint(camera.viewProjGl, vec3(-corner.x, corner.y, -corner.z), 1600, 900)
+        assert.isAbove(lip.y, 12)
+        assert.isAbove(lip.x, 12)
+        assert.isBelow(lip.x, 1600 - 496 * offset - 12)
+      }
+
+      const pick = (x: number, y: number, z: number, door: number) => {
+        const p = projectWorldPoint(camera.viewProjGl, vec3(-x, y, -z), 1600, 900)
+
+        return pickScene3D(camera.invViewProjGl, p.x, p.y, 1600, 900, [], LandscapeLayout, rig.rearOrbit, door)
+      }
+
+      for (const part of ["u1", "u2", "j1", "y1", "j2"] as const) {
+        const { x, y, depth } = PcbParts[part]
+        assert.deepStrictEqual(pick(x, y, BoardZ + depth, 1), { kind: "pcb-part", part })
+        assert.deepStrictEqual(pick(x, y, BoardZ + depth, 0), { kind: "pcb-part", part: "door" })
+      }
+
+      const lip = hoodPoint(0, -7, 0, 0.5)
+      assert.deepStrictEqual(pick(lip.x, lip.y, lip.z, 0.5), { kind: "pcb-part", part: "door" })
+    }
+
+    rig.orbitPitch = 0
+    rig.orbitYaw = 0
+    stepCameraRig(rig, 0, true)
+    assert.deepStrictEqual(computeCameraMatrices(rig, 1600, 900), front)
+  })
+
+  it("separates the frozen, alarm, signed webhook and parallel branch signals", () => {
+    assert.deepStrictEqual(pcbSignals(), { alarm: false, webhook: false, frozen: false, forked: false })
+    assert.deepStrictEqual(pcbSignals({ status: "suspended", alarmRemainingMs: 2970 }), {
+      alarm: true,
+      webhook: false,
+      frozen: true,
+      forked: false,
+    })
+    const waiting = pcbSignals({ status: "suspended", webhookActive: true, branchCount: 1, storedCount: 1 })
+    const branched = pcbSignals({ status: "completed", branchCount: 2 })
+    assert.isTrue(waiting.webhook)
+    assert.strictEqual(signalColor(1, 0, waiting), signalColor(1, 0, pcbSignals()))
+    assert.notStrictEqual(signalColor(1, 0, waiting), signalColor(1, 0, branched))
+    assert.strictEqual(signalColor(1, 7, waiting), signalColor(1, 7, branched))
+    assert.isFalse(pcbSignals({ status: "completed", branchCount: 1 }).forked)
+    assert.isTrue(pcbSignals({ status: "completed", branchCount: 2 }).forked)
   })
 })

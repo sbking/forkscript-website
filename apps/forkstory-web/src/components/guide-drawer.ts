@@ -10,8 +10,6 @@ import type { AppMessage, ExplainId } from "../app-message.ts"
 import type { AppModel } from "../app-state.ts"
 
 const paths = {
-  sound: "M3 9h4l5-4v14l-5-4H3z M16 8a6 6 0 0 1 0 8 M19 5a10 10 0 0 1 0 14",
-  muted: "M3 9h4l5-4v14l-5-4H3z M16 9l6 6 M22 9l-6 6",
   guide: "M12 6Q7 3 2 5v14q5-2 10 1 5-3 10-1V5Q17 3 12 6v14",
   bookmark: "M6 3h12v18l-6-4-6 4z",
 }

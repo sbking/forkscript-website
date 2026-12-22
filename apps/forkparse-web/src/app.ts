@@ -6,7 +6,6 @@ import { Atlas } from "#components/masthead"
 import type { H } from "#components/plate-format"
 import { specimenMeta } from "#domain/specimens"
 import { Parses } from "#queries/parse-run"
-import { AtlasAudio, AtlasInstrument } from "#services/atlas-audio"
 import { forkparseSnapshotOf } from "#webmcp/forkparse-snapshot"
 import { ForkparseWebMcp } from "#webmcp/forkparse-webmcp"
 
@@ -49,14 +48,6 @@ const NotFound = (h: H) =>
       h.a.attrs({ href: AppRoute.Atlas.href(), id: "home-link" }).children("Return to ForkParse")
     )
 
-export const soundOf = (model: AppModel, queries: AppQueries) => {
-  const { specimen } = searchOf(model.route)
-  const shown = shownOf(queries, specimen)
-  const settled = model.edited && !shown.waiting && shown.failure === null && shown.run !== null
-
-  return { muted: model.muted, specimen, settled: settled ? model.revision : null }
-}
-
 export const AppNoDeps = AppDef.make({
   init: ({ props }) => initialModel(props.route),
   update,
@@ -76,13 +67,10 @@ export const AppNoDeps = AppDef.make({
 
     return Predicate.isTagged(model.route, "NotFound")
       ? shell.children(NotFound(h))
-      : shell.onMount(ForkparseWebMcp({ snapshot: webMcpSnapshotOf(model, h.queries) })).children(
-          h.div
-            .class("atlas-host")
-            .onMount(AtlasAudio(soundOf(model, h.queries)))
-            .children(Atlas(h, model, h.queries))
-        )
+      : shell
+          .onMount(ForkparseWebMcp({ snapshot: webMcpSnapshotOf(model, h.queries) }))
+          .children(Atlas(h, model, h.queries))
   },
 })
 
-export const App = AppNoDeps.pipe(Component.provide([Parses.layer, AtlasInstrument.layer]))
+export const App = AppNoDeps.pipe(Component.provide([Parses.layer]))

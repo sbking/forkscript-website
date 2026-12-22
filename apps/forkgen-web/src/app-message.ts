@@ -9,7 +9,6 @@ import { ViewPrefsSchema } from "./sheet-workspace.ts"
 export const AppMessage = UiSchema.TaggedEnum({
   ChangedRoute: { route: AppRoute },
   ClickedHome: {},
-  ToggledSoundWorkspace: {},
   ClickedDemosLink: {},
   ToggledConstraintWorkspace: { key: Schema.String, checked: Schema.Boolean },
   EditedCodeWorkspace: { source: Schema.String },

@@ -17,6 +17,7 @@ import {
 import type { CartridgeLayout, RackLayoutSpec, Rect2D } from "./layout.ts"
 import type { Vec3 } from "./math3d.ts"
 import { add3, cross3, norm3, scale3, sub3, vec3 } from "./math3d.ts"
+import { PostitNoteCount, PostitStockRgb } from "./postit-art.ts"
 import type { TubeFrame } from "./verlet3d.ts"
 
 export const MobileGlassIndices = 6
@@ -65,6 +66,10 @@ export const MatId = {
   foilPsychoCopper: 30,
   foilAlchemySecurity: 31,
   badgeRecess: 32,
+  pcbBoard: 33,
+  crystalCan: 34,
+  manualCover: 35,
+  pageEdges: 36,
 } as const
 
 export type MatIdValue = (typeof MatId)[keyof typeof MatId]
@@ -1876,7 +1881,8 @@ export const addCableTube = (
   frames: readonly TubeFrame[],
   radius: number,
   color: RgbColor,
-  radialSegs = 18
+  radialSegs = 18,
+  material: MatIdValue = MatId.cableBraid
 ): void => {
   if (frames.length < 2) {
     return
@@ -1901,7 +1907,7 @@ export const addCableTube = (
       frame.normal.z,
       frame.arcLength * 5.2,
       0,
-      MatId.cableBraid,
+      material,
       color
     )
 
@@ -1921,7 +1927,7 @@ export const addCableTube = (
         nz,
         frame.arcLength * 5.2,
         v,
-        MatId.cableBraid,
+        material,
         color
       )
     }
@@ -2512,11 +2518,11 @@ const PaperCenterX = (PostitRect.x0 + PostitRect.x1) / 2
 
 const PaperCenterY = (PostitRect.y0 + PostitRect.y1) / 2
 
-const PaperPageAngles = [-0.03, 0.021, -0.015, -0.044]
+const PaperPageAngles = [-0.014, 0.016, -0.007]
 
-const PaperPageShiftX = [0, 0.024, -0.022, 0.014]
+const PaperPageShiftX = [0, 0.024, -0.022]
 
-const PaperPageShiftY = [0, -0.012, 0.018, -0.014]
+const PaperPageShiftY = [0, -0.012, 0.018]
 
 export const PaperTopZ = 0.056
 
@@ -2596,7 +2602,7 @@ export const paperReleaseOf = (peel: number): number =>
 export const paperSettleOf = (peel: number): number => paperStep((paperReleaseOf(peel) - 0.35) / 0.65)
 
 export const paperPageOf = (noteIndex: number, layer: number): number => {
-  const count = PaperPageAngles.length
+  const count = PostitNoteCount
   const index = Math.trunc(Number.isFinite(noteIndex) ? noteIndex : 0) + layer
 
   return ((index % count) + count) % count
@@ -2765,15 +2771,8 @@ export const PaperSheetColumns = 24
 
 export const PaperSheetRows = 32
 
-const PaperStockColors: readonly RgbColor[] = [
-  [0.969, 0.89, 0.443],
-  [0.965, 0.682, 0.769],
-  [0.682, 0.91, 0.722],
-  [0.62, 0.831, 0.933],
-]
-
 export const paperStockColorOf = (noteIndex: number, layer: number): RgbColor =>
-  PaperStockColors[paperPageOf(noteIndex, layer) % PaperStockColors.length] ?? [0.969, 0.89, 0.443]
+  PostitStockRgb[paperPageOf(noteIndex, layer)] ?? PostitStockRgb[0]
 
 export const addPaperSheet = (
   mb: MeshWriter,

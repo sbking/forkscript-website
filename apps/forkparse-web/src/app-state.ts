@@ -47,9 +47,6 @@ export const AppModelSchema = Schema.Struct({
   brackets: Schema.Boolean,
   step: Schema.Int,
   engineOpen: Schema.Boolean,
-  muted: Schema.Boolean,
-  revision: Schema.Int,
-  edited: Schema.Boolean,
 })
 
 export type AppModel = typeof AppModelSchema.Type
@@ -145,7 +142,6 @@ export const AppDef = Html.component({
   restore: (model) =>
     UiStruct.evolve(model, {
       engineOpen: false,
-      edited: false,
       drafts: draftsOf(model.states),
       compare: false,
       step: AutoStep,
@@ -188,8 +184,4 @@ export const initialModel = (route: LocationRoute): AppModel => ({
   brackets: false,
   step: AutoStep,
   engineOpen: false,
-
-  muted: false,
-  revision: 0,
-  edited: false,
 })

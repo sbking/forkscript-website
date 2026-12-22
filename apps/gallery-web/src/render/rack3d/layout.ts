@@ -110,7 +110,6 @@ export interface RackLayoutSpec {
   readonly audioSwitchCenter: Vec3
   readonly audioLedCenter: Vec3
   readonly audioButtonRect: Rect2D | null
-  readonly guideButton: ButtonLayout
   readonly mobileCodeButton: ButtonLayout | null
   readonly mobileProgramButton: ButtonLayout | null
   readonly programTabLayouts: Readonly<Record<ProgramId, ButtonLayout>> | null
@@ -232,8 +231,6 @@ export const MagazineSlabFrontZ = 0.36
 export const noteMountZ = (y: number): number => caddyDepthAt(y) + MagazineSlabFrontZ
 
 export const PostitSize = 768
-
-export const PostitTitles = ["Install", "Packages", "JS Subset", "Lineage"] as const
 
 const PostitActionLabels = { "copy-npm": "COPY npm", "copy-cargo": "COPY cargo", peel: "Peel note" } as const
 
@@ -393,12 +390,6 @@ export const AudioSwitchCenter = vec3(-7.25, -2.95, 0)
 
 export const AudioLedCenter = vec3(-6.98, -2.95, 0.02)
 
-export const GuideButtonDesktop: ButtonLayout = {
-  id: "guide-toggle",
-  rect: { x0: -1.34, y0: 5.32, x1: -0.36, y1: 5.85 },
-  z: 0.03,
-}
-
 export const ProgramTabLayouts: Readonly<Record<ProgramId, ButtonLayout>> = {
   maze: { id: "prog-maze", rect: { x0: -6.52, y0: 4.72, x1: -5.12, y1: 5.04 }, z: 0 },
   race: { id: "prog-race", rect: { x0: -5, y0: 4.72, x1: -3.6, y1: 5.04 }, z: 0 },
@@ -487,10 +478,10 @@ export const LandscapeLayout: RackLayoutSpec = {
   atlasWorldY1: RackWorld.atlasWorldY1,
   atlasUMax: 1,
   atlasVMax: 1,
-  cameraTarget: vec3(2.8, 0.17, -0.85),
-  basePitch: -0.195,
+  cameraTarget: vec3(2.8, 0.56, -0.85),
+  basePitch: -0.251,
   fitHalfW: 11.55,
-  fitHalfH: 7.45,
+  fitHalfH: 7.84,
   crtBouncePos: vec3(3.8, 1.4, 0.95),
   cableFloorMinY: -5.06,
   cableRadius: 0.081,
@@ -514,7 +505,6 @@ export const LandscapeLayout: RackLayoutSpec = {
   audioSwitchCenter: AudioSwitchCenter,
   audioLedCenter: AudioLedCenter,
   audioButtonRect: null,
-  guideButton: GuideButtonDesktop,
   mobileCodeButton: null,
   mobileProgramButton: null,
   programTabLayouts: ProgramTabLayouts,
@@ -671,8 +661,7 @@ export const PortraitLayout: RackLayoutSpec = {
   audioSwitchCenter: vec3(1.89, 6.58, 0.03),
   audioLedCenter: vec3(2.13, 6.58, 0.04),
   audioButtonRect: { x0: 1.48, y0: 6.21, x1: 2.4, y1: 6.86 },
-  guideButton: { id: "guide-toggle", rect: { x0: 0.49, y0: 6.26, x1: 1.39, y1: 6.86 }, z: 0.03 },
-  mobileCodeButton: { id: "mobile-code-toggle", rect: { x0: -0.6, y0: 6.26, x1: 0.39, y1: 6.86 }, z: 0.03 },
+  mobileCodeButton: { id: "mobile-code-toggle", rect: { x0: 0.05, y0: 6.26, x1: 1.32, y1: 6.86 }, z: 0.03 },
   mobileProgramButton: { id: "mobile-prog-cycle", rect: { x0: -3.34, y0: -0.82, x1: -2.36, y1: 0.18 }, z: 0 },
   programTabLayouts: null,
   resetPatchButton: { id: "reset-patch", rect: { x0: -3.32, y0: -1.86, x1: -2.38, y1: -1.36 }, z: 0 },

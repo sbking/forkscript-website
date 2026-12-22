@@ -28,7 +28,6 @@ export const AppMessage = UiSchema.TaggedEnum({
   ToggledExplainMode: {},
   SelectedGuideTopic: { topic: ExplainTopicSchema },
   DismissedExplain: {},
-  ToggledSound: {},
   DetectedWorkerSupport: { supported: Schema.Boolean },
 })
 

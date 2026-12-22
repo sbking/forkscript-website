@@ -38,7 +38,6 @@ export interface PanelAtlasState {
   readonly singleBias: SingleBias
   readonly traceScope?: boolean
   readonly audioEnabled: boolean
-  readonly guideOpen: boolean
   readonly mobileCodeOpen: boolean
   readonly run: PatchRun | null
 }
@@ -764,7 +763,7 @@ const drawHeaderSilkscreen = (ctx: CanvasRenderingContext2D, proj: AtlasProjecto
   ctx.fillRect(x0, y0 + h - Math.max(1.5, 1.8 * proj.scale), w, Math.max(1.5, 1.8 * proj.scale))
 
   if (layout.mode === "portrait") {
-    const titleMaxW = Math.max(120, proj.x(layout.guideButton.rect.x0) - (x0 + 30 * proj.scale))
+    const titleMaxW = Math.max(120, proj.x(layout.mobileCodeButton?.rect.x0 ?? r.x1) - (x0 + 30 * proj.scale))
     ctx.textBaseline = "alphabetic"
     ctx.textAlign = "left"
     ctx.fillStyle = "#b4c2d0"
@@ -787,18 +786,6 @@ const drawHeaderSilkscreen = (ctx: CanvasRenderingContext2D, proj: AtlasProjecto
       })
     }
 
-    drawHardwareButton(ctx, proj, preset, layout.guideButton.rect, {
-      label: "? WTF",
-      active: state.guideOpen,
-      fillTop: state.guideOpen ? "#132934" : "#1f262f",
-      fillBottom: state.guideOpen ? "#0a161d" : "#12171d",
-      textColor: state.guideOpen ? "#c4fbff" : "#f4f8fc",
-      accent: "cyan",
-      fontPx: 23.5,
-      hasLedBar: false,
-      accentRim: state.guideOpen ? "rgba(92, 236, 250, 0.76)" : "rgba(202, 224, 238, 0.44)",
-    })
-
     return
   }
 
@@ -819,7 +806,7 @@ const drawHeaderSilkscreen = (ctx: CanvasRenderingContext2D, proj: AtlasProjecto
   ctx.textAlign = "right"
   ctx.fillStyle = "#d2dde8"
   ctx.font = headingFontStr(preset, 500, 15.2)
-  const noteRight = proj.x(layout.guideButton.rect.x0) - 18
+  const noteRight = x0 + w - 36
   const noteMaxW = Math.max(120, noteRight - (titleX + titleDrawnW + 28))
   drawAspectText(
     ctx,
@@ -830,18 +817,6 @@ const drawHeaderSilkscreen = (ctx: CanvasRenderingContext2D, proj: AtlasProjecto
     Math.max(noteMaxW, w * 0.34)
   )
   drawAspectText(ctx, "branch, fuzz, or prune every path.", noteRight, y0 + h * 0.74, proj.aspectCompX, noteMaxW)
-
-  drawHardwareButton(ctx, proj, preset, layout.guideButton.rect, {
-    label: "? WTF",
-    active: state.guideOpen,
-    fillTop: state.guideOpen ? "#132934" : "#1f262f",
-    fillBottom: state.guideOpen ? "#0a161d" : "#12171d",
-    textColor: state.guideOpen ? "#c4fbff" : "#f4f8fc",
-    accent: "cyan",
-    fontPx: 26.5,
-    hasLedBar: false,
-    accentRim: state.guideOpen ? "rgba(92, 236, 250, 0.76)" : "rgba(202, 224, 238, 0.44)",
-  })
 }
 
 const drawToggleLegends = (ctx: CanvasRenderingContext2D, proj: AtlasProjector, state: PanelAtlasState): void => {
@@ -2002,7 +1977,7 @@ const changedWorldRegions = (prev: PanelAtlasState, next: PanelAtlasState): read
     regions.push(layout.audioButtonRect ?? audioBox)
   }
 
-  if (prev.guideOpen !== next.guideOpen || prev.mobileCodeOpen !== next.mobileCodeOpen) {
+  if (prev.mobileCodeOpen !== next.mobileCodeOpen) {
     regions.push(layout.headerRect)
   }
 

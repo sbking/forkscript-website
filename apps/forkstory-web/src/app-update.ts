@@ -282,7 +282,6 @@ export const update = {
       sealCurrent
     )
   ),
-  ToggledSound: AppDef.update("ToggledSound", ($) => $.evolve({ muted: (muted) => !muted })),
   ToggledHandler: AppDef.update("ToggledHandler", ($) => $.evolve({ handlerOpen: (open) => !open })),
   ToggledSource: AppDef.update("ToggledSource", ($) => $.evolve({ sourceOpen: (open) => !open })),
   ClickedRestartStory: AppDef.update("ClickedRestartStory", ($) => {
@@ -603,8 +602,8 @@ export const update = {
   ),
   CompletedPublishBookmark: AppDef.update("CompletedPublishBookmark", ($, { hash, notice }) =>
     (notice.story === "glass-ledger"
-      ? $.evolve({ ledgerSealing: false, glassBookmark: notice, completions: (n) => n + 1 })
-      : $.evolve({ ledgerSealing: false, roomBookmark: notice, completions: (n) => n + 1 })
+      ? $.evolve({ ledgerSealing: false, glassBookmark: notice })
+      : $.evolve({ ledgerSealing: false, roomBookmark: notice })
     ).run(
       CopyBookmark.make({ story: notice.story, text: notice.href, sealed: true }),
       ...($.model.story === notice.story ? [WriteHash.make({ hash })] : [])
@@ -624,7 +623,6 @@ export const update = {
       ? $.model
       : $.evolve({
           proof: { story, source, report: proof },
-          completions: (n) => n + 1,
           proving: null,
           problem: null,
           seed: null,

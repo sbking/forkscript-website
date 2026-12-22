@@ -145,19 +145,6 @@
   padding-left: clamp(10px, 1.2vw, 20px);
 }
 
-.key-sound {
-  background: var(--bay);
-  color: var(--secondary);
-}
-
-.sound-icon {
-  width: 17px;
-  height: 17px;
-}
-
-.key-sound[aria-pressed="true"] .sound-icon {
-  color: var(--emerald-ink);
-}
 .dialog-host {
   display: contents;
 }

@@ -2,14 +2,12 @@ import { Mount } from "@effect/ui"
 import type { Html } from "@effect/ui/html"
 import { Effect, Queue, Schema, Stream } from "effect"
 
+import { AuthorProfile, CargoInstallCommand, ForkScriptRepository, NpmInstallCommand } from "#domain/install"
+
 import type { AppMessageType, CopyTarget } from "../app-message.ts"
 import { AppMessage, CopyTargetSchema } from "../app-message.ts"
 
 type H = Html.H<AppMessageType>
-
-export const NpmInstallCommand = "npm install forkscript@alpha"
-
-export const CargoInstallCommand = 'forkscript = "0.2.0-alpha.1"'
 
 const MountCopyButton = Mount.makeStream(
   "MountCopyButton",
@@ -101,7 +99,7 @@ export const SpecPlate = (h: H, copiedTarget: CopyTarget | null) =>
                 h.a
                   .class("spec-link")
                   .attrs({
-                    href: "https://github.com/sbking/forkscript",
+                    href: ForkScriptRepository,
                     target: "_blank",
                     rel: "noopener noreferrer",
                   })
@@ -129,11 +127,11 @@ export const SpecPlate = (h: H, copiedTarget: CopyTarget | null) =>
                 h.a
                   .class("spec-link")
                   .attrs({
-                    href: "https://x.com/sbkingio",
+                    href: AuthorProfile,
                     target: "_blank",
                     rel: "noopener noreferrer",
                   })
-                  .children("@sbkingio ↗")
+                  .children("by @sbkingio")
               )
           ),
           h.div.class("spec-installs").children(

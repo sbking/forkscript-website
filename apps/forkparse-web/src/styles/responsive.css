@@ -525,9 +525,6 @@
     padding-inline: 9px;
     font-size: 13px;
   }
-  .sound-btn {
-    gap: 4px;
-  }
   #inspect-engine {
     min-width: 0;
   }
@@ -900,9 +897,6 @@
   .masthead-actions .btn {
     padding-inline: 6px;
   }
-  .sound-btn svg {
-    display: none;
-  }
   .brand {
     gap: 6px;
   }
@@ -927,16 +921,6 @@
   }
 }
 
-@media (max-width: 338px) {
-  .masthead-actions .sound-btn {
-    font-size: 0;
-    gap: 0;
-    min-width: 40px;
-  }
-  .sound-btn svg {
-    display: block;
-  }
-}
 @media (prefers-reduced-motion: reduce) {
   *,
   *::before,

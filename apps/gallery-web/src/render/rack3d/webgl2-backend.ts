@@ -5,6 +5,7 @@ import { cardGlsl, cardVertex, foilGlsl, studioGlsl } from "./foil-glsl.ts"
 import type { MeshData } from "./geometry.ts"
 import { DesktopGlassIndices, MatId, MobileGlassIndices, VertexStrideBytes } from "./geometry.ts"
 import { MagazineLightField, PostitRect, StickerColumns, StickerRows } from "./layout.ts"
+import { createManualAtlas } from "./manual-art.ts"
 import type { AtlasPixelRect } from "./panel-atlas.ts"
 import { CableShadowPoints } from "./verlet3d.ts"
 import type { RackGpuBackend, RackFrame, RackPipelineOptions } from "./webgpu-backend.ts"
@@ -19,6 +20,7 @@ layout(location = 3) in float aMatId;
 layout(location = 4) in vec3 aColor;
 
 uniform mat4 uViewProj;
+uniform float uRearOrbit;
 
 out vec3 vWorldPos;
 out vec3 vNormal;
@@ -28,6 +30,9 @@ out vec3 vColor;
 
 void main() {
   gl_Position = uViewProj * vec4(aPos, 1.0);
+  if (uRearOrbit > 0.0 && aPos.x > ${MagazineLightField.woodX0} && aMatId != 24.0) {
+    gl_Position.x += 3.0 * gl_Position.w * smoothstep(0.0, 0.19, uRearOrbit);
+  }
   vWorldPos = aPos;
   vNormal = aNormal;
   vUv = aUv;
@@ -167,9 +172,11 @@ uniform vec4 uCrtCenter;
 uniform sampler2D uPanelAtlasTex;
 uniform sampler2D uCrtTex;
 uniform sampler2D uStickerTex;
+uniform sampler2D uPcbTex;
 ${
   paper
-    ? `uniform sampler2D uPaperTop;
+    ? `uniform sampler2D uManualAtlas;
+uniform sampler2D uPaperTop;
 uniform sampler2D uPaperNext;
 `
     : ""
@@ -420,7 +427,23 @@ void main() {
 
 ${
   paper
-    ? `  if (mid == 22) {
+    ? `  if (mid == ${MatId.manualCover}) {
+    vec3 ink = textureGrad(uManualAtlas, vUv, sampleDx * 0.76, sampleDy * 0.76).rgb;
+    float tooth = timberNoise(vUv * vec2(611.0, 386.0)) - 0.5;
+    float diffuse = max(0.0, dot(normalize(vNormal), normalize(uKeyLightDir.xyz)));
+    float overlap = max(vColor.x - 1.0, vColor.y - 1.0);
+    float coverShade = (1.0 - smoothstep(-0.016, 0.056 + 0.065 * vColor.z, overlap)) * (1.0 - vColor.z * 0.84) * step(0.5, vUv.x);
+    float wash = (0.835 + 0.15 * diffuse + 0.053 * vUv.y) * (1.0 - 0.54 * coverShade);
+    fragColor = vec4(ink * wash + vec3(0.031 * tooth), 1.0);
+    return;
+  }
+  if (mid == ${MatId.pageEdges}) {
+    float strata = cos(31.416 * vUv.y) * (1.0 - smoothstep(0.09, 0.22, abs(duv2.y)));
+    float edge = smoothstep(0.0, 0.14, min(vUv.y, 1.0 - vUv.y));
+    fragColor = vec4(vColor * (0.43 + edge * (0.48 + 0.088 * strata)), 1.0);
+    return;
+  }
+  if (mid == 22) {
     vec2 boundary = min(vUv, vec2(1.0) - vUv);
     float falloff = smoothstep(0.0, 0.05, min(boundary.x, boundary.y));
     fragColor = vec4(0.0, 0.0, 0.0, vColor.r * falloff);
@@ -441,14 +464,19 @@ ${
     vec2 xz = vWorldPos.xz;
     vec2 benchUv = (xz + vec2(19.0, 19.0)) / vec2(40.0, 30.0);
     vec2 poolOffset = (xz - vec2(9.6, 2.4)) * vec2(0.088, 0.15);
-    float pool = exp(-dot(poolOffset, poolOffset));
+    float behind = 1.0 - smoothstep(-22.0, -2.0, uCameraPos.z);
+    float pool = exp(-dot(poolOffset, poolOffset)) * (1.0 - behind);
     float light = mix(0.46 + 0.54 * pool, textureLod(uBenchLight, benchUv, 0.0).r, uStudioMix);
     float tooth = 0.62 * timberNoise(xz * vec2(17.0, 19.0)) + 0.38 * timberNoise(xz * vec2(41.0, 37.0));
     float near = 1.0 - smoothstep(9.0, 70.0, length((xz - vec2(2.5, -3.0)) * vec2(0.8, 1.0)));
     float sweep = smoothstep(-24.0, 20.0, xz.x + 0.55 * xz.y);
     vec3 lit = vec3(0.018, 0.0205, 0.025) * (0.28 + 0.72 * sweep) + vec3(0.052, 0.026, 0.0025) * pool;
-    vec3 desk = vec3(0.0158, 0.0168, 0.0188) * (1.0 + 0.14 * near * (tooth - 0.5)) + near * light * lit * (0.9 + 0.2 * tooth);
-    fragColor = vec4(toSrgb(desk), 1.0); return;
+    vec3 desk = vec3(0.0158, 0.0168, 0.0188) * (1.0 + 0.14 * near * (tooth - 0.5)) + near * mix(light,0.39,behind) * lit * (0.9 + 0.2 * tooth);
+    vec2 base = max(abs(xz - vec2(0.0,-2.65)) - vec2(8.22,3.94), vec2(0.0));
+    float gap = length(base);
+    float contact = 1.0 - behind * (0.68 * exp(-gap*5.4) + 0.275 * exp(-gap*0.89));
+    vec3 bench = desk + behind * near * vec3(0.025,0.019,0.012) * (0.6 + 0.65 * tooth) * (0.34 + 0.66 * sweep);
+    fragColor = vec4(toSrgb(bench * contact), 1.0); return;
   }
   if (mid == 14) {
     float height = abs(vColor.z);
@@ -502,7 +530,8 @@ ${crtBody(false)}  }
   }
 
   if (mid == 25 || mid == 18) {
-    vec3 optical = ledOptics(vUv, n, v, vColor, mid == 25 ? 1.0 : 0.0, max(length(duv1), length(duv2)));
+    vec3 axes = vWorldPos.z < -5.0 ? vec3(-1.0,1.0,-1.0) : vec3(1.0);
+    vec3 optical = ledOptics(vUv, n*axes, v*axes, vColor, mid == 25 ? 1.0 : 0.0, max(length(duv1), length(duv2)));
     fragColor = vec4(toSrgb(optical), 1.0);
     return;
   }
@@ -549,6 +578,26 @@ ${crtBody(false)}  }
       roughness = 0.44;
       specScale = 0.9;
     }
+  } else if (mid == ${MatId.pcbBoard}) {
+    vec3 ink = textureGrad(uPcbTex, vUv, sampleDx * 0.78, sampleDy * 0.78).rgb;
+    float silk = smoothstep(0.32, 0.67, min(ink.b, ink.r));
+    float copper = smoothstep(0.08, 0.21, ink.r - ink.b);
+    float hot = smoothstep(0.76, 0.98, ink.r) * copper;
+    float mint = smoothstep(0.16, 0.42, ink.g - ink.r) * smoothstep(0.44, 0.91, ink.g);
+    float weave = sin(vUv.x * 2416.0) * sin(vUv.y * 1732.0)
+      * (1.0 - smoothstep(0.0008, 0.0017, max(length(duv1), length(duv2))));
+    float current = pow(0.5 + 0.5 * cos(dot(vUv, vec2(41.0, 23.0)) - uCameraPos.w * 5.4), 6.0);
+    vec3 acrossX = textureGrad(uPcbTex, vUv + vec2(0.00065, 0.0), sampleDx, sampleDy).rgb;
+    vec3 acrossY = textureGrad(uPcbTex, vUv + vec2(0.0, 0.001), sampleDx, sampleDy).rgb;
+    float ridge = ink.r - ink.b;
+    float relief = copper * (1.0 - hot);
+    n = normalize(n + 0.29 * relief * vec3(acrossX.r - acrossX.b - ridge, acrossY.r - acrossY.b - ridge, 0.0));
+    metallic = mix(mix(0.04, 0.02, silk), 0.76, copper);
+    roughness = mix(mix(0.58, 0.55, silk), 0.31, copper) + 0.055 * weave * (1.0 - silk);
+    albedo = toLinear(ink) * (1.0 + 0.095 * weave * (1.0 - silk));
+    specScale = mix(0.34, 1.0 + 0.13 * weave, copper);
+    reflectedLight = albedo * (0.18 * copper + 0.21 * silk);
+    emissive = albedo * (hot + mint) * (1.66 + 2.45 * current);
   } else if (mid == 1) {
     vec4 atlasSample = textureGrad(uPanelAtlasTex, vUv, sampleDx, sampleDy);
     float grain = 0.96 + 0.04 * sin(vWorldPos.x * 110.0);
@@ -836,6 +885,65 @@ ${
   vec3 ambientSpec = envColor * fres * (1.0 - roughness * 0.58) * specScale;
 
   color += ambientDiffuse + ambientSpec + reflectedLight;
+  float rear = 1.0 - smoothstep(-22.0, -2.0, uCameraPos.z);
+  if (rear > 0.0) {
+    vec3 p = vWorldPos;
+    vec3 edge = normalize(vec3(0.84, 0.65, 0.32));
+    color += rear * evalLight(n, v, edge, vec3(1.45, 1.68, 1.86), albedo, metallic, roughness, specScale);
+    float across = refl.x + 0.4 * refl.y + p.x * 0.053;
+    float strip = exp(-pow(abs(across - 0.32) * 5.8, 2.0));
+    float kicker = exp(-pow(abs(refl.y + 0.62 * refl.x - 0.62) * 8.0, 2.0));
+    vec3 lightBox = vec3(1.0, 0.84, 0.68) * strip + vec3(0.84, 0.92, 1.0) * kicker;
+    float field = 0.5 + 0.5 * cos(0.31 * p.x + 0.27 * p.y + 0.7);
+    if (mid == ${MatId.crystalCan}) {
+      float axis = p.x - 4.64 + 0.19 * (p.y + 3.19) + 0.75 * refl.x;
+      float ribbon = exp(-pow(abs(axis - 0.13) * 3.9, 2.0));
+      float burnish = 0.88 + 0.16 * timberNoise(p.xy * vec2(4.0,218.0));
+      float sheen = 0.07 + 0.27 * (0.5 + 0.5 * cos(5.0 * axis + 0.85)) + 0.79 * ribbon;
+      color = (0.29 * color + sheen * vec3(0.98,0.93,0.87)) * burnish * (0.48 + 0.52 * abs(n.z));
+    } else if (mid == 4 || mid == 9 || mid == 6) {
+      vec3 polish = sampleStudioEnv(vec3(-refl.x, refl.y, -refl.z), roughness);
+      float glint = exp(-pow(abs(refl.y + 0.28 * refl.x + 0.18) * 7.3, 2.0));
+      vec3 metal = albedo * (0.44 * polish + 0.55 * lightBox + 0.14 * field + 0.046 + 0.47 * glint);
+      color = mix(color, color * 0.38 + metal, rear);
+      if (mid == 9 && abs(p.x + 4.64) < 0.5 && abs(p.y + 3.19) < 0.5 && p.z < -5.99 && p.z > -6.46) {
+        color *= 0.34 + 0.96 * smoothstep(-0.8,0.65,n.z);
+      }
+      color *= 0.91 + 0.09 * timberNoise(p.xy * vec2(4.0,161.0));
+    } else if (mid == 0 || mid == 3) {
+      float grain = p.y + p.z;
+      float brush = timberNoise(vec2(p.x*1.7, grain*142.0));
+      float satin = 0.87 + 0.18 * brush + 0.035 * sin(113.0 * grain + 0.44 * p.x);
+      float window = exp(-pow(abs(refl.x + 0.07 * p.x + 0.13 * refl.y + 0.23) * 3.25, 2.0));
+      float wash = 0.22 + 0.17 * field + 0.08 * brush;
+      vec3 softbox = vec3(1.0,0.82,0.65) * window * (0.28 + 1.85 * abs(n.y));
+      vec3 steel = color * vec3(0.69, 0.66, 0.63) * (0.5 + 0.65 * field) + albedo * (wash + lightBox * 0.86 + softbox);
+      color = mix(color, steel * satin, rear);
+      if (mid == 3 && p.z < -6.62) {
+        color = mix(color, albedo * (0.25 + 0.42 * wash + 0.36 * lightBox + 1.42 * softbox) * satin, rear);
+      }
+    } else if (mid == 17) {
+      float grain = timberNoise(vec2(p.z * 13.0 + p.x * 21.0,p.y*0.68));
+      float lacquer = pow(max(0.0, dot(n,normalize(vec3(0.76,0.18,-0.63)))), 7.0);
+      float bevel = smoothstep(0.08,0.46,abs(n.x)) * (1.0 - smoothstep(0.86,1.0,abs(n.x)));
+      float stain = (0.49 + 0.30 * field) * (0.82 + 0.21 * grain);
+      color *= mix(1.0, stain, rear);
+      color += rear * (albedo * (0.16 + 0.31 * grain) + vec3(0.049,0.038,0.028) * (lacquer + bevel));
+    } else if (mid == ${MatId.pcbBoard}) {
+      float substrate = 1.0 - smoothstep(0.105, 0.31, max(albedo.r, albedo.g));
+      float mask = (1.0 - smoothstep(3.15, 4.86, abs(p.y))) * (1.0 - smoothstep(5.8, 6.92, abs(p.x)));
+      color += (vec3(0.009,0.021,0.018) + 0.2 * albedo) * (0.32 + 0.87 * field) * substrate * mask * smoothstep(0.001, 0.01, albedo.g);
+      color += albedo * metallic * (lightBox * 0.37 + 0.14);
+      color *= 0.91 + 0.09 * timberNoise(p.xy * 162.0);
+    }
+    if (p.z < -5.22 && p.z > -6.59 && abs(p.x) < 7.28 && abs(p.y) < 5.26) {
+      float reveal = min(7.23 - abs(p.x),5.23 - abs(p.y));
+      float ao = 0.32 + 0.68 * smoothstep(0.0,0.99,reveal);
+      float shade = 1.0 - 0.81 * smoothstep(1.83, 3.58, p.y + 0.061*p.x + 0.38*(p.z+5.56));
+      color *= mix(1.0,ao * shade,rear);
+    }
+  }
+
   float aluSoftbox = mix(1.42, 0.46, smoothstep(-7.5, 7.5, vWorldPos.x));
   color = color * ((mid == 2 || mid == 3) ? aluSoftbox : mix(0.72, 1.16, falloff)) + emissive;
   if (mid == 1 || mid == 2) {
@@ -863,7 +971,7 @@ ${
     color *= mix(vec3(1.0), vec3(1.08, 1.08, 1.085) * satin, apronSheen * (1.0 - luminousInk));
   }
   if (mid == 0 || mid == 1 || mid == 2 || mid == 3 || mid == 4 || mid == 8) {
-    color *= cableVisibility(vWorldPos);
+    if (rear < 1.0) { color *= mix(cableVisibility(vWorldPos), 1.0, rear); }
   }
 
 ${
@@ -1219,10 +1327,12 @@ const createGlResources = (gl: WebGL2RenderingContext, paper: boolean) => {
   const dynOpaqueSlot = createGlMeshSlot(gl)
   const dynTransSlot = createGlMeshSlot(gl)
   const atlasTex = gl.createTexture()
+  const pcbTex = gl.createTexture()
   const stickerTex = gl.createTexture()
   const crtTex = gl.createTexture()
   const probeTex = gl.createTexture()
   const benchTex = gl.createTexture()
+  const covers = paper ? gl.createTexture() : null
   const paperTop = paper ? gl.createTexture() : null
   const paperNext = paper ? gl.createTexture() : null
 
@@ -1231,8 +1341,9 @@ const createGlResources = (gl: WebGL2RenderingContext, paper: boolean) => {
     dynOpaqueSlot === null ||
     dynTransSlot === null ||
     atlasTex === null ||
+    pcbTex === null ||
     stickerTex === null ||
-    (paper && (paperTop === null || paperNext === null)) ||
+    (paper && (covers === null || paperTop === null || paperNext === null)) ||
     probeTex === null ||
     benchTex === null ||
     crtTex === null
@@ -1246,9 +1357,11 @@ const createGlResources = (gl: WebGL2RenderingContext, paper: boolean) => {
     dynTransSlot,
     atlasTex,
     stickerTex,
+    pcbTex,
     crtTex,
     probeTex,
     benchTex,
+    covers,
     paperTop,
     paperNext,
   }
@@ -1287,15 +1400,19 @@ export const createWebGl2Backend = (
     dynTransSlot,
     atlasTex,
     stickerTex,
+    pcbTex,
     crtTex,
     probeTex,
     benchTex,
+    covers,
     paperTop,
     paperNext,
   } = resources
 
   configureGlTexture(gl, atlasTex, mobile ? 0 : AtlasMaxMipLevel)
   configureGlTexture(gl, stickerTex, AtlasMaxMipLevel)
+  configureGlTexture(gl, pcbTex, AtlasMaxMipLevel)
+  gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, 1, 1, 0, gl.RGBA, gl.UNSIGNED_BYTE, null)
   configureGlTexture(gl, crtTex, mobile ? 0 : CrtMaxMipLevel)
 
   for (const tex of [paperTop, paperNext]) {
@@ -1307,6 +1424,13 @@ export const createWebGl2Backend = (
     gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, 1, 1, 0, gl.RGBA, gl.UNSIGNED_BYTE, null)
   }
 
+  if (covers !== null) {
+    configureGlTexture(gl, covers, AtlasMaxMipLevel)
+    gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, gl.RGBA, gl.UNSIGNED_BYTE, createManualAtlas())
+    gl.generateMipmap(gl.TEXTURE_2D)
+  }
+
+  const uManualAtlas = gl.getUniformLocation(program, "uManualAtlas")
   const uPaperTop = gl.getUniformLocation(program, "uPaperTop")
   const uPaperNext = gl.getUniformLocation(program, "uPaperNext")
   const studioLoc = gl.getUniformLocation(program, "uStudioProbe")
@@ -1326,6 +1450,7 @@ export const createWebGl2Backend = (
     gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, gl.RGBA, gl.UNSIGNED_BYTE, bench)
   }
 
+  const uRearOrbit = gl.getUniformLocation(program, "uRearOrbit")
   const uWood = gl.getUniformLocation(program, "uWood")
   const uTouchNarrow = gl.getUniformLocation(program, "uTouchNarrow")
   const uViewProj = gl.getUniformLocation(program, "uViewProj")
@@ -1336,6 +1461,7 @@ export const createWebGl2Backend = (
   const uFillLightDir = gl.getUniformLocation(program, "uFillLightDir")
   const uCrtCenter = gl.getUniformLocation(program, "uCrtCenter")
   const uPanelAtlasTex = gl.getUniformLocation(program, "uPanelAtlasTex")
+  const uPcbTex = gl.getUniformLocation(program, "uPcbTex")
   const uStickerTex = gl.getUniformLocation(program, "uStickerTex")
   const uCrtTex = gl.getUniformLocation(program, "uCrtTex")
 
@@ -1354,6 +1480,7 @@ export const createWebGl2Backend = (
   }
 
   const atlasSize = { w: 0, h: 0 }
+  const pcbSize = { w: 0, h: 0 }
   const stickerSize = { w: 0, h: 0 }
   const topSize = { w: 0, h: 0 }
   const nextSize = { w: 0, h: 0 }
@@ -1506,8 +1633,14 @@ export const createWebGl2Backend = (
     gl.activeTexture(gl.TEXTURE2)
     gl.bindTexture(gl.TEXTURE_2D, stickerTex)
     gl.uniform1i(uStickerTex, 2)
+    gl.activeTexture(gl.TEXTURE7)
+    gl.bindTexture(gl.TEXTURE_2D, pcbTex)
+    gl.uniform1i(uPcbTex, 7)
 
     if (paper) {
+      gl.activeTexture(gl.TEXTURE8)
+      gl.bindTexture(gl.TEXTURE_2D, covers)
+      gl.uniform1i(uManualAtlas, 8)
       gl.activeTexture(gl.TEXTURE3)
       gl.bindTexture(gl.TEXTURE_2D, paperTop)
       gl.uniform1i(uPaperTop, 3)
@@ -1523,6 +1656,7 @@ export const createWebGl2Backend = (
     gl.bindTexture(gl.TEXTURE_2D, benchTex)
     gl.uniform1i(benchLoc, 6)
     gl.uniform1f(mixLoc, options.uniformData[33] ?? 0)
+    gl.uniform1f(uRearOrbit, options.uniformData[35] ?? 0)
     gl.uniform1f(uWood, options.uniformData[32] ?? 0)
     gl.uniform1f(uTouchNarrow, options.uniformData[34] ?? 0)
 
@@ -1630,6 +1764,8 @@ export const createWebGl2Backend = (
     gl.deleteTexture(atlasTex)
     gl.deleteTexture(crtTex)
     gl.deleteTexture(stickerTex)
+    gl.deleteTexture(pcbTex)
+    gl.deleteTexture(covers)
     gl.deleteTexture(paperTop)
     gl.deleteTexture(paperNext)
     gl.deleteTexture(probeTex)
@@ -1648,6 +1784,9 @@ export const createWebGl2Backend = (
     resize,
     uploadPanelAtlas: (src, regions) => {
       uploadAtlas(gl.TEXTURE0, atlasTex, atlasSize, src, regions)
+    },
+    uploadPcbTexture: (src, regions) => {
+      uploadAtlas(gl.TEXTURE7, pcbTex, pcbSize, src, regions ?? null)
     },
     uploadStickers: (src, regions) => {
       uploadAtlas(gl.TEXTURE2, stickerTex, stickerSize, src, regions)

@@ -68,12 +68,14 @@ void test("only prod attaches custom domains and turns off workers.dev", () => {
   }
 })
 
-void test("Alchemy bundles an edge module and finds all eleven indexes in the static upload", () => {
-  assert.doesNotMatch(script, /node:/u)
+void test("Alchemy bundles an edge module and finds all route indexes in the static upload", () => {
+  assert.ok(compatibility.flags.includes("no_nodejs_compat"))
+  assert.doesNotMatch(script, /\b(?:from|import|require)\s*\(?\s*["'`]node:/u)
   assert.equal(config.runWorkerFirst, true)
 
   const indexes = Object.keys(assets.manifest).filter((file) => file.endsWith("/index.html"))
-  assert.equal(indexes.length, 11)
+  assert.equal(indexes.length, 12)
+  assert.ok(!Object.keys(assets.manifest).some((file) => file.startsWith("/alchemy/assets/")))
   assert.deepEqual(indexes.toSorted(), routes.map(({ base }) => `${base}index.html`).toSorted())
 })
 
@@ -129,6 +131,16 @@ for (const { base, redirects } of routes) {
     assert.equal(await shared.text(), html)
   })
 }
+
+void test("Alchemy serves the opened gallery with shared client assets", async () => {
+  const response = await send("/alchemy/")
+  const html = await response.text()
+  assert.match(html, /Alchemy PCB · ForkScript/u)
+  assert.ok(html.includes('id="rack3d-canvas"'))
+  assert.ok(html.includes('id="alchemy-drawer"'))
+  assert.ok(html.includes("/assets/index-"))
+  assert.ok(html.includes("/og/alchemy-v2.png"))
+})
 
 void test("ForkFlow save links return the cold question with no server-side save data", async () => {
   const response = await send("/forkflow/?save=private%2Bsave&wf=spend-approval")
@@ -202,7 +214,7 @@ for (const doc of agentDocuments) {
 }
 
 for (const [path, expected] of [
-  ["/readyz", { ok: true, mounts: 11 }],
+  ["/readyz", { ok: true, mounts: routes.length }],
   ["/forksim/api/health", { ok: true, rustAvailable: false }],
 ] as const) {
   void test(`${path} returns uncached JSON and supports HEAD`, async () => {

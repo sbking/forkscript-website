@@ -2045,7 +2045,7 @@ test.layer(PrecomputedEngine)("App as a Play", (it) => {
     })
   )
 
-  it.effect("opens a single Guide, changes topics, and controls sound independently", () =>
+  it.effect("opens a single Guide and changes topics", () =>
     Effect.gen(function* verify() {
       const p = yield* HtmlPlay.make(App, Router.props(AppRoute))
       yield* p.expect(byId("open-guide")).toHaveText("Guide")
@@ -2061,9 +2061,6 @@ test.layer(PrecomputedEngine)("App as a Play", (it) => {
       yield* p.expect(Locator.attr("data-lesson", "params")).toHaveText(/Try this/u)
       yield* p.click(byId("close-guide"))
       yield* p.expect(byId("open-guide")).toHaveAttribute("aria-expanded", "false")
-      yield* p.expect(byId("sound-toggle")).toHaveAttribute("aria-pressed", "true")
-      yield* p.click(byId("sound-toggle"))
-      yield* p.expect(byId("sound-toggle")).toHaveAttribute("aria-pressed", "false")
     }).pipe(Effect.scoped, Effect.provide(playHostAt("/")))
   )
 })

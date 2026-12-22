@@ -197,7 +197,6 @@ export const update = AppDef.update({
 
     return $.evolve({ parity: (parity) => Record.set(parity, domain, true) })
   },
-  ToggledSound: ($) => $.evolve({ soundEnabled: !$.model.soundEnabled }),
   ToggledExplainMode: ($) =>
     $.evolve({
       engineOpen: false,

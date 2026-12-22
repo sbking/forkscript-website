@@ -37,7 +37,7 @@ const splitApps = [
   },
   {
     name: "gallery-web",
-    dom: ["test/app-ssr.test.ts"],
+    dom: ["test/app-ssr.test.ts", "test/app-alchemy.test.ts"],
   },
 ] as const
 

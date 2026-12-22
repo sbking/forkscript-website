@@ -26,7 +26,6 @@ import { domainMeta, policyTemplates, sourceOf } from "#domain/domains"
 import { domainIds } from "#domain/sim"
 import type { RuleVariant } from "#domain/sim"
 import { Simulation } from "#queries/simulation"
-import { WindTunnelAudio } from "#services/wind-tunnel-audio"
 
 import { AppMessage } from "./app-message.ts"
 import {
@@ -36,7 +35,6 @@ import {
   liveDraftOf,
   panelOf,
   parityOf,
-  parityMatched,
   searchOf,
   shownOf,
   stressOf,
@@ -284,17 +282,6 @@ const Console = AppDef.fragment((h, model: AppModel, queries: AppQueries) => {
           h.main
             .class("console-main")
             .attr("id", "console-main")
-            .onMount(
-              WindTunnelAudio({
-                enabled: model.soundEnabled,
-                gate: gate._tag,
-                parityMatched: parityMatched(parity),
-                sweeping: sweepWaiting,
-                sweepFailed: sweep.failure !== null,
-                domain,
-                param: model.params[domain],
-              })
-            )
             .children(
               h.nav
                 .class("domain-nav")

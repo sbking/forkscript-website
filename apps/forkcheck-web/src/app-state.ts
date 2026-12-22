@@ -4,7 +4,6 @@ import { Cause, Option, Schema } from "effect"
 import { AsyncResult } from "effect/reactivity"
 
 import { CopyTarget, GuideSection } from "#domain/guide-content"
-import { Cue } from "#domain/sound-patches"
 import {
   bundledSource,
   defaultOptions,
@@ -42,8 +41,6 @@ const Model = Schema.Struct({
   notice: Schema.NullOr(Schema.String),
   reveal: Schema.Struct({ line: Schema.Int, request: Schema.Int }),
   guide: Schema.NullOr(GuideSection),
-  sound: Schema.Boolean,
-  audio: Schema.Struct({ cue: Cue, seq: Schema.Int }),
 })
 
 export type AppModel = typeof Model.Type
@@ -72,8 +69,6 @@ export const start = (route: StudioRoute): AppModel => {
     notice: null,
     reveal: { line: 0, request: 0 },
     guide: null,
-    sound: true,
-    audio: { cue: "step", seq: 0 },
   }
 }
 

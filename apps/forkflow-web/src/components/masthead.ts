@@ -70,26 +70,4 @@ export const ModeGroup = (h: H, model: AppModel) =>
   })
 
 export const Utilities = (h: H, model: AppModel) =>
-  h.div.class("masthead-right").children(
-    h.button
-      .class("tool", "sound-toggle")
-      .attrs({
-        id: "sound-toggle",
-        type: "button",
-        "aria-pressed": model.muted ? "false" : "true",
-        "aria-keyshortcuts": "M",
-        title: model.muted ? "Turn sound on (M)" : "Mute sound (M)",
-      })
-      .on("click", AppMessage.ToggledSound())
-      .children(
-        h.svg
-          .attrs({ viewBox: "0 0 20 20", "aria-hidden": "true" })
-          .children(
-            h.path.attrs({ d: "M2 7H5L10 3V17L5 13H2Z" }),
-            h.path.attrs({ d: model.muted ? "M13 7L18 13M18 7L13 13" : "M13 6Q17 10 13 14M16 3Q22 10 16 17" })
-          ),
-        model.muted ? "Muted" : "Sound"
-      ),
-    GuideDialog(h, model),
-    DemosLink(h, AppMessage.ClickedDemosLink())
-  )
+  h.div.class("masthead-right").children(GuideDialog(h, model), DemosLink(h, AppMessage.ClickedDemosLink()))

@@ -6,7 +6,7 @@ import { readAgentDocument } from "./gateway/assets.ts"
 import { gatewayConfig } from "./gateway/config.ts"
 import { createGateway } from "./gateway/gateway.ts"
 import { acquireMounts } from "./gateway/mounts.ts"
-import { agentDocuments, readyPath, routes } from "./gateway/routes.ts"
+import { agentDocuments, assetBase, readyPath, routes } from "./gateway/routes.ts"
 import { listen } from "./gateway/server.ts"
 import { loopback, probe } from "./probe.ts"
 
@@ -20,7 +20,8 @@ const smoke = Effect.gen(function* smoke() {
 
   const titles = new Set<string>()
 
-  for (const { base, readyMarker } of routes) {
+  for (const route of routes) {
+    const { base, readyMarker } = route
     const head = yield* probe(url, base, { method: "HEAD" })
     const get = yield* probe(url, base)
     const html = get.body.toString()
@@ -48,7 +49,7 @@ const smoke = Effect.gen(function* smoke() {
 
     for (const match of paths) {
       const asset = match.groups?.asset
-      assert.ok(asset !== undefined && asset.startsWith(`${base}assets/`), `${base} incorrect asset base`)
+      assert.ok(asset !== undefined && asset.startsWith(`${assetBase(route)}assets/`), `${base} incorrect asset base`)
 
       const res = yield* probe(url, asset, { method: "HEAD" })
       assert.equal(res.status, 200, asset)
@@ -93,9 +94,9 @@ const smoke = Effect.gen(function* smoke() {
   const ready = yield* probe(url, readyPath)
   assert.equal(ready.status, 200)
   assert.equal(ready.body.toString(), JSON.stringify({ ok: true, mounts: routes.length }))
-  assert.equal(titles.size, 11)
+  assert.equal(titles.size, routes.length)
 
-  yield* Effect.logInfo(`Gateway ready · ${titles.size}/11 routes and entry assets passed`)
+  yield* Effect.logInfo(`Gateway ready · ${titles.size}/${routes.length} routes and entry assets passed`)
 })
 
 await Effect.runPromise(smoke.pipe(Effect.timeout("60 seconds"), Effect.scoped))

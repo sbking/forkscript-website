@@ -6,6 +6,7 @@ import { Effect, Schema } from "effect"
 import { App } from "./app.ts"
 import { AppRouteSchema } from "./routes.ts"
 import { PatchVm } from "./services/patch-vm.ts"
+import { layerBrowser } from "./worker/alchemy-transport.ts"
 
 installBrowserYieldShim()
 
@@ -42,6 +43,7 @@ const hydrate = Effect.gen(function* hydrateRack() {
   Effect.scoped,
   Effect.provide([
     BrowserRouter.layer({ routes: AppRouteSchema, base: import.meta.env.BASE_URL }),
+    layerBrowser,
     PatchVm.layerBrowser(spawnPatchWorker),
   ])
 )

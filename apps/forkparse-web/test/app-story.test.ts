@@ -205,19 +205,6 @@ layer(Layer.mergeAll(BundledRuns.layer, ParseEngine.layerInline))("App story", (
       })
     )
 
-    it.effect("changes the sound preference without running the parser", () =>
-      Effect.gen(function* togglesSound() {
-        const { runs, s } = yield* start()
-        s.loaded("parses", runs.telescope)
-        assert.isFalse(s.model.muted)
-        s.send(AppMessage.ToggledSound())
-        assert.isTrue(s.model.muted)
-        s.send(AppMessage.ToggledSound())
-        assert.isFalse(s.model.muted)
-        assert.strictEqual(s.model.revision, 0)
-      })
-    )
-
     it.effect(
       "resets per-view UI toggles, popovers, and applied fixes cleanly when switching specimens or presets",
       () =>
@@ -492,7 +479,6 @@ layer(Layer.mergeAll(BundledRuns.layer, ParseEngine.layerInline))("App story", (
           ...model,
           drafts: draftsOf(model.states),
           engineOpen: false,
-          edited: false,
           compare: false,
           step: AutoStep,
         })

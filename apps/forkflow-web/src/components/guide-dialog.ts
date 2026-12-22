@@ -100,9 +100,7 @@ export const GuideDialog = (h: H, model: AppModel) =>
                     .children(h.h3.children(section.title), h.p.children(section.body))
                 )
               ),
-              h.footer
-                .class("guide-keys")
-                .children("1–3 Workflows · R / F / V Modes · C Code · G Guide · M Sound · Esc Close")
+              h.footer.class("guide-keys").children("1–3 Workflows · R / F / V Modes · C Code · G Guide · Esc Close")
             )
           )
         )

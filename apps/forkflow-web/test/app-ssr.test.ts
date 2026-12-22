@@ -43,7 +43,6 @@ const expectMasthead = (container: Element) => {
   assert.isNotNull(masthead.querySelector('[role=tab][aria-selected=true][data-workflow="tax-return"]'))
   assert.isNotNull(masthead.querySelector('.mode-seg [aria-pressed=true][data-mode="run"]'))
   assert.strictEqual(textOf(masthead, ".mode-seg button[data-mode=split]"), "Fork & Compare")
-  assert.strictEqual(textOf(masthead, "#sound-toggle"), "Sound")
   assert.strictEqual(textOf(masthead, "#guide-toggle"), "Guide")
   assert.strictEqual(container.querySelectorAll(".guide-toggle").length, 1)
   assert.isNull(container.querySelector(".explain-btn, .explain-popup, .guide-popup"))

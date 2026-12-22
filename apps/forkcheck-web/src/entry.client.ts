@@ -5,8 +5,6 @@ import { Effect, Schema } from "effect"
 
 import { CheckerClient } from "#services/checker-client"
 import { Clipboard } from "#services/clipboard"
-import { Preferences } from "#services/preferences"
-import { SoundEngine } from "#services/sound-engine"
 
 import { App } from "./app.ts"
 import { AppRoute } from "./routes.ts"
@@ -46,8 +44,6 @@ const hydrate = Effect.gen(function* hydrateStudio() {
     BrowserRouter.layer({ routes: AppRoute, base: import.meta.env.BASE_URL }),
     CheckerClient.layerBrowser(spawnChecker),
     Clipboard.layerBrowser,
-    Preferences.layerBrowser,
-    SoundEngine.layerBrowser,
   ])
 )
 

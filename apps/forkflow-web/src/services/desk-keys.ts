@@ -35,10 +35,6 @@ export const shortcutFor = (key: string): DeskMessage | undefined => {
       return AppMessage.ClickedSourceToggle()
     }
 
-    case "m": {
-      return AppMessage.ToggledSound()
-    }
-
     default: {
       return undefined
     }

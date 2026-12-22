@@ -93,10 +93,6 @@
   border-color: var(--ultramarine);
   color: var(--paper);
 }
-.sound-btn {
-  gap: 6px;
-  min-width: 96px;
-}
 #inspect-engine {
   min-width: 79px;
 }

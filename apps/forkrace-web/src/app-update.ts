@@ -72,7 +72,6 @@ export const update = {
       ? $.run(...patch($.model.route, { tape: value, pr: "buggy" }))
       : $.model
   ),
-  ToggledSound: AppDef.update("ToggledSound", ($) => $.evolve({ muted: !$.model.muted })),
   RequestedOpenEngineDialog: AppDef.update("RequestedOpenEngineDialog", ($) =>
     $.evolve({ engineOpen: true, playing: false, guideOpen: false, guideTopic: null })
   ),

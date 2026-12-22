@@ -17,7 +17,6 @@ import { secretEndingOf, storySpec } from "#domain/story-catalog"
 import { LoadInitialStage } from "#queries/initial-stage"
 import type { InitialStage } from "#queries/initial-stage"
 import { Bookmarks } from "#services/bookmarks"
-import { FolioAudio, FolioInstrument } from "#services/folio-audio"
 import { StoryVm } from "#services/story-vm"
 
 import { AppCommandLayers, demosHref } from "./app-commands.ts"
@@ -96,7 +95,6 @@ const appView = AppDef.view((h, model) => {
   const canSave = model.mode === "read" && storyViewOf(model, initial)?.kind !== "ending"
   const editorInitial = model.editorSource ?? canonicalStoryTypeScript(model.story)
   const disabled = model.live ? undefined : ""
-  const iconName = model.muted ? "muted" : "sound"
 
   return Tabs(h, {
     key: "story",
@@ -110,20 +108,11 @@ const appView = AppDef.view((h, model) => {
         view: (modeParts) =>
           storyParts
             .root(
-              h.div
-                .class("app", model.live && "is-live", model.explainAll && "is-explaining")
-                .attrs({
-                  "data-story": model.story,
-                  "data-mode": model.mode,
-                  "data-route": model.route._tag,
-                })
-                .onMount(
-                  FolioAudio({
-                    muted: model.muted,
-                    ending: storyViewOf(model, initial)?.kind === "ending",
-                    completions: model.completions,
-                  })
-                )
+              h.div.class("app", model.live && "is-live", model.explainAll && "is-explaining").attrs({
+                "data-story": model.story,
+                "data-mode": model.mode,
+                "data-route": model.route._tag,
+              })
             )
             .children(
               GuideDrawer(h, model),
@@ -165,17 +154,6 @@ const appView = AppDef.view((h, model) => {
                       .attr("disabled", disabled)
                       .children("Verify")
                   ),
-                  h.button
-                    .class("toolbar-button")
-                    .attrs({
-                      type: "button",
-                      id: "sound-toggle",
-                      "aria-pressed": model.muted ? "false" : "true",
-                      "aria-label": "Sound",
-                      disabled,
-                    })
-                    .on("click", AppMessageSchema.ToggledSound())
-                    .children(icon(h, iconName), h.span("Sound")),
                   h.button
                     .class("toolbar-button")
                     .attrs({
@@ -369,11 +347,9 @@ export const AppNoDeps = AppDef.make({
       narrow: false,
       seed: seedOf(route),
       requestSeq: 0,
-      completions: 0,
       sourceOpen: false,
       handlerOpen: false,
       opening: null,
-      muted: false,
       explainAll: false,
       openExplain: null,
       ledger: null,
@@ -410,6 +386,4 @@ export const AppNoDeps = AppDef.make({
   view: appView,
 })
 
-export const App = AppNoDeps.pipe(
-  Component.provide([...AppCommandLayers, LoadInitialStage.layer, FolioInstrument.layer])
-)
+export const App = AppNoDeps.pipe(Component.provide([...AppCommandLayers, LoadInitialStage.layer]))

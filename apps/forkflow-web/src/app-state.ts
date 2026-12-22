@@ -73,7 +73,6 @@ export const AppModelSchema = Schema.Struct({
   waking: Schema.NullOr(Schema.Int),
 
   wakes: Schema.Int,
-  freezes: Schema.Int,
   dialogNotice: Schema.NullOr(DialogNoticeSchema),
   notice: Schema.NullOr(Schema.String),
 
@@ -82,8 +81,6 @@ export const AppModelSchema = Schema.Struct({
   guideOpen: Schema.Boolean,
 
   guideTopic: Schema.NullOr(ExplainTopicSchema),
-
-  muted: Schema.Boolean,
 })
 
 export type AppModel = typeof AppModelSchema.Type
@@ -191,12 +188,10 @@ export const initialModelOf = (route: LocationRoute): AppModel => {
     seal: null,
     waking: null,
     wakes: 0,
-    freezes: 0,
     dialogNotice: null,
     notice: null,
     brokenSave: null,
     guideOpen: false,
     guideTopic: null,
-    muted: false,
   }
 }

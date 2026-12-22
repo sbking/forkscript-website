@@ -95,7 +95,6 @@ const addClue = ($: Up, word: string) =>
       })
 
 export const update = AppDef.update({
-  ToggledSound: ($) => $.evolve({ muted: !$.model.muted }),
   ChangedRoute: ($, { route }) =>
     $.evolve({
       route,

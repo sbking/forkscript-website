@@ -4,7 +4,7 @@ import { ConfigProvider, Effect } from "effect"
 import { ByteLru } from "../gateway/cache.ts"
 import { gatewayConfig } from "../gateway/config.ts"
 import { assetCacheControl, negotiateEncoding, rewriteHead } from "../gateway/policy.ts"
-import { resolveRoute, routes } from "../gateway/routes.ts"
+import { alchemy, apps, assetBase, gallery, resolveRoute, routes } from "../gateway/routes.ts"
 
 const read = (env: Readonly<Record<string, string>>) =>
   gatewayConfig.parse(ConfigProvider.fromUnknown(env, { preserveEmptyStrings: true }))
@@ -78,9 +78,13 @@ describe("gateway config", () => {
 })
 
 describe("shared routes", () => {
-  it("resolves all eleven distinct roots and preserves every redirect query", () => {
-    assert.lengthOf(routes, 11)
-    assert.strictEqual(new Set(routes.map(({ base }) => base)).size, 11)
+  it("resolves all twelve distinct roots and preserves every redirect query", () => {
+    assert.lengthOf(routes, 12)
+    assert.lengthOf(apps, 11)
+    assert.strictEqual(new Set(apps.map(({ name }) => name)).size, apps.length)
+    assert.strictEqual(alchemy.name, gallery.name)
+    assert.strictEqual(assetBase(alchemy), "/")
+    assert.strictEqual(new Set(routes.map(({ base }) => base)).size, 12)
 
     for (const route of routes) {
       const url = new URL(route.base, "https://site.example")

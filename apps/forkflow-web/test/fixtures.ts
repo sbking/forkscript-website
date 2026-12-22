@@ -29,7 +29,6 @@ import { AppNoDeps } from "../src/app.ts"
 import { InitialWorkflowState } from "../src/queries/initial-workflow-state.ts"
 import { AppRoute } from "../src/routes.ts"
 import type { LocationRoute } from "../src/routes.ts"
-import { DeskAudio } from "../src/services/desk-audio.ts"
 import { DeskKeys } from "../src/services/desk-keys.ts"
 import { FlowVm } from "../src/services/flow-vm.ts"
 import type { FlowVmApi } from "../src/services/flow-vm.ts"
@@ -118,7 +117,6 @@ export const settle = (steps: Steps.Steps<typeof AppNoDeps>, definition: Command
 export const expectDeskMounts = (scene: HtmlScene.Steps<typeof AppNoDeps>, route: LocationRoute) => {
   scene
     .expectMount(ForkflowWebMcp({ state: webMcpStateAt(initialModelOf(route), AsyncResult.initial(true)) }))
-    .expectMount(DeskAudio({ muted: false, frozen: 0, wakes: 0, verified: null }))
     .expectMount(DeskKeys({}))
 }
 

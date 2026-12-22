@@ -145,12 +145,6 @@
   .probe-head {
     gap: 5px;
   }
-  .cmd .key-sound span {
-    display: none;
-  }
-  .cmd .key-sound {
-    padding-inline: 8px;
-  }
   .switch-engine button {
     padding-inline: 8px;
   }
@@ -385,11 +379,6 @@
     min-height: 40px;
     font-size: 12.5px;
   }
-  .cmd .key-sound {
-    padding: 0;
-    min-width: 40px;
-  }
-  .cmd .key-sound span,
   .subtitle {
     display: none;
   }

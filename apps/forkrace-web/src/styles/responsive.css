@@ -614,9 +614,6 @@
     gap: 5px;
     padding-inline: 6px;
   }
-  .bar-tools .sound-key {
-    min-width: 74px;
-  }
   .brand {
     border-left: none;
     padding-left: 0;
@@ -761,12 +758,8 @@
   .workbench {
     width: calc(100% - 16px);
   }
-  .brand .brand-mark,
-  .sound-key .icon {
+  .brand .brand-mark {
     display: none;
-  }
-  .bar-tools .sound-key {
-    min-width: 48px;
   }
   .mode {
     font-size: 13px;

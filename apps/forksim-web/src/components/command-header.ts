@@ -52,23 +52,6 @@ const Mark = (h: H) =>
       [4, 14, 24].map((y) => h.circle.attrs({ cx: "32", cy: String(y), r: "3", fill: "currentColor" }))
     )
 
-const soundIcon = (h: H, on: boolean) =>
-  h.svg
-    .class("sound-icon")
-    .attrs({
-      viewBox: "0 0 24 24",
-      "aria-hidden": "true",
-      fill: "none",
-      stroke: "currentColor",
-      "stroke-width": "1.8",
-      "stroke-linecap": "round",
-      "stroke-linejoin": "round",
-    })
-    .children(
-      h.path.attrs({ d: "M3 9h4l5-4v14l-5-4H3z" }),
-      h.path.attrs({ d: on ? "M15.5 8a6 6 0 0 1 0 8M18 5a10 10 0 0 1 0 14" : "m16 9 6 6m0-6-6 6" })
-    )
-
 const vmItems = [{ value: "rust" }, { value: "ts" }]
 
 const RuntimeSwitch = (h: H, vm: VmEngine, shown: Shown, workerSupported: boolean | null) =>
@@ -155,17 +138,6 @@ export const CommandHeader = (h: H, model: AppModel, shown: Shown, parity: Parit
     Annunciator(h, gateOf(shown)),
     Runtime(h, model, shown, parity),
     h.div.class("cmd-right").children(
-      h.button
-        .class("key", "key-sound")
-        .attrs({
-          id: "sound-toggle",
-          type: "button",
-          "aria-label": "Sound",
-          "aria-pressed": model.soundEnabled ? "true" : "false",
-          title: model.soundEnabled ? "Mute sound" : "Enable sound",
-        })
-        .on("click", AppMessage.ToggledSound())
-        .children(soundIcon(h, model.soundEnabled), h.span.children("Sound")),
       EngineDialog(h, {
         open: model.engineOpen,
         engine: searchOf(model.route).vm,

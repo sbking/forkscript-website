@@ -1,11 +1,6 @@
-import { Mount } from "@effect/ui"
 import type { Html } from "@effect/ui/html"
-import { Effect, Schema, Stream } from "effect"
 
-import { Cue } from "#domain/sound-patches"
 import { scenarioNames, Variant } from "#domain/studio-state"
-import { Preferences } from "#services/preferences"
-import { SoundEngine } from "#services/sound-engine"
 
 import { Messages } from "../app-message.ts"
 import type { AppMessage } from "../app-message.ts"
@@ -13,49 +8,6 @@ import type { Studio } from "../app-state.ts"
 import { crest, glyph } from "./glyph.ts"
 
 type H = Html.H<AppMessage>
-
-export const AudioControl = Mount.makeStream(
-  "AudioControl",
-  {
-    args: { enabled: Schema.Boolean, cue: Cue, seq: Schema.Int },
-  },
-  (_node: HTMLElement, initial, changes) =>
-    Stream.unwrap(
-      Effect.gen(function* audioControl() {
-        const audio = yield* SoundEngine
-        const preferences = yield* Preferences
-        let enabled = yield* preferences.sound
-        let { seq } = initial
-
-        yield* audio.setEnabled(enabled)
-        const restore = enabled === initial.enabled ? Stream.empty : Stream.make(Messages.LoadedSound({ enabled }))
-
-        const follow = changes.pipe(
-          Stream.drop(1),
-          Stream.mapEffect((next) =>
-            Effect.gen(function* updateSound() {
-              if (enabled !== next.enabled) {
-                ;({ enabled } = next)
-                yield* preferences.store(enabled)
-                yield* audio.setEnabled(enabled)
-              }
-
-              if (seq !== next.seq) {
-                ;({ seq } = next)
-
-                if (enabled) {
-                  yield* audio.play(next.cue)
-                }
-              }
-            })
-          ),
-          Stream.drain
-        )
-
-        return Stream.merge(restore, follow)
-      })
-    )
-)
 
 const modelMenu = (h: H, { search }: Studio) =>
   h.div.class("model-menu").children(
@@ -116,16 +68,6 @@ export const TopBar = (h: H, studio: Studio) => {
         })
         .on("click", Messages.SelectedGuide({ section: "quickstart" }))
         .children("CLI & Agents"),
-      h.button
-        .class("icon-button", "sound")
-        .attrs({
-          type: "button",
-          "aria-label": "Toggle instrument sound",
-          "aria-pressed": model.sound ? "true" : "false",
-        })
-        .on("click", Messages.ToggledSound())
-        .onMount(AudioControl({ enabled: model.sound, ...model.audio }))
-        .children(glyph(h, model.sound ? "sound" : "muted", 18)),
       h.button
         .class("icon-button", "guide")
         .attrs({

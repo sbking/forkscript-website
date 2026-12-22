@@ -4,8 +4,6 @@ import { document } from "virtual:@effect/ui/document"
 
 import { CheckerClient } from "#services/checker-client"
 import { Clipboard } from "#services/clipboard"
-import { Preferences } from "#services/preferences"
-import { SoundEngine } from "#services/sound-engine"
 
 import { App } from "./app.ts"
 import { AppRoute } from "./routes.ts"
@@ -16,8 +14,6 @@ export default layerHttp(App, {
   base: import.meta.env.BASE_URL,
 
   budget: "20 seconds",
-}).pipe(
-  Layer.provide([CheckerClient.layerInline, Clipboard.layerMemory, Preferences.layerMemory, SoundEngine.layerNoop])
-)
+}).pipe(Layer.provide([CheckerClient.layerInline, Clipboard.layerMemory]))
 
 export const prerender = [AppRoute.Studio.href()]

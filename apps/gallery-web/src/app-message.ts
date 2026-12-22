@@ -15,6 +15,7 @@ import {
   SingleBiasSchema,
 } from "#domain/patchbay"
 
+import { Message } from "./alchemy/state.ts"
 import { AppRouteSchema } from "./routes.ts"
 
 export const NotePeelDurationMs = 420
@@ -71,6 +72,9 @@ export const CopyTargetSchema = Schema.Literals(["npm", "cargo"])
 export type CopyTarget = typeof CopyTargetSchema.Type
 
 export const AppMessage = UiSchema.TaggedEnum({
+  OpenedAlchemyChassis: {},
+  ClosedAlchemyChassis: {},
+  Workbench: { event: Message },
   ChangedRoute: { route: AppRouteSchema },
   ChangedViewport: { isMobile: Schema.Boolean },
   SelectedProgram: { programId: ProgramIdSchema },

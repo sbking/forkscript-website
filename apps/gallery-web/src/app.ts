@@ -1,10 +1,12 @@
-import { Command, Component, Head, Router } from "@effect/ui"
-import { Html, HtmlHead, HtmlSubscription } from "@effect/ui/html"
-import { Cause, Match, Option, Schema } from "effect"
+import { Command, Component, Router } from "@effect/ui"
+import { Html, HtmlSubscription } from "@effect/ui/html"
+import { Cause, Match, Option, Predicate, Schema } from "effect"
 import { AsyncResult } from "effect/reactivity"
 
+import { AlchemyDrawer } from "#components/alchemy-drawer"
 import { MountAudioEngine } from "#components/audio-mount"
 import { BadgeCard } from "#components/badge-card"
+import { GitHubCorner } from "#components/github-corner"
 import { MountRackAgentTools } from "#components/rack-agent-mount"
 import type { RackAgentState } from "#components/rack-agent-tools"
 import { isExecutionSettled } from "#components/rack-agent-tools"
@@ -42,8 +44,11 @@ import {
 } from "#domain/patchbay"
 import { PatchExecution } from "#queries/patch-execution"
 
+import { boardState, initial, ModelSchema } from "./alchemy/state.ts"
+import { activatePart, dispatch, Execute, subscriptions, updateWorkbench } from "./alchemy/workbench.ts"
 import type { AppMessageType, AudioEvent, FoleyCue } from "./app-message.ts"
 import { AppMessage, AudioEventSchema, CopyTargetSchema, ViewportModeSchema } from "./app-message.ts"
+import { pageHead } from "./page-head.ts"
 import { readLiveCartridgeHistoryWorkId } from "./render/rack3d/live-crt.ts"
 import { AppRouteSchema, branchModeOf } from "./routes.ts"
 
@@ -53,6 +58,7 @@ export type AppProps = typeof AppPropsSchema.Type
 
 export const AppModelSchema = Schema.Struct({
   route: AppRouteSchema,
+  workbench: ModelSchema,
   viewportMode: ViewportModeSchema,
   programId: ProgramIdSchema,
   codeTab: CodeScreenTabSchema,
@@ -89,6 +95,7 @@ export interface AppQueries {
 const isRackRoute = (route: AppModel["route"]): boolean =>
   Match.value(route).pipe(
     Match.tag("Rack", () => true),
+    Match.tag("Alchemy", () => false),
     Match.tag("NotFound", () => false),
     Match.exhaustive
   )
@@ -208,6 +215,8 @@ const UnifiedRack3dView = (h: Html.H<AppMessageType>, model: AppModel, shown: Sh
   Rack3dStage(h, {
     key: "rack3d-stage",
     props: {
+      chassisOpen: Predicate.isTagged(model.route, "Alchemy"),
+      pcbState: boardState(model.workbench),
       layoutMode: model.viewportMode === "mobile" ? "portrait" : "landscape",
       programId: model.programId,
       codeTab: model.codeTab,
@@ -234,6 +243,8 @@ const UnifiedRack3dView = (h: Html.H<AppMessageType>, model: AppModel, shown: Sh
       run: activeRun,
     },
     onEmit: {
+      OpenedAlchemyChassis: () => AppMessage.OpenedAlchemyChassis(),
+      ActivatedPart: ({ part }) => activatePart(model.workbench, part),
       GrabbedPlug: () => AppMessage.GrabbedPlug(),
       Connected: ({ from, to }) => AppMessage.ConnectedCable({ from, to }),
       Disconnected: ({ cableId }) => AppMessage.DisconnectedCable({ cableId }),
@@ -274,12 +285,13 @@ const UnifiedRack3dView = (h: Html.H<AppMessageType>, model: AppModel, shown: Sh
   })
 
 const RackView = AppDef.fragment((h, model: AppModel, queries: AppQueries) => {
+  const open = Predicate.isTagged(model.route, "Alchemy")
   const shown = shownRunOf(queries.execution)
   const resolved = resolvePatch(model.wiring)
   const activeRun = resolved.status === "patched" ? shown.value : null
 
   return h.main
-    .class("eurorack-page")
+    .class("eurorack-page", open && "chassis-open")
     .attrs({ id: "rack-main" })
     .onMount(
       MountAudioEngine({
@@ -294,7 +306,9 @@ const RackView = AppDef.fragment((h, model: AppModel, queries: AppQueries) => {
         .class("rack-viewport", "is-3d-desktop", model.viewportMode === "mobile" && "is-3d-mobile")
         .attrs({ "aria-labelledby": "rack-headline" })
         .children(UnifiedRack3dView(h, model, shown, activeRun)),
-      SpecPlate(h, model.copiedTarget),
+      open && AlchemyDrawer(h, model.workbench),
+      !open && GitHubCorner(h),
+      !open && SpecPlate(h, model.copiedTarget),
       model.activeBadge === null ? undefined : BadgeCard(h, model.activeBadge)
     )
 })
@@ -359,6 +373,7 @@ export const applyGuardedStepChoice = (options: {
 export const AppNoDeps = AppDef.make({
   init: ($) => ({
     route: $.props.route,
+    workbench: initial("invoice-approval"),
     viewportMode: "desktop",
     programId: "maze",
     codeTab: "code",
@@ -386,10 +401,36 @@ export const AppNoDeps = AppDef.make({
     copiedTarget: null,
   }),
   update: {
+    OpenedAlchemyChassis: ($) =>
+      $.evolve({
+        activeBadge: null,
+        guideOpen: false,
+        mobileCodeOpen: false,
+        ...withAudio($.model, AudioEventSchema.PaperTap()),
+      }).run(Router.push(AppRouteSchema, AppRouteSchema.Alchemy()).pipe(Command.asNoop)),
+    ClosedAlchemyChassis: ($) =>
+      $.evolve({}).run(
+        Router.push(
+          AppRouteSchema,
+          AppRouteSchema.Rack({ search: { branchMode: $.model.branchMode === "astar" ? "astar" : undefined } })
+        ).pipe(Command.asNoop)
+      ),
+    Workbench: ($, { event }) => {
+      const { model, command } = updateWorkbench($.model.workbench, event)
+      const next = $.evolve({ workbench: model })
+
+      return command ? next.run(command.pipe(Command.map(dispatch))) : next
+    },
     ChangedRoute: ($, { route }) =>
       !isRackRoute(route) && readLiveCartridgeHistoryWorkId() !== null
         ? $.model
-        : $.evolve({ route, branchMode: branchModeOf(route) }),
+        : $.evolve({
+            route,
+            activeBadge: null,
+            guideOpen: false,
+            mobileCodeOpen: false,
+            branchMode: Predicate.isTagged(route, "Alchemy") ? $.model.branchMode : branchModeOf(route),
+          }),
     ChangedViewport: ($, { isMobile }) => {
       const nextMode = isMobile ? "mobile" : "desktop"
 
@@ -435,7 +476,7 @@ export const AppNoDeps = AppDef.make({
       return $.evolve({
         guideOpen: nextOpen,
         mobileCodeOpen: nextOpen ? false : $.model.mobileCodeOpen,
-        ...withAudio($.model, AudioEventSchema.Toggle({ on: nextOpen })),
+        ...withAudio($.model, AudioEventSchema.PaperTap()),
       })
     },
     ClosedGuide: ($) => ($.model.guideOpen ? $.evolve({ guideOpen: false }) : $.model),
@@ -761,19 +802,17 @@ export const AppNoDeps = AppDef.make({
     ClearedCopyFeedback: ($) => $.evolve({ copiedTarget: null }),
   },
   subscriptions: ({ model }) => [
+    ...(Predicate.isTagged(model.route, "Alchemy") ? subscriptions(model.workbench) : []),
     Router.subscription(AppRouteSchema, model.route, (route) => AppMessage.ChangedRoute({ route })),
     HtmlSubscription.onMediaQuery("(max-width: 980px)", (isMobile) => AppMessage.ChangedViewport({ isMobile })),
   ],
-  head: ({ model }) => [
-    Head.title(isRackRoute(model.route) ? "ForkScript — Fork running code mid-loop" : "Signal Lost · ForkScript"),
-    HtmlHead.lang("en"),
-  ],
+  head: ({ model }) => pageHead(model.route),
   view: (h, model) =>
     h.div
       .class("page")
       .attr("id", "app-shell")
       .onMount(MountRackAgentTools({ state: rackAgentStateOf(model, h.queries) }))
-      .children(isRackRoute(model.route) ? RackView(h, model, h.queries) : NotFoundView(h)),
+      .children(Predicate.isTagged(model.route, "NotFound") ? NotFoundView(h) : RackView(h, model, h.queries)),
 })
 
-export const App = AppNoDeps.pipe(Component.provide([PatchExecution.layer]))
+export const App = AppNoDeps.pipe(Component.provide([PatchExecution.layer, Execute.layer]))

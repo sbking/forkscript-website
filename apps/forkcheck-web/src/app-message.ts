@@ -37,8 +37,6 @@ export const Messages = UiSchema.TaggedEnum({
   CopyFailed: { target: CopyTarget, message: Schema.String },
   ClearedCopy: {},
   SelectedGuide: { section: Schema.NullOr(GuideSection) },
-  ToggledSound: {},
-  LoadedSound: { enabled: Schema.Boolean },
 })
 
 export type AppMessage = typeof Messages.Type
