@@ -35,6 +35,7 @@ import {
   StickerAtlasWidth,
 } from "./layout.ts"
 import { LiveCrtMobileBreakpointPx } from "./live-crt.ts"
+import { createManualAtlas } from "./manual-art.ts"
 import type { Vec3 } from "./math3d.ts"
 import { screenRay } from "./math3d.ts"
 import type { PanelAtlasState } from "./panel-atlas.ts"
@@ -69,6 +70,7 @@ import {
   StudioFillLightDir,
   StudioKeyLightDir,
 } from "./scene.ts"
+import { serviceCoverFonts } from "./service-manual-art.ts"
 import { createWebGl2Backend } from "./webgl2-backend.ts"
 import type { RackGpuBackend, RackPipelineOptions } from "./webgpu-backend.ts"
 import { createWebGpuBackend, RackUniformFloats } from "./webgpu-backend.ts"
@@ -502,7 +504,7 @@ export const createRack3dRenderer = (
     let crtCanvas = createCrtCanvas(display.crtSize)
 
     const fonts = globalThis.document?.fonts
-    const specs = [...SharpieFontSpecs, ...fontPreset.preloadSpecs]
+    const specs = [...SharpieFontSpecs, ...serviceCoverFonts, ...fontPreset.preloadSpecs]
     const loadFonts = Effect.promise(() => Promise.allSettled(specs.map((spec) => fonts.load(spec))))
     const loading = fonts === undefined ? null : yield* Effect.forkDetach(loadFonts, { startImmediately: true })
     const factory = yield* initBackendEffect(canvas)
@@ -535,6 +537,7 @@ export const createRack3dRenderer = (
       ))
 
     uploadStickerAtlas(backend, fontPreset)
+    backend?.uploadManuals(createManualAtlas())
 
     const paperPixels = new Map<number, ImageData>()
 
@@ -796,6 +799,7 @@ export const createRack3dRenderer = (
       animator.reset()
       crtCache = createCrtStaticLayerCache()
       uploadStickerAtlas(backend, fontPreset)
+      backend?.uploadManuals(createManualAtlas())
     }
 
     if (!fontsReady && loading !== null) {

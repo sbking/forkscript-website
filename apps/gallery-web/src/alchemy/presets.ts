@@ -7,6 +7,7 @@ export type Preset = typeof PresetSchema.Type
 export const presets = {
   "invoice-approval": {
     title: "Invoice approval",
+    brief: "Reads an invoice from R2, then freezes until someone approves or rejects it.",
     code: `const invoice = readInvoice("inv-4091.json")
 const vote = Alchemy.waitForWebhook("finance.approval", {
   payload: {
@@ -27,9 +28,14 @@ return {
     fork: '{"approved": false,\n "note": "missing PO number"}',
     label: "reject-branch",
     choices: ["Approve", "Reject"],
+    actions: ["Resume · Approve", "Fork · Reject"],
+    notes: ["cfo@acme.io", "missing PO number"],
+    paused: "Approve it, fire the signed webhook, or fork the rejection from this exact line.",
+    again: "with the other answer",
   },
   "retry-alarm": {
     title: "Retry alarm",
+    brief: "Backs off for 3 seconds, twice. A Durable Object alarm wakes the same loop.",
     code: `const invoice = readInvoice("inv-4093.json")
 const log = []
 for (let attempt = 1; attempt <= 2; attempt++) {
@@ -48,9 +54,14 @@ return {
     fork: "null",
     label: "retry",
     choices: ["Wake now", "Retry"],
+    actions: ["Wake now", "Fork retry"],
+    notes: ["skip the alarm", "same attempt, new timeline"],
+    paused: "Wait for the DO alarm, wake it now, or fork the retry from this exact line.",
+    again: "on a new timeline",
   },
   "speculative-fork": {
     title: "Speculative fork",
+    brief: "Freezes at one routing choice. Resume one payment rail, fork the other, compare.",
     code: `const invoice = readInvoice("inv-4092.json")
 const route = Alchemy.suspend("treasury.route", {
   vendor: invoice.vendor,
@@ -67,6 +78,10 @@ return {
     fork: '{"rail": "ach-batch"}',
     label: "ach-batch",
     choices: ["wire-instant", "ach-batch"],
+    actions: ["Resume · wire-instant", "Fork · ach-batch"],
+    notes: ["$35 fee, 1 hour", "no fee, 48 hours"],
+    paused: "Resume with one payment rail, then fork the other from this exact line.",
+    again: "with the other rail",
   },
 } as const
 

@@ -28,7 +28,7 @@ const assertAdopted = (result: Rendered) => {
 const assertInstallControls = (result: Rendered) => {
   assert.strictEqual(
     result.container.querySelector("#service-manual")?.getAttribute("aria-label"),
-    "Open Service & Repair Guide (flip chassis to 3D Alchemy PCB)"
+    "Open Alchemy Installation Guide (flip chassis to 3D Alchemy PCB)"
   )
   assert.strictEqual(
     result.container.querySelector("#owner-manual")?.getAttribute("aria-label"),

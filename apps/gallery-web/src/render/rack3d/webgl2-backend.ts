@@ -1424,9 +1424,14 @@ export const createWebGl2Backend = (
     gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, 1, 1, 0, gl.RGBA, gl.UNSIGNED_BYTE, null)
   }
 
+  const coversSize = { w: 0, h: 0 }
+
   if (covers !== null) {
+    const manualCanvas = createManualAtlas()
+    coversSize.w = manualCanvas.width
+    coversSize.h = manualCanvas.height
     configureGlTexture(gl, covers, AtlasMaxMipLevel)
-    gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, gl.RGBA, gl.UNSIGNED_BYTE, createManualAtlas())
+    gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, gl.RGBA, gl.UNSIGNED_BYTE, manualCanvas)
     gl.generateMipmap(gl.TEXTURE_2D)
   }
 
@@ -1790,6 +1795,11 @@ export const createWebGl2Backend = (
     },
     uploadStickers: (src, regions) => {
       uploadAtlas(gl.TEXTURE2, stickerTex, stickerSize, src, regions)
+    },
+    uploadManuals: (src) => {
+      if (covers !== null) {
+        uploadWhole(gl.TEXTURE8, covers, coversSize, src)
+      }
     },
     uploadPaper: (top, next) => {
       if (top !== null && paperTop !== null) {

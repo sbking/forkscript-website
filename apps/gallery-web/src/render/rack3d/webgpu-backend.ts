@@ -47,6 +47,7 @@ export interface RackGpuBackend {
   readonly uploadStickers: (canvas: HTMLCanvasElement, regions: readonly AtlasPixelRect[] | null) => void
   readonly uploadPanelAtlas: (canvas: HTMLCanvasElement, regions: readonly AtlasPixelRect[] | null) => void
   readonly uploadStudio: (probe: HTMLImageElement, bench: HTMLImageElement) => void
+  readonly uploadManuals: (canvas: HTMLCanvasElement) => void
   readonly uploadPaper: (top: HTMLCanvasElement | null, next: HTMLCanvasElement | null) => void
   readonly uploadCrtTexture: (canvas: HTMLCanvasElement | ImageData, dirtyRect: CrtDirtyRect | null) => void
   readonly uploadStaticMesh: (mesh: MeshData) => void
@@ -1355,15 +1356,11 @@ export const createWebGpuBackend = (
       usage: GpuTextureUsage.sampledRenderCopyDst,
     })
 
+    const mips = createMipChain(device, mipPipeline, mipSampler, texture, width, height, AtlasMipLevels)
     device.queue.copyExternalImageToTexture({ source }, { texture }, [width, height])
-    encodeMipChain(
-      device,
-      mipPipeline,
-      createMipChain(device, mipPipeline, mipSampler, texture, width, height, AtlasMipLevels),
-      null
-    )
+    encodeMipChain(device, mipPipeline, mips, null)
 
-    return texture
+    return { texture, mips }
   }
 
   const covers = paper ? createCovers() : null
@@ -1478,7 +1475,7 @@ export const createWebGpuBackend = (
     { binding: 4, resource: stickerTexture.createView() },
     ...(covers !== null && paperTop !== null && paperNext !== null
       ? [
-          { binding: 10, resource: covers.createView() },
+          { binding: 10, resource: covers.texture.createView() },
           { binding: 5, resource: paperTop.texture.createView() },
           { binding: 6, resource: paperNext.texture.createView() },
         ]
@@ -1822,7 +1819,7 @@ export const createWebGpuBackend = (
     uniformBuffer.destroy()
     atlasTexture.destroy()
     stickerTexture.destroy()
-    covers?.destroy()
+    covers?.texture.destroy()
     pcb?.texture.destroy()
     paperTop?.texture.destroy()
     paperNext?.texture.destroy()
@@ -1871,6 +1868,11 @@ export const createWebGpuBackend = (
     },
     uploadStickers: (src, regions) => {
       uploadAtlas(stickerTexture, stickerMips, src, regions)
+    },
+    uploadManuals: (src) => {
+      if (covers !== null) {
+        uploadAtlas(covers.texture, covers.mips, src, null)
+      }
     },
     uploadPaper: (top, next) => {
       if (top !== null && paperTop !== null) {

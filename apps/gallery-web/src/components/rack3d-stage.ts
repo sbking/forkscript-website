@@ -2,7 +2,7 @@ import { Mount, UiSchema } from "@effect/ui"
 import { Html, HtmlSubscription } from "@effect/ui/html"
 import { Effect, Match, Queue, Schema, Stream } from "effect"
 
-import { BadgeSchema, badgeTitles } from "#domain/badges"
+import { badgeArt, BadgeSchema, badgeTitles } from "#domain/badges"
 import type { WorkId } from "#domain/catalog"
 import { workById, works, WorkIdSchema } from "#domain/catalog"
 import { CargoInstallCommand, ForkScriptRepository, NpmInstallCommand } from "#domain/install"
@@ -98,6 +98,7 @@ import { createRack3dRenderer, createRackFramePacer } from "../render/rack3d/ren
 import type { CableDrag3D, LaunchingCartridge3D, ProjectedUiAnchors, RackSceneState } from "../render/rack3d/scene.ts"
 import { cartridgeSlotEntryProgress, nearestCompatibleJack3D, selectNotePage } from "../render/rack3d/scene.ts"
 import { createBadgeMotion } from "./badge-motion.ts"
+import { OwnersManual } from "./owners-manual.ts"
 
 const PcbPartSchema = Schema.Literals(["u1", "u2", "j1", "y1", "j2", "door"])
 
@@ -3781,73 +3782,6 @@ const TourBoostLimits: Readonly<Record<ProgramId, number>> = {
   color: 26,
 }
 
-interface TourStepMeta {
-  readonly indexLabel: string
-  readonly figLabel: string
-  readonly section: string
-  readonly title: string
-  readonly body: string
-}
-
-const tourStepMeta = (step: number, props: Rack3dStageProps): TourStepMeta => {
-  const spec = programSpecs[props.programId]
-  const isPortrait = props.layoutMode === "portrait"
-
-  if (step === 0) {
-    return {
-      indexLabel: "01 / 05",
-      figLabel: "FIG. 01",
-      section: "01 · OWNER'S MANUAL",
-      title: "OWNER'S MANUAL",
-      body: "",
-    }
-  }
-
-  if (step === 1) {
-    return {
-      indexLabel: "02 / 05",
-      figLabel: "FIG. 02",
-      section: "02 · PLAIN CODE, ONE EFFECT",
-      title: "Start with ordinary code.",
-      body: isPortrait
-        ? `Tap CODE / SRC above to read ${spec.fnName} — plain JS with no recursion, no manual cloning, no undo stack. Its tapped calls (${spec.effectName}.${spec.forkMethod}, ${spec.effectName}.${spec.recordMethod}) pause execution and ask the patched handler what to do next.`
-        : `The function on the left (${spec.fnName}) is plain JS — no recursion, no manual cloning, no undo stack. The tapped calls (${spec.effectName}.${spec.forkMethod}, ${spec.effectName}.${spec.recordMethod}) pause execution and ask the patched handler what to do next.`,
-    }
-  }
-
-  if (step === 2) {
-    return {
-      indexLabel: "03 / 05",
-      figLabel: "FIG. 03",
-      section: "03 · SWAP HANDLERS WITH A CABLE",
-      title: "Hot-swap how it runs with a cable.",
-      body: "ALL explores every path. A* resumes the most promising branch first and stops at the goal. Watch the fork count change. Replug into MONTE CARLO for samples or SINGLE RUN to step, pause, and rewind the same loop.",
-    }
-  }
-
-  if (step === 3) {
-    return {
-      indexLabel: "04 / 05",
-      figLabel: "FIG. 04",
-      section: "04 · PRUNE MID-LOOP & TRACE",
-      title: "Prune dead branches & trace.",
-      body: isPortrait
-        ? "The orange cable intercepts steps mid-loop and drops branches whenever budget falls below LIMIT, without adding a single if-check to your function. Tap TRACE below to toggle .use(trace()) live."
-        : "The orange cable intercepts steps mid-loop and drops branches whenever budget falls below LIMIT, without adding a single if-check to your function. Flip TRACE to toggle .use(trace()) live.",
-    }
-  }
-
-  return {
-    indexLabel: "05 / 05",
-    figLabel: "FIG. 05",
-    section: "05 · 10 LIVE APPS & INSTALL",
-    title: "Boot 10 full apps built on the same VM.",
-    body: isPortrait
-      ? "The 5×2 walnut rack below holds 10 full ForkScript apps — from model checking to probabilistic inference. Tap any cartridge to boot it, or scroll below for the MIT Specification Plate and install commands."
-      : "The 2×5 walnut rack holds 10 full interactive ForkScript apps — model checker, tactics game, race fuzzer, probabilistic inference, deck solver, level gen, detective RPG, workflows, parser, and 50-scenario policy sim. Click any cartridge to load it into the top ROM bay, or use the sticky note below for npm/Cargo install and links.",
-  }
-}
-
 const postitCopiedStatusText = (copiedTarget: CopyTarget | null): string => {
   if (copiedTarget === "npm") {
     return `Copied ${NpmInstallCommand}`
@@ -4125,384 +4059,35 @@ const CrtStepControlsView = (h: Html.H<Rack3dStageMessageType>, props: Rack3dSta
     )
 }
 
-const ManualCoverRows: readonly {
-  readonly num: string
-  readonly heading: string
-  readonly body: string
-  readonly mobileBody?: string
-  readonly link?: { readonly id: string; readonly href: string; readonly label: string }
-}[] = [
-  {
-    num: "01 ·",
-    heading: "FORKSCRIPT",
-    body: "A JavaScript/TypeScript VM (in TS & Rust) where running code can pause mid-loop and fork into multiple isolated timelines.",
-  },
-  {
-    num: "02 ·",
-    heading: "ALGEBRAIC EFFECTS",
-    body: "Like try / catch, except the handler can resume right where you paused — zero times to prune, once to step, or 10× in parallel with copy-on-write memory.",
-  },
-  {
-    num: "03 ·",
-    heading: "THIS PATCHBAY",
-    body: "Plain JS runs on the left screen. Plugging cables below swaps handlers live without changing a single line of code.",
-    mobileBody:
-      "Tap CODE / SRC to read the plain JS loop. Plugging cables below swaps handlers live without changing a single line of code.",
-  },
-  {
-    num: "04 ·",
-    heading: "JS SUBSET & SANDBOX",
-    body: "Runs a confined ES/TS interpreter with async/await, classes, generators, Map/Set, and Fx — no eval, Proxy, #private, fetch, fs, or timers unless injected by the host. ",
-    link: {
-      id: "guide-support-matrix-link",
-      href: "https://github.com/sbking/forkscript/blob/main/interpreter-support.md",
-      label: "Support matrix ↗",
-    },
-  },
-]
-
-const renderManualDiagramSvg = (h: Html.H<Rack3dStageMessageType>) =>
-  h.svg
-    .class("manual-diagram-svg")
-    .attrs({
-      viewBox: "0 0 284 188",
-      role: "img",
-      "aria-label": "Diagram showing code calling Fx.pick() branching into fork A, fork B, and prune",
-    })
-    .children(
-      h.svgText
-        .attrs({
-          x: "10",
-          y: "99",
-          fill: "#16191e",
-          "font-family": "IBM Plex Mono, ui-monospace, monospace",
-          "font-size": "14.5",
-          "font-weight": "600",
-        })
-        .children("code → Fx.pick()"),
-      h.path.attrs({
-        d: "M 164 94 H 176 V 34 H 196",
-        fill: "none",
-        stroke: "#d94e1f",
-        "stroke-width": "1.9",
-        "stroke-linecap": "square",
-        "stroke-linejoin": "miter",
-      }),
-      h.path.attrs({
-        d: "M 190 29.5 L 197 34 L 190 38.5",
-        fill: "none",
-        stroke: "#d94e1f",
-        "stroke-width": "1.8",
-        "stroke-linecap": "square",
-        "stroke-linejoin": "miter",
-      }),
-      h.path.attrs({
-        d: "M 164 94 H 196",
-        fill: "none",
-        stroke: "#d94e1f",
-        "stroke-width": "1.9",
-        "stroke-linecap": "square",
-      }),
-      h.path.attrs({
-        d: "M 190 89.5 L 197 94 L 190 98.5",
-        fill: "none",
-        stroke: "#d94e1f",
-        "stroke-width": "1.8",
-        "stroke-linecap": "square",
-        "stroke-linejoin": "miter",
-      }),
-      h.path.attrs({
-        d: "M 176 94 V 154 H 196",
-        fill: "none",
-        stroke: "#1f737a",
-        "stroke-width": "1.9",
-        "stroke-linecap": "square",
-        "stroke-linejoin": "miter",
-      }),
-      h.path.attrs({
-        d: "M 190 149.5 L 197 154 L 190 158.5",
-        fill: "none",
-        stroke: "#1f737a",
-        "stroke-width": "1.8",
-        "stroke-linecap": "square",
-        "stroke-linejoin": "miter",
-      }),
-      h.line.attrs({ x1: "204", y1: "19", x2: "268", y2: "19", stroke: "#d94e1f", "stroke-width": "1.6" }),
-      h.line.attrs({ x1: "204", y1: "49", x2: "268", y2: "49", stroke: "#d94e1f", "stroke-width": "1.6" }),
-      h.svgText
-        .attrs({
-          x: "236",
-          y: "39",
-          "text-anchor": "middle",
-          fill: "#16191e",
-          "font-family": "IBM Plex Mono, ui-monospace, monospace",
-          "font-size": "14",
-          "font-weight": "600",
-        })
-        .children("fork A"),
-      h.line.attrs({ x1: "204", y1: "79", x2: "268", y2: "79", stroke: "#d94e1f", "stroke-width": "1.6" }),
-      h.line.attrs({ x1: "204", y1: "109", x2: "268", y2: "109", stroke: "#d94e1f", "stroke-width": "1.6" }),
-      h.svgText
-        .attrs({
-          x: "236",
-          y: "99",
-          "text-anchor": "middle",
-          fill: "#16191e",
-          "font-family": "IBM Plex Mono, ui-monospace, monospace",
-          "font-size": "14",
-          "font-weight": "600",
-        })
-        .children("fork B"),
-      h.line.attrs({ x1: "204", y1: "139", x2: "268", y2: "139", stroke: "#1f737a", "stroke-width": "1.6" }),
-      h.line.attrs({ x1: "204", y1: "169", x2: "268", y2: "169", stroke: "#1f737a", "stroke-width": "1.6" }),
-      h.svgText
-        .attrs({
-          x: "236",
-          y: "159",
-          "text-anchor": "middle",
-          fill: "#16191e",
-          "font-family": "IBM Plex Mono, ui-monospace, monospace",
-          "font-size": "14",
-          "font-weight": "600",
-        })
-        .children("prune")
-    )
-
-const guideCloseLabel = (isPortrait: boolean): string => (isPortrait ? "[ CLOSE ]" : "[ ESC ]")
-
-const guideOverlayClasses = (isPortrait: boolean, isCover: boolean, step: number): (string | false)[] => [
-  "guide-overlay",
-  isPortrait && "is-portrait",
-  isCover && "is-cover-step",
-  step >= 2 && "is-top-dock",
-  step === 4 && "is-tray-step",
-]
-
-const manualCoverRowBody = (
-  row: { readonly body: string; readonly mobileBody?: string },
-  isPortrait: boolean
-): string => (isPortrait && row.mobileBody !== undefined ? row.mobileBody : row.body)
-
-const GuideOverlayView = (h: Html.H<Rack3dStageMessageType>, props: Rack3dStageProps, model: Rack3dStageModel) => {
-  if (!props.guideOpen) {
-    return null
-  }
-
-  const step = Math.max(0, Math.min(TourStepCount - 1, model.guideStep))
-  const meta = tourStepMeta(step, props)
-  const resolved = resolvePatch(props.wiring)
-  const isMonteCarlo = resolved.status === "patched" && resolved.handler === "monteCarlo"
-  const boostLimit = TourBoostLimits[props.programId]
-  const limitBoosted = model.guidePrevLimit !== null && props.budgetLimit === boostLimit
-  const isPortrait = props.layoutMode === "portrait"
-  const isCover = step === 0
-
-  const step3Action =
-    step === 2
-      ? h.div.class("guide-tour-actions").children(
-          h.button
-            .class("guide-tour-cta", isMonteCarlo && "is-active")
-            .attrs({ type: "button", id: "guide-action-mc" })
-            .on("click", Rack3dStageMessage.TourToggledMonteCarlo())
-            .children(
-              h.span.class("guide-cta-dot").attr("aria-hidden", "true"),
-              isMonteCarlo ? "REPLUG BACK TO BRANCH ALL ↺" : "TRY REPLUGGING TO MONTE CARLO →"
-            )
-        )
-      : null
-
-  const step4Action =
-    step === 3
-      ? h.div.class("guide-tour-actions").children(
-          h.button
-            .class("guide-tour-cta", "is-orange", limitBoosted && "is-active")
-            .attrs({ type: "button", id: "guide-action-cap" })
-            .on("click", Rack3dStageMessage.TourToggledLimitCap())
-            .children(
-              h.span.class("guide-cta-dot").attr("aria-hidden", "true"),
-              limitBoosted && model.guidePrevLimit !== null
-                ? `RESTORE LIMIT (${formatBudgetValue(props.programId, model.guidePrevLimit)}) ↺`
-                : `RAISE LIMIT TO ${formatBudgetValue(props.programId, boostLimit)} →`
-            ),
-          h.button
-            .class("guide-tour-pill-toggle", props.traceScope && "is-on")
-            .attrs({ type: "button", id: "guide-action-trace", "aria-pressed": ariaBool(props.traceScope) })
-            .on("click", Rack3dStageMessage.ClickedTraceScope())
-            .children(props.traceScope ? "TRACE: ON · .use(trace())" : "TRACE: OFF")
-        )
-      : null
-
-  const bodyContent = isCover
-    ? [
-        h.h2.class("manual-cover-title").children(meta.title),
-        h.div.class("manual-cover-grid").children(
-          h.div.class("manual-spec-list").children(
-            ManualCoverRows.map((row) =>
-              h.div
-                .key(row.heading)
-                .class("manual-spec-row")
-                .children(
-                  h.span.class("manual-spec-num").children(row.num),
-                  h.div.class("manual-spec-copy").children(
-                    h.h3.class("manual-spec-heading").children(row.heading),
-                    h.p.class("manual-spec-body").children(
-                      manualCoverRowBody(row, isPortrait),
-                      row.link === undefined
-                        ? null
-                        : h.a
-                            .class("manual-colophon-link")
-                            .attrs({
-                              id: row.link.id,
-                              href: row.link.href,
-                              target: "_blank",
-                              rel: "noopener noreferrer",
-                            })
-                            .children(row.link.label)
-                    )
-                  )
-                )
-            )
-          ),
-          h.div.class("manual-diagram-col").children(
-            h.div.class("manual-diagram-box").children(renderManualDiagramSvg(h)),
-            h.p.class("manual-colophon").children(
-              "Independent, MIT-licensed fork of ",
-              h.a
-                .class("manual-colophon-link")
-                .attrs({
-                  id: "guide-psychoscript-link",
-                  href: "https://github.com/anomalyco/psychoscript",
-                  target: "_blank",
-                  rel: "noopener noreferrer",
-                })
-                .children("PsychoScript"),
-              "."
-            )
-          )
-        ),
-      ]
-    : [
-        h.p.class("manual-section-kicker").children(meta.section),
-        h.h2.class("guide-tour-title").children(meta.title),
-        h.p.class("guide-tour-body").children(meta.body),
-        step3Action,
-        step4Action,
-      ]
-
-  const renderPrimaryAction = () => {
-    if (step === 0) {
-      return h.button
-        .class("guide-nav-btn", "is-primary")
-        .attrs({ type: "button", id: "guide-next-btn" })
-        .on("click", Rack3dStageMessage.SteppedGuide({ delta: 1 }))
-        .children("WALK THE HARDWARE →")
-    }
-
-    if (step < TourStepCount - 1) {
-      return h.button
-        .class("guide-nav-btn", "is-primary")
-        .attrs({ type: "button", id: "guide-next-btn" })
-        .on("click", Rack3dStageMessage.SteppedGuide({ delta: 1 }))
-        .children("NEXT →")
-    }
-
-    return h.button
-      .class("guide-nav-btn", "is-primary")
-      .attrs({ type: "button", id: "guide-done-btn" })
-      .on("click", Rack3dStageMessage.DismissedGuide())
-      .children("DONE")
-  }
-
-  const primaryAction = renderPrimaryAction()
-
-  return h.div
-    .class(...guideOverlayClasses(isPortrait, isCover, step))
-    .attrs({
-      id: "guide-overlay",
-      role: "dialog",
-      "aria-modal": "false",
-      "aria-label": "FORKSCRIPT OWNER'S MANUAL",
-      "data-step": String(step + 1),
-    })
-    .children(
-      h.svg
-        .class("guide-spotlight-svg")
-        .attrs({ id: "guide-spotlight-svg", "aria-hidden": "true" })
-        .children(
-          h.path
-            .class("guide-mask-path")
-            .attrs({ id: "guide-mask-path", "fill-rule": "evenodd", d: "" })
-            .on("click", Rack3dStageMessage.DismissedGuide())
-        ),
-      h.div
-        .class("guide-spotlight-frame")
-        .attrs({ id: "guide-spotlight-frame", "aria-hidden": "true" })
-        .children(
-          h.span.class("guide-bracket", "is-tl"),
-          h.span.class("guide-bracket", "is-tr"),
-          h.span.class("guide-bracket", "is-bl"),
-          h.span.class("guide-bracket", "is-br"),
-          h.span.class("guide-fig-tag").children(meta.figLabel)
-        ),
-      h.article
-        .class("guide-tour-card", isCover && "is-cover", isPortrait && "is-portrait")
-        .attrs({ id: "guide-tour-card" })
-        .children(
-          h.span.class("manual-reg", "is-tl").attr("aria-hidden", "true"),
-          h.span.class("manual-reg", "is-tr").attr("aria-hidden", "true"),
-          h.span.class("manual-reg", "is-bl").attr("aria-hidden", "true"),
-          h.span.class("manual-reg", "is-br").attr("aria-hidden", "true"),
-          h.div.class("manual-orange-bar").attr("aria-hidden", "true"),
-          h.div.class("guide-tour-top").children(
-            h.span.class("guide-tour-eyebrow").children("FORKSCRIPT OWNER'S MANUAL"),
-            h.div.class("manual-meta-right").children(
-              h.span.class("manual-page-counter").children(meta.indexLabel),
-              h.button
-                .class("guide-tour-close")
-                .attrs({
-                  type: "button",
-                  id: "guide-close-btn",
-                  "aria-label": "Close ForkScript Owner's Manual",
-                })
-                .on("click", Rack3dStageMessage.DismissedGuide())
-                .children(guideCloseLabel(isPortrait))
-            )
-          ),
-          ...bodyContent,
-          h.div.class("guide-tour-footer").children(
-            h.div
-              .class("guide-step-pills")
-              .attrs({ role: "tablist", "aria-label": "Owner's Manual pages" })
-              .children(
-                [0, 1, 2, 3, 4].map((idx) =>
-                  h.button
-                    .key(`gstep-${idx}`)
-                    .class("guide-step-pill", idx === step && "is-current")
-                    .attrs({
-                      type: "button",
-                      id: `guide-step-${idx}`,
-                      role: "tab",
-                      "aria-selected": ariaBool(idx === step),
-                      "aria-label": `Manual page ${idx + 1} of 5`,
-                    })
-                    .on("click", Rack3dStageMessage.SelectedGuideStep({ step: idx }))
-                    .children(String(idx + 1).padStart(2, "0"))
-                )
-              ),
-            h.div.class("guide-nav-btns").children(
-              step > 0
-                ? h.button
-                    .class("guide-nav-btn")
-                    .attrs({ type: "button", id: "guide-prev-btn" })
-                    .on("click", Rack3dStageMessage.SteppedGuide({ delta: -1 }))
-                    .children("← PREV")
-                : null,
-              primaryAction
-            )
-          )
-        )
-    )
-}
+const renderOwnersManual = (
+  h: Html.H<Rack3dStageMessageType>,
+  props: Rack3dStageProps,
+  model: Rack3dStageModel,
+  isPortrait: boolean,
+  handlerExpr: string
+) =>
+  props.guideOpen
+    ? OwnersManual(h, {
+        step: model.guideStep,
+        isPortrait,
+        programId: props.programId,
+        wiring: props.wiring,
+        handlerExpression: handlerExpr,
+        budgetLimit: props.budgetLimit,
+        previousLimit: model.guidePrevLimit,
+        boostLimit: TourBoostLimits[props.programId],
+        traceScope: props.traceScope,
+        messages: {
+          onStep: (delta) => Rack3dStageMessage.SteppedGuide({ delta }),
+          onJumpStep: (step) => Rack3dStageMessage.SelectedGuideStep({ step }),
+          onDismiss: () => Rack3dStageMessage.DismissedGuide(),
+          onToggleMonteCarlo: () => Rack3dStageMessage.TourToggledMonteCarlo(),
+          onToggleLimitCap: () => Rack3dStageMessage.TourToggledLimitCap(),
+          onToggleTrace: () => Rack3dStageMessage.ClickedTraceScope(),
+          onOpenServiceBay: () => Rack3dStageMessage.ClickedServiceManual(),
+        },
+      })
+    : null
 
 const MobileCodeSheetView = (h: Html.H<Rack3dStageMessageType>, props: Rack3dStageProps) => {
   if (props.layoutMode !== "portrait" || !props.mobileCodeOpen) {
@@ -4858,12 +4443,19 @@ export const Rack3dStage = Html.component({
               .attrs({
                 type: "button",
                 id: "service-manual",
-                "aria-label": "Open Service & Repair Guide (flip chassis to 3D Alchemy PCB)",
+                "aria-label": "Open Alchemy Installation Guide (flip chassis to 3D Alchemy PCB)",
                 "aria-hidden": ariaBool(props.chassisOpen),
               })
               .disabled(props.chassisOpen)
               .on("click", Rack3dStageMessage.ClickedServiceManual())
-              .children(h.span.children("Service & Repair Guide"))
+              .children(
+                h.span.children(
+                  h.svg
+                    .attrs({ viewBox: "30 57 120 34", fill: "currentColor", "aria-hidden": "true" })
+                    .children(h.path.attrs({ d: badgeArt.alchemy.wordmark })),
+                  "Install Guide"
+                )
+              )
           ),
           ...(isPortrait
             ? []
@@ -5080,7 +4672,7 @@ export const Rack3dStage = Html.component({
         h.div
           .key("guide-slot")
           .class("rack3d-overlay-slot")
-          .children(GuideOverlayView(h, props, model)),
+          .children(renderOwnersManual(h, props, model, isPortrait, expr)),
         h.div.key("mobile-sheet-slot").class("rack3d-overlay-slot").children(MobileCodeSheetView(h, props)),
         h.div
           .key("crt-launch-portal")
