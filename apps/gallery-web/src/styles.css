@@ -4076,16 +4076,18 @@ html:has(.component-insert[open]) {
   gap: 10px 14px;
   margin-top: 20px;
 }
-.insert-paper a {
+.insert-paper a:not(.insert-host) {
   color: #253f4b;
   font: 700 13px/1.4 var(--font-mono);
   text-underline-offset: 4px;
 }
-.insert-paper a:hover {
+.insert-paper a:not(.insert-host):hover {
   color: #993714;
 }
 
 .insert-host {
+  display: block;
+  box-sizing: border-box;
   margin-top: 20px;
   width: 100%;
   border: 2px solid #1a1c1d;
@@ -4100,6 +4102,8 @@ html:has(.component-insert[open]) {
   font: 700 14px/1.3 var(--font-mono);
   letter-spacing: 0.055em;
   padding: 13px 4px;
+  text-align: center;
+  text-decoration: none;
 }
 
 .insert-host:hover {
@@ -4166,7 +4170,7 @@ html:has(.component-insert[open]) {
   .insert-paper dt {
     font-size: 11px;
   }
-  .insert-paper a {
+  .insert-paper a:not(.insert-host) {
     font-size: 11px;
   }
   .insert-host {
