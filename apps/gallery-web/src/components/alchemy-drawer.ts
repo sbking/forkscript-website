@@ -89,30 +89,18 @@ const Wordmark = (h: H) =>
 const Plate = (h: H, model: Model) =>
   h.div.class("plate").children(
     h.h1.children(Crest(h), Wordmark(h), h.span.children("Installation Guide")),
-    h.button.attr("id", "close-chassis").on("click", AppMessage.ClosedAlchemyChassis()).children("← Close chassis"),
+    h.button
+      .attr("id", "close-chassis")
+      .attrs({ type: "button", "aria-label": "Close chassis", "aria-keyshortcuts": "Escape" })
+      .on("click", AppMessage.ClosedAlchemyChassis())
+      .children("× Close"),
     h.span
       .class("status", model.live && "live")
       .attr("role", "status")
       .children(model.live ? "Live Worker · DO + R2" : "API standby")
   )
 
-const About = (h: H) =>
-  h.section
-    .class("about")
-    .attr("aria-label", "What Alchemy is in Effect")
-    .children(
-      h.h2.children("Effect-native cloud infra + forkable JS sandboxes"),
-      h.p.children(
-        h.strong.children("Alchemy"),
-        " is infrastructure as Effect code. It provisions this site's Cloudflare Worker, R2 bucket and SQLite Durable Object, and its ",
-        h.code.children("CapabilityGraph"),
-        " binds only what your code requests."
-      ),
-      h.p.children(
-        h.strong.children("@forkscript/alchemy"),
-        " runs untrusted guest JavaScript inside that stack. A guest can freeze mid-loop into DO SQLite, then resume or fork from a webhook or alarm."
-      )
-    )
+const About = (h: H) => h.p.class("about").children("Effect-native cloud infra + forkable JS sandboxes")
 
 const Install = (h: H) =>
   h.div.class("install").children(
@@ -258,6 +246,10 @@ const narrate = (model: Model): Story => {
 }
 
 const Narrator = (h: H, model: Model) => {
+  if (executionState(model) === "idle" && model.busy === null) {
+    return false
+  }
+
   const { tone, step, text } = narrate(model)
   const working = model.busy !== null && model.busy !== "tree"
 
@@ -556,16 +548,12 @@ const Actions = (h: H, model: Model, node: WorkbenchNode) => {
 }
 
 const Continuation = (h: H, model: Model) => {
+  if (model.reply === null) {
+    return false
+  }
+
   const node = selected(model)
   const actionable = node !== undefined && node.status !== "aborted" && node.status !== "running"
-
-  if (model.reply === null) {
-    return h.p
-      .class("cue")
-      .children(
-        "Run the guest above to freeze a checkpoint in DO SQLite. Resume, Fork and Webhook actions light up here."
-      )
-  }
 
   return h.section
     .class("controls")
@@ -845,6 +833,18 @@ const Console = (h: H, model: Model) =>
           Trace(h, model)
         ),
   })
+
+export const ChassisBackButton = (h: H) =>
+  h.button
+    .class("chassis-back")
+    .attrs({
+      type: "button",
+      id: "chassis-back",
+      "aria-label": "Close chassis and return to front panel",
+      "aria-keyshortcuts": "Escape",
+    })
+    .on("click", AppMessage.ClosedAlchemyChassis())
+    .children("← Front panel", h.kbd.children("ESC"))
 
 export const AlchemyDrawer = (h: H, model: Model) =>
   h.aside

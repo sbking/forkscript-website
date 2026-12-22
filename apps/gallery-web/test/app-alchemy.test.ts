@@ -136,8 +136,9 @@ test.layer(services, { buildPerTest: true })("Alchemy Installation Guide", (it) 
       const p = yield* play
       yield* p.expect(byId("alchemy-drawer")).toHaveAttribute("aria-label", "Alchemy Installation Guide")
       yield* p.expect(Locator.attr("aria-label", "Alchemy")).toHaveAttribute("role", "img")
+      yield* p.expect(byId("chassis-back")).toHaveText(/← Front panel/u)
       yield* p.expect(className("plate")).toHaveText(/Installation Guide/u)
-      yield* p.expect(className("about")).toHaveText(/Effect-native cloud infra.*CapabilityGraph.*DO SQLite/su)
+      yield* p.expect(className("about")).toHaveText(/Effect-native cloud infra \+ forkable JS sandboxes/u)
       yield* p.expect(className("command")).toHaveText("pnpm add @forkscript/alchemy forkscript effect alchemy")
       yield* p.expect(className("adapters")).toHaveText(/\/cloudflare.*\/aws.*\/sql.*\/ai/su)
 
@@ -159,9 +160,9 @@ test.layer(services, { buildPerTest: true })("Alchemy Installation Guide", (it) 
   it.effect("offers only the run action until a checkpoint exists", () =>
     Effect.gen(function* idle() {
       const p = yield* play
-      yield* p.expect(className("narrator")).toHaveText(/Step 1\/3.*Run on Worker/su)
+      yield* p.expect(className("narrator")).toHaveCount(0)
       yield* p.expect(action("run")).toHaveText("Run on Worker ▶")
-      yield* p.expect(className("cue")).toHaveText(/freeze a checkpoint in DO SQLite/u)
+      yield* p.expect(className("cue")).toHaveCount(0)
 
       for (const name of ["resume", "fork", "webhook", "fail", "abort"]) {
         yield* p.expect(action(name)).toHaveCount(0)

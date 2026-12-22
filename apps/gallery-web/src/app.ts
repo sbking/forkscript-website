@@ -3,7 +3,7 @@ import { Html, HtmlSubscription } from "@effect/ui/html"
 import { Cause, Match, Option, Predicate, Schema } from "effect"
 import { AsyncResult } from "effect/reactivity"
 
-import { AlchemyDrawer } from "#components/alchemy-drawer"
+import { AlchemyDrawer, ChassisBackButton } from "#components/alchemy-drawer"
 import { MountAudioEngine } from "#components/audio-mount"
 import { BadgeCard } from "#components/badge-card"
 import { GitHubCorner } from "#components/github-corner"
@@ -306,6 +306,7 @@ const RackView = AppDef.fragment((h, model: AppModel, queries: AppQueries) => {
         .class("rack-viewport", "is-3d-desktop", model.viewportMode === "mobile" && "is-3d-mobile")
         .attrs({ "aria-labelledby": "rack-headline" })
         .children(UnifiedRack3dView(h, model, shown, activeRun)),
+      open && ChassisBackButton(h),
       open && AlchemyDrawer(h, model.workbench),
       !open && GitHubCorner(h),
       !open && SpecPlate(h, model.copiedTarget),
